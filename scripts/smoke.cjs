@@ -45,7 +45,8 @@ function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
  const dynamic=require('../src/app/cabins/[slug]/page.tsx');
  const {STAYS}=require('../src/lib/content.ts');
  for(const stay of STAYS)routes.push([`/cabins/${stay.slug}`,()=>dynamic.default({params:Promise.resolve({slug:stay.slug})})]);
- const known=new Set(routes.map(([r])=>r));
+ const {archivedPosts}=require('../src/lib/legacy-content.ts');
+ const known=new Set([...routes.map(([r])=>r),...archivedPosts().map(post=>'/'+post.slug)]);
  const out=process.env.SMOKE_OUTPUT_DIR;
  if(out)fs.mkdirSync(out,{recursive:true});
  let failures=0;

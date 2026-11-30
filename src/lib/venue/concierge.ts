@@ -75,7 +75,7 @@ export async function composeReply(email: string, body: string) {
   const facts = await database()<{ id: string; topic: string; answer: string; revision: number }[]>`
     select id,topic,answer,revision from venue_facts where enabled and topic=any(${intent.topics}::text[])
     order by topic`;
-  response.push(...facts.map(f => f.answer));
+  response.push(...facts.filter(f => f.topic !== 'pricing' || !intent.day).map(f => f.answer));
   const windows = intent.day && intent.topics.some(t => t === 'availability' || t === 'pricing')
     ? await eventAvailability(intent.day, 3) : [];
   if (windows.length) {
@@ -100,5 +100,5 @@ export async function composeReply(email: string, body: string) {
   if (unanswered.length) response.push('I’ve asked the venue team to help with the rest of your questions.');
   if (!response.length) response.push('Could you share the event date you have in mind, what kind of event it is and about how many guests you expect?');
   return { text: response.join('\n\n'), review: unanswered.length > 0,
-    facts: facts.map(f => ({ id: f.id, revision: f.revision })), windows: windows.map(w => w.id) };
+    facts: facts.filter(f => f.topic !== 'pricing' || !intent.day).map(f => ({ id: f.id, revision: f.revision })), windows: windows.map(w => w.id) };
 }

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { isStaff, signIn } from '@/lib/venue/access';
 import { activity, database, inventoryLock } from '@/lib/venue/db';
 import { setEvent } from '@/lib/venue/inventory';
+import { publishedCalendar } from '@/lib/venue/published-calendar';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, uuidValid } from '@/lib/venue/operations';
 
 const read = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
@@ -26,8 +27,11 @@ async function apply(action: () => Promise<unknown>) {
 
 export async function saveEventWindow(form: FormData) {
   await apply(async () => {
-    const startsAt = read(form,'start');
-    const endsAt = read(form,'end');
+    const candidateKey = read(form,'publishedWindow');
+    const candidate = candidateKey ? publishedCalendar.windows.find(w => w.start + '/' + w.end === candidateKey) : undefined;
+    if (candidateKey && !candidate) throw new Error('Unknown published window.');
+    const startsAt = candidate ? candidate.start + 'T' + read(form,'startTime') : read(form,'start');
+    const endsAt = candidate ? candidate.end + 'T' + read(form,'endTime') : read(form,'end');
     const expiresAt = read(form,'expiration') || null;
     const id = read(form,'id') || null;
     const cents = (value: string) => /^(?:0|[1-9]\d{0,6})(?:\.\d{1,2})?$/.test(value)

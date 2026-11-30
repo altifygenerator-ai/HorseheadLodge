@@ -15,10 +15,13 @@
     "ui-audit": "node scripts/ui-audit.mjs",
     "concierge:check": "node scripts/concierge-check.mjs",
     "concierge:triage": "node scripts/concierge-triage.mjs",
-    "gallery:check": "node scripts/verify-photo-library.mjs"
+    "gallery:check": "node scripts/verify-photo-library.mjs",
+    "venue:migrate": "node scripts/venue-migrate.mjs",
+    "venue:import": "node scripts/venue-import.mjs"
   },
   "dependencies": {
     "next": "^15.5.0",
+    "pannellum": "^2.5.7",
     "postgres": "^4.1.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

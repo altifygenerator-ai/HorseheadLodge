@@ -1150,3 +1150,18 @@ html{scroll-padding-top:110px}
 .venue-table table { width: 100%; text-align: left; border-collapse: collapse; }
 .venue-table th, .venue-table td { padding: .65rem .7rem .65rem 0; vertical-align: top; border-bottom: 1px solid #e3ded5; }
 .venue-tool [role=alert] { border-left: 3px solid #962c23; padding-left: .7rem; }
+
+.legacy-blog, .legacy-article { max-width: 55rem; }
+.legacy-blog-feature { padding-bottom: 2rem; border-bottom: 1px solid #ddd7ce; }
+.legacy-blog ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .8rem 2rem; padding-inline-start: 1.2rem; }
+.legacy-article h1 { margin-top: 1rem; }
+.legacy-article-body { margin-top: 2rem; line-height: 1.65; overflow-wrap: anywhere; }
+.legacy-article-body img { max-width: 100%; height: auto; }
+.legacy-article-body figure { margin-inline: 0; overflow-x: auto; }
+.legacy-article-body table { border-collapse: collapse; width: 100%; }
+.legacy-article-body :is(th,td) { padding: .5rem; border: 1px solid #ddd7ce; }
+.ceremony-panorama-player { margin-top: 1rem; width: 100%; height: clamp(18rem, 47vw, 34rem); background: #292520; }
+.ceremony-panorama .actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.ceremony-panorama button[aria-pressed=true] { background: #292520; color: #fff; }
+.venue-video-archive > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.25rem; }
+.venue-video-archive video { display: block; width: 100%; aspect-ratio: 4 / 3; background: #24211d; }

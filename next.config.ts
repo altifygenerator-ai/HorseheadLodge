@@ -10,7 +10,11 @@ const nextConfig:NextConfig={
     {source:'/hiking-trails-waterfalls',destination:'/things-to-do/trails',permanent:true},
     {source:'/services',destination:'/amenities',permanent:true},
     {source:'/excursions',destination:'/things-to-do',permanent:true},
-    // Do NOT redirect /events, /event/*, /blog/*, /gallery or old guest RSVP paths blindly.
+    {source:'/events-calender',destination:'/events',permanent:true},
+    {source:'/my-calendar',destination:'/events',permanent:true},
+    {source:'/elementor-3121',destination:'/blog',permanent:true},
+    {source:'/category/category',destination:'/blog',permanent:true},
+    {source:'/tag/tag',destination:'/blog',permanent:true},
   ];},
 };
 export default nextConfig;

@@ -2,6 +2,7 @@ import type {Metadata,Viewport} from 'next';
 import {SITE} from '@/lib/content';
 import {SiteHeader} from '@/components/SiteHeader';
 import {SiteFooter} from '@/components/SiteFooter';
+import 'pannellum/build/pannellum.css';
 import './style.css';
 const isLive=process.env.NEXT_PUBLIC_SITE_LIVE==='true';
 export const viewport:Viewport={width:'device-width',initialScale:1,themeColor:'#242220'};

@@ -93,3 +93,12 @@ Outstanding blockers (unchanged, do not switch DNS):
 - [ ] Run shadow inquiries and a complete test tour and deposit before enabling live delivery or switching public links.
 
 See [Horsehead operations and concierge](docs/EMAIL-CONCIERGE-ARCHITECTURE.md).
+
+## November 30, 2026 — site and VenueX source reconciliation
+
+- Recovered and verified all thirteen missing legacy photos, both original 360° photographs and ten original video gallery URLs. Site includes the original clips and their poster frames. A separate video archive can be hosted independently if the media domain is retired.
+- Matched and migrated all 142 article paths from the public WordPress post sitemap with sanitized article content and local inline images. Recovered 220 dated legacy event paths, which show an archive notice and send visitors to current availability. Retired calendar and duplicate blog paths map to their new pages.
+- Recovered 247 published event windows from the availability site's public application source. Operations shows that snapshot for reconciliation. VenueX tags were checked against it and the website's published rate takes precedence. Snapshot dates are excluded from automated booking until they are reconciled with Scott's reservations and approved time windows.
+- Staged sourced agent answers and the VenueX tour-hour defaults in the repeatable database migration. Added an inventory import template and a rollback-only validation command.
+- The current guest page inspected on November 30 had no RSVP form. Preserve any existing invitation links and validate the actual RSVP workflow if active. The previous copy of the guest page referenced an event code. Keep the old website available until that dependency is confirmed.
+- Before enabling production indexing, verify the current privacy/booking terms, any active RSVP workflows, the stable video host, mobile/browser QA, and analytics. Before enabling live automation, verify inventory, mailbox/calendar authorization, marketplace routing, existing tours and open threads, the scheduler, and Scott's payment provider. Coordinate domain cutover without editing email routing records.

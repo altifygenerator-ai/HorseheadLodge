@@ -15,12 +15,20 @@ The rebuild now includes the website inquiry form, event availability and tour s
 
 ## Connect a staging environment
 
-1. Apply `migrations/001_venue_automation.sql` to a new PostgreSQL database and set `DATABASE_URL`. Use a separate database for staging. Create random staff, offer, receipt and cron secrets with at least 32 characters.
-2. Sign in at `/operations`. Add Scott's current event holds and bookings before publishing open inventory. Enter approved deposit amounts, event package windows, room/cabin overlaps, tour availability and answers. Rates and capacity from the VenueX audit should be reconciled with Scott before being approved.
+1. Set `DATABASE_URL` and run `npm run venue:migrate` against the intended PostgreSQL database. Use a separate database for staging. Create random staff, offer, receipt and cron secrets with at least 32 characters.
+2. Sign in at `/operations`. Add Scott's current event holds and bookings before publishing open inventory. Enter approved deposit amounts, event package windows, room/cabin overlaps, tour availability and answers. The initial answers use Horsehead’s public website for prices and capacity. The Monday, Thursday and Sunday tour windows are from the VenueX settings observed in the audit. Staff can edit the hours and publish corrections in Operations.
 3. Configure a Microsoft Graph app for the intended venue mailbox and calendar. Limit its mailbox access to the intended mailbox using the organization's Exchange application access controls. The integration uses mail read/write and send capabilities plus calendar read/write. Use a dedicated intake folder with rules for the approved inquiry channels and their replies. Start with `HORSEHEAD_SEND_MODE=shadow`, a test folder and a fresh `HORSEHEAD_INBOX_START_AT`.
 4. Schedule the host to send `GET /api/venue/run` with `Authorization: Bearer <CRON_SECRET>` once per minute. Use the host's scheduler or an independent HTTP scheduler. The worker stores jobs and checks provider delivery state before retrying sends. Connect only one primary scheduler for the intended environment.
 5. Confirm the public inquiry, direct tour, email offer and signed deposit flows in staging with a test mailbox and database. Verify attendee notifications, staff handoff routing and booking collision handling. Run a few provider-specific marketplace messages through shadow mode and compare the drafts with Scott's usual responses.
 6. Route production inquiries and deployment URLs only after that check. Set `HORSEHEAD_PUBLIC_URL` to the configured public origin. Enable `HORSEHEAD_SEND_MODE=live` for the mailbox only when the existing responder is disabled for that mailbox flow. Build with `NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE=true` to switch the website links. Existing VenueX links continue to work when the feature flag is off.
+
+## Reconcile the venue calendar
+
+`knowledge/published-event-dates.json` preserves the 247 date windows and rates displayed by Horsehead’s availability page on November 30, 2026. Each row is a published stay window, and the VenueX snapshot uses individual dates. A tag disagreement on one day can also result from overlapping published packages. Operations keeps the dated snapshot available as a reference. Exact date-specific rates and available resources in the active system come from the reconciled calendar.
+
+Generate the review template with `npm run --silent venue:import -- --template > reviewed-availability.json`. Supply Scott’s confirmed start and end times, venue rooms/cabins and deposit information. Set `include` only for reviewed windows. Add booked/held intervals using the same structure. Use `booked` with `listed: false` for calendar blocks with no associated customer, and add `holdEndDate` and `holdEndTime` for a hold. Resource IDs are defined in the initial migration. The template does not contain customer data and the filled file belongs in the private booking environment.
+
+Run `npm run venue:import -- --check reviewed-availability.json` to validate against staging or production inventory via rollback. Run `npm run venue:import -- --apply reviewed-availability.json` to apply once verified. Overlapping booked/held resources, colliding reserved tour times, and exact duplicate open offers are rejected. Import keys prevent replay and existing rows are managed through Operations.
 
 ### Booking provider receipt
 

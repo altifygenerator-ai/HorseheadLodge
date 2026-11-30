@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
+import { publishedCalendar, upcomingPublishedWindows } from '@/lib/venue/published-calendar';
 import { database } from '@/lib/venue/db';
 import { isStaff } from '@/lib/venue/access';
 import { tourAvailability,tourTime } from '@/lib/venue/operations';
@@ -27,7 +28,9 @@ type EventWindow = {
   price_cents:number; deposit_cents:number | null; public_listing:boolean; resources:string[]; email:string | null;
 };
 
-function EventForm({ resources, item }: { resources: Resource[]; item?: EventWindow }) {
+type PublishedWindow = ReturnType<typeof upcomingPublishedWindows>[number];
+
+function EventForm({ resources, item, candidate }: { resources: Resource[]; item?: EventWindow; candidate?: PublishedWindow }) {
   return <form action={saveEventWindow} className="venue-form">
     <input type="hidden" name="id" value={item?.id ?? ''} />
     <div className="venue-form-row">
@@ -36,10 +39,16 @@ function EventForm({ resources, item }: { resources: Resource[]; item?: EventWin
         <option value="open">Open</option><option value="held">Held</option>
         <option value="booked">Booked</option><option value="closed">Closed</option>
       </select></label>
-      <label>Price in USD<input name="price" type="number" min="0" step=".01" defaultValue={item ? item.price_cents/100 : undefined} required /></label>
+      <label>Price in USD<input name="price" type="number" min="0" step=".01" defaultValue={item ? item.price_cents/100 : candidate ? candidate.priceCents/100 : undefined} required /></label>
       <label>Required deposit in USD<input name="deposit" type="number" min=".01" step=".01" defaultValue={item?.deposit_cents ? item.deposit_cents/100 : undefined} /></label>
-      <label>Start (Central)<input name="start" type="datetime-local" defaultValue={item?.start} required /></label>
-      <label>End (Central)<input name="end" type="datetime-local" defaultValue={item?.finish} required /></label>
+      {candidate ? <>
+        <input name="publishedWindow" type="hidden" value={candidate.start + '/' + candidate.end} />
+        <label>Start time · {candidate.start} (Central)<input name="startTime" type="time" required /></label>
+        <label>End time · {candidate.end} (Central)<input name="endTime" type="time" required /></label>
+      </> : <>
+        <label>Start (Central)<input name="start" type="datetime-local" defaultValue={item?.start} required /></label>
+        <label>End (Central)<input name="end" type="datetime-local" defaultValue={item?.finish} required /></label>
+      </>}
       <label>Hold expires (Central)<input name="expiration" type="datetime-local" defaultValue={item?.expiration ?? undefined} /></label>
       <label>Lead email<input name="email" type="email" defaultValue={item?.email ?? undefined} /></label>
     </div>
@@ -70,7 +79,7 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       to_char(w.ends_at at time zone 'America/Chicago','YYYY-MM-DD"T"HH24:MI') as finish,
       to_char(w.expires_at at time zone 'America/Chicago','YYYY-MM-DD"T"HH24:MI') as expiration
       from venue_event_windows w left join venue_leads l on l.id=w.lead_id
-      where w.ends_at>now()-interval '30 days' order by w.starts_at limit 100`,
+      where w.ends_at>now()-interval '30 days' order by w.starts_at limit 350`,
     sql<{id:string;weekday:number;start_time:string;end_time:string;duration_minutes:number}[]>`
       select * from venue_tour_hours order by weekday,start_time`,
     sql<{id:string;email:string;name:string;starts_at:Date;ends_at:Date;status:string;source:string}[]>`
@@ -99,11 +108,14 @@ export default async function Operations({ searchParams }: { searchParams: Promi
         count(*) filter(where status='canceled')::integer as canceled,count(*) filter(where status='no_show')::integer as no_show
       from venue_tours group by source order by source`,
     tourAvailability().catch(() => []),
-    sql<{topic:string;answer:string;revision:number}[]>`select topic,answer,revision from venue_facts where enabled order by topic`,
+    sql<{topic:string;answer:string;revision:number;source_url:string|null}[]>`select topic,answer,revision,source_url from venue_facts where enabled order by topic`,
     sql<{id:string;subject:string;text:string}[]>`select id,payload->>'subject' as subject,payload->>'text' as text
       from venue_activity where kind='draft_prepared' order by created_at desc limit 15`,
     sql<{id:string;kind:string;last_error:string}[]>`select id,kind,last_error from venue_jobs where status='failed' order by due_at limit 25`,
   ]);
+  const activeRanges = new Set(windows.map(w => w.start.slice(0,10) + '/' + w.finish.slice(0,10)));
+  const publishedWindows = upcomingPublishedWindows().filter(w => !activeRanges.has(w.start + '/' + w.end));
+  const publishedYears = [...new Set(publishedWindows.map(w => w.start.slice(0,4)))];
   const awaiting = tours.filter(t => t.ends_at < new Date() && ['scheduled','confirmed'].includes(t.status)).length;
   return <div className="content-width venue-tool venue-staff">
     <p className="section-label">Horsehead Lake Lodge</p><h1>Venue operations</h1>
@@ -149,6 +161,19 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       {windows.map(w => <details key={w.id}><summary>{w.label} · {w.start.replace('T',' ')} · {w.state} · {money.format(w.price_cents/100)}</summary>
         <EventForm resources={resources} item={w} /></details>)}
       {!windows.length && <p>No event windows entered yet.</p>}
+      <details>
+        <summary>Published windows to reconcile ({publishedWindows.length})</summary>
+        <p>Captured from <a href={publishedCalendar.website}>Horsehead’s availability page</a> on {publishedCalendar.capturedOn}.
+          Match these dates to the venue’s booking records before adding them to the active calendar.</p>
+        {publishedYears.map(year => <details key={year}>
+          <summary>{year}</summary>
+          {publishedWindows.filter(w => w.start.startsWith(year)).map(w => <details key={w.start + w.end}>
+            <summary>{w.start} to {w.end} · {money.format(w.priceCents/100)}</summary>
+            {'otherVenueXDayTagCents' in w && <p>The VenueX snapshot has different price tags on at least one day in this window. The price above is from Horsehead’s website.</p>}
+            <EventForm resources={resources} candidate={w} />
+          </details>)}
+        </details>)}
+      </details>
     </section>
 
     <section id="inquiries"><h2>Inquiries</h2>
@@ -177,7 +202,7 @@ export default async function Operations({ searchParams }: { searchParams: Promi
     </section>
 
     <section id="answers"><h2>Approved agent answers</h2>
-      <ul className="venue-windows">{facts.map(f=><li key={f.topic}><strong>{f.topic} · revision {f.revision}</strong><span>{f.answer}</span></li>)}</ul>
+      <ul className="venue-windows">{facts.map(f=><li key={f.topic}><strong>{f.topic} · revision {f.revision}</strong><span>{f.answer}</span>{f.source_url && <a href={f.source_url}>Published source</a>}</li>)}</ul>
       <form action={approveFact} className="venue-form">
         <label>Topic<select name="topic">{['general','tours','availability','pricing','lodging','capacity','policies'].map(t=><option key={t}>{t}</option>)}</select></label>
         <label>Approved answer<textarea name="answer" maxLength={1200} rows={4} required /></label>
