@@ -4,7 +4,7 @@ import postgres from 'postgres';
 if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL for the intended environment.');
 const sql = postgres(process.env.DATABASE_URL, { max: 1, prepare: false });
 try {
-  for (const name of ['001_venue_automation.sql', '002_public_venue_answers.sql']) {
+  for (const name of ['001_venue_automation.sql', '002_public_venue_answers.sql', '003_integration_parity.sql']) {
     const applied = await sql`select to_regclass('public.venue_state') as state`;
     if (applied[0].state) {
       const [seen] = await sql`select value from venue_state where key=${'migration:' + name}`;

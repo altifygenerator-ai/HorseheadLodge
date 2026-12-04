@@ -2,6 +2,8 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock, type Transaction } from './db';
 import { busyTimes, calendarConfigured } from './graph';
 import { sameSecret } from './access';
+import type { Source } from './intake';
+import { registerSmsOptIn } from './sms';
 
 export const zone = 'America/Chicago';
 export const entryEnabled = () => process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE === 'true' && Boolean(process.env.DATABASE_URL);
@@ -12,7 +14,7 @@ export const tourTime = (date: Date) => new Intl.DateTimeFormat('en-US', {
 }).format(date) + ' Central time';
 
 export class BookingConflict extends Error {}
-type Source = 'website' | 'outlook' | 'weddingwire' | 'the-knot' | 'eventective' | 'public-calendar' | 'staff';
+
 
 export async function upsertLead(tx: Transaction, email: string, name: string, source: Source) {
   const [lead] = await tx<{ id: string; opted_out: boolean; touch_version: number }[]>`
@@ -24,7 +26,7 @@ export async function upsertLead(tx: Transaction, email: string, name: string, s
 
 export async function recordInquiry(input: {
   email: string; name: string; body: string; subject: string; source: Source;
-  id: string; outlookId?: string; receivedAt?: Date;
+  id: string; outlookId?: string; receivedAt?: Date; smsOptInPhone?: string;
 }) {
   return database().begin(async tx => {
     const [seen] = await tx`select id from venue_messages where external_id = ${input.id}`;
@@ -35,6 +37,7 @@ export async function recordInquiry(input: {
       values (${input.id},${lead.id},${input.source},${input.body},${input.subject},${input.outlookId ?? null},${input.receivedAt ?? new Date()})
       on conflict (external_id) do nothing returning id`;
     if (!message) return false;
+    if(input.smsOptInPhone && input.source==='website') await registerSmsOptIn(tx,input.smsOptInPhone,lead.id);
     const optOut = /^(?:stop|unsubscribe|remove me|please unsubscribe)(?:[.!\s]|$)/i.test(input.body.trim());
     const [version] = await tx<{ touch_version: number }[]>`
       update venue_leads set touch_version = touch_version + 1, opted_out = opted_out or ${optOut}
@@ -64,25 +67,28 @@ export async function eventAvailability(day: string | null = null, limit = 100) 
     order by w.starts_at,w.price_cents limit ${limit}`;
 }
 
-type Slot = { starts_at: Date; ends_at: Date };
+type Slot = { starts_at: Date; ends_at: Date; capacity: number };
 async function availableTours(tx: Transaction | ReturnType<typeof database>, days: number, exact: Date | null = null) {
   return tx<Slot[]>`
     with dates as (
       select (now() at time zone ${zone})::date + g as d
       from generate_series(0,${days}) g
-    ), slots as (
-      select distinct a at time zone ${zone} as starts_at,
-        (a + make_interval(mins=>h.duration_minutes)) at time zone ${zone} as ends_at
+    ), raw_slots as (
+      select a at time zone ${zone} as starts_at,
+        (a + make_interval(mins=>h.duration_minutes)) at time zone ${zone} as ends_at, h.capacity
       from dates join venue_tour_hours h on extract(dow from dates.d) = h.weekday
       cross join lateral generate_series(dates.d + h.start_time,
         dates.d + h.end_time - make_interval(mins=>h.duration_minutes),
         make_interval(mins=>h.duration_minutes)) a
-    )
-    select s.starts_at,s.ends_at from slots s
+    ), slots as (select starts_at,ends_at,min(capacity)::integer as capacity from raw_slots group by starts_at,ends_at)
+    select s.starts_at,s.ends_at,s.capacity from slots s
     where s.starts_at > now() and (${exact}::timestamptz is null or s.starts_at = ${exact}::timestamptz)
-      and not exists (select 1 from venue_tours t
-        where t.status in ('scheduled','confirmed','attended')
-        and tstzrange(t.starts_at,t.ends_at,'[)') && tstzrange(s.starts_at,s.ends_at,'[)'))
+      and (
+        (select count(*) from venue_tours t where t.status in ('scheduled','confirmed','attended')
+          and tstzrange(t.starts_at,t.ends_at,'[)') && tstzrange(s.starts_at,s.ends_at,'[)')) +
+        (select count(*) from venue_legacy_tours t where t.status='pending'
+          and tstzrange(t.starts_at,t.ends_at,'[)') && tstzrange(s.starts_at,s.ends_at,'[)'))
+      ) < s.capacity
       and not exists (select 1 from venue_event_windows w
         where 'tour' = any(w.resources)
         and (w.state = 'booked' or (w.state = 'held' and w.expires_at > now()))
@@ -91,27 +97,39 @@ async function availableTours(tx: Transaction | ReturnType<typeof database>, day
     limit 1000`;
 }
 
-export async function tourAvailability(days = 28) {
+export async function tourAvailability(days = 90) {
   const slots = await availableTours(database(), days);
   if (!slots.length) return [];
   const [first, last] = [slots[0], slots[slots.length - 1]];
-  const outlook = await busyTimes(first.starts_at, last.ends_at);
+  const outlook = await unmanagedBusy(database(), first.starts_at, last.ends_at);
   return slots.filter(slot => !outlook.some(event => event.start < slot.ends_at && slot.starts_at < event.end));
+}
+
+// Ignore only calendar events positively matched to an unchanged local tour.
+ // External events (including moved/canceled/missing mappings) remain conservative blocks.
+async function unmanagedBusy(sql: ReturnType<typeof database> | Transaction, start: Date, end: Date) {
+  const events = await busyTimes(start,end);
+  if (!events.length) return events;
+  const local = await sql<{outlook_id:string;starts_at:Date;ends_at:Date}[]>`
+    select outlook_id,starts_at,ends_at from venue_tours
+    where outlook_id is not null and status in ('scheduled','confirmed','attended')
+    and tstzrange(starts_at,ends_at,'[)') && tstzrange(${start},${end},'[)')`;
+  return events.filter(e => !local.some(t=> t.outlook_id===e.id && +t.starts_at===+e.start && +t.ends_at===+e.end));
 }
 
 type Booking = { id: string; lead_id: string; starts_at: Date; ends_at: Date; source: string };
 export async function bookTour(input: {
   email: string; name: string; at: Date; requestId: string;
-  source: 'direct' | 'agent' | 'staff'; method: 'website' | 'reply' | 'staff';
+  source: 'direct' | 'agent' | 'staff'; method: 'website' | 'reply' | 'staff'; smsOptInPhone?: string;
 }) {
   return database().begin(async tx => {
     await inventoryLock(tx);
     const [existing] = await tx<Booking[]>`select t.* from venue_tours t join venue_leads l on l.id=t.lead_id
       where t.request_id=${input.requestId} and l.email=${input.email}`;
     if (existing) return existing;
-    const [slot] = await availableTours(tx, 42, input.at);
+    const [slot] = await availableTours(tx, 90, input.at);
     if (!slot) throw new BookingConflict('That time is no longer open.');
-    const busy = calendarConfigured() && (await busyTimes(slot.starts_at, slot.ends_at)).some(
+    const busy = calendarConfigured() && (await unmanagedBusy(tx, slot.starts_at, slot.ends_at)).some(
       event => event.start < slot.ends_at && slot.starts_at < event.end,
     );
     if (busy) throw new BookingConflict('That time is no longer open.');
@@ -119,8 +137,16 @@ export async function bookTour(input: {
     const [active] = await tx`select id from venue_tours where lead_id=${lead.id}
       and status in ('scheduled','confirmed') and starts_at > now()`;
     if (active) throw new BookingConflict('A tour is already scheduled for this email.');
-    const [tour] = await tx<Booking[]>`insert into venue_tours(request_id,lead_id,source,starts_at,ends_at)
-      values (${input.requestId},${lead.id},${input.source},${slot.starts_at},${slot.ends_at}) returning *`;
+    if(input.smsOptInPhone && input.method==='website')await registerSmsOptIn(tx,input.smsOptInPhone,lead.id);
+    const [lane] = await tx<{lane:number}[]>`
+      select lane from generate_series(1,${slot.capacity}) as lane
+      where not exists (select 1 from venue_tours t where t.slot_lane=lane
+        and t.status in ('scheduled','confirmed','attended')
+        and tstzrange(t.starts_at,t.ends_at,'[)') && tstzrange(${slot.starts_at},${slot.ends_at},'[)'))
+      order by lane limit 1`;
+    if (!lane) throw new BookingConflict('That time is no longer open.');
+    const [tour] = await tx<Booking[]>`insert into venue_tours(request_id,lead_id,source,starts_at,ends_at,slot_lane)
+      values (${input.requestId},${lead.id},${input.source},${slot.starts_at},${slot.ends_at},${lane.lane}) returning *`;
     await tx`update venue_leads set stage=case when stage='booked' then stage else 'tour' end,
       touch_version=touch_version+1 where id=${lead.id}`;
     await activity(tx, lead.id, 'tour_scheduled', { tourId: tour.id, source: input.source, method: input.method });
@@ -129,6 +155,11 @@ export async function bookTour(input: {
     const reminder = new Date(slot.starts_at.getTime() - 24 * 60 * 60 * 1000);
     if (reminder > new Date()) {
       await enqueue(tx, 'tour-reminder:' + tour.id, 'email', lead.id, { tourId: tour.id, template: 'reminder' }, reminder);
+    }
+    const [sms]=await tx<{phone:string}[]>`select phone from venue_sms_contacts where lead_id=${lead.id} and opt_in_at is not null and opted_out_at is null`;
+    if(sms){
+      await enqueue(tx,'tour-sms-confirmation:'+tour.id,'sms',lead.id,{phone:sms.phone,tourId:tour.id,template:'confirmation'});
+      if(reminder>new Date())await enqueue(tx,'tour-sms-reminder:'+tour.id,'sms',lead.id,{phone:sms.phone,tourId:tour.id,template:'reminder'},reminder);
     }
     await enqueue(tx, 'tour-outcome:' + tour.id, 'tour_outcome', lead.id, { tourId: tour.id }, slot.ends_at);
     return tour;
@@ -173,6 +204,8 @@ export async function changeTourStatus(id: string, status: string, leadEmail?: s
     if (status === 'canceled') {
       await enqueue(tx, 'calendar-cancel:' + id, 'tour_sync', tour.lead_id, { tourId: id });
       await enqueue(tx, 'tour-canceled:' + id, 'email', tour.lead_id, { tourId: id, template: 'canceled' });
+      const [sms]=await tx<{phone:string}[]>`select phone from venue_sms_contacts where lead_id=${tour.lead_id} and opt_in_at is not null and opted_out_at is null`;
+      if(sms)await enqueue(tx,'tour-sms-canceled:'+id,'sms',tour.lead_id,{phone:sms.phone,tourId:id,template:'canceled'});
       await tx`update venue_leads set stage=case when stage='tour' then 'contacted' else stage end where id=${tour.lead_id}`;
     }
     if (status === 'attended') {

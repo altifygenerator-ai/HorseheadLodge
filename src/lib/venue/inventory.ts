@@ -14,6 +14,9 @@ async function assertUnreserved(tx: Transaction, start: Date, end: Date, resourc
     union all
     select id from venue_tours where 'tour'=any(${resources}::text[])
       and status in ('scheduled','confirmed') and tstzrange(starts_at,ends_at,'[)') && tstzrange(${start},${end},'[)')
+    union all
+    select id from (select null::uuid as id from venue_legacy_tours where 'tour'=any(${resources}::text[])
+      and status='pending' and tstzrange(starts_at,ends_at,'[)') && tstzrange(${start},${end},'[)')) legacy
     limit 1`;
   if (conflict) throw new BookingConflict('The time overlaps an existing hold, booking or tour.');
 }

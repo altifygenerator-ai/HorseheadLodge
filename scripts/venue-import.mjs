@@ -78,6 +78,9 @@ try {
         union all
         select id from venue_tours where ${row.state!=='open'} and 'tour'=any(${row.resources}::text[])
           and status in ('scheduled','confirmed') and tstzrange(starts_at,ends_at,'[)') && tstzrange(${times.start},${times.finish},'[)')
+        union all
+        select null::uuid as id from venue_legacy_tours where ${row.state!=='open'} and 'tour'=any(${row.resources}::text[])
+          and status='pending' and tstzrange(starts_at,ends_at,'[)') && tstzrange(${times.start},${times.finish},'[)')
         limit 1`;
       if (conflict) throw new Error('Overlapping booking, hold, or duplicate offer for ' + row.key + '.');
       const [inserted] = await tx`

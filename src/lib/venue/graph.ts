@@ -106,7 +106,7 @@ export async function busyTimes(start: Date, end: Date) {
   const items = await list<Busy>(calendar() + '/calendarView?' + params, 1000);
   const utc = (s: string) => new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(s) ? s : s + 'Z');
   return items.filter(e => !e.isCancelled && e.showAs !== 'free')
-    .map(e => ({ start: utc(e.start.dateTime), end: utc(e.end.dateTime) }));
+    .map(e => ({ id:e.id, start: utc(e.start.dateTime), end: utc(e.end.dateTime) }));
 }
 
 export async function projectTour(tour: { id: string; starts_at: Date; ends_at: Date }) {
@@ -148,4 +148,24 @@ export async function sendDraft(id: string) {
 export async function draftStillPending(id: string) {
   const draft = await graph<{ isDraft: boolean }>(mailbox() + '/messages/' + encodeURIComponent(id) + '?$select=isDraft');
   return draft.isDraft;
+}
+
+export async function fetchTourEvent(id: string) {
+  try {
+    const item = await graph<Busy>(mailbox() + '/events/' + encodeURIComponent(id) + '?$select=id,start,end,isCancelled,showAs');
+    const utc = (s: string) => new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(s) ? s : s+'Z');
+    return { canceled: Boolean(item.isCancelled), start:utc(item.start.dateTime), end:utc(item.end.dateTime) };
+  } catch(error) {
+    if (error instanceof GraphError && error.status===404) return null;
+    throw error;
+  }
+}
+
+export async function findTourEvents(start:Date,end:Date) {
+  if(!calendarConfigured())throw Error('Calendar is not authorized.');
+  const params=new URLSearchParams({startDateTime:start.toISOString(),endDateTime:end.toISOString(),
+    '$select':'id,subject,start,end,isCancelled,showAs','$top':'100'});
+  const items=await list<Busy&{subject?:string}>(calendar()+'/calendarView?'+params,1000);
+  const utc=(s:string)=>new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(s)?s:s+'Z');
+  return items.filter(e=>!e.isCancelled).map(e=>({id:e.id,subject:e.subject??'',start:utc(e.start.dateTime),end:utc(e.end.dateTime)}));
 }

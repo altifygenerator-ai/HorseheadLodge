@@ -2,11 +2,13 @@ import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
 import { publishedCalendar, upcomingPublishedWindows } from '@/lib/venue/published-calendar';
 import { database } from '@/lib/venue/db';
-import { isStaff } from '@/lib/venue/access';
+import { currentStaff } from '@/lib/venue/access';
+import { graphConfigured,calendarConfigured } from '@/lib/venue/graph';
+import { smsConfigured,smsLive } from '@/lib/venue/sms';
 import { tourAvailability,tourTime } from '@/lib/venue/operations';
 import {
   approveFact, removeTourHours, resolveLead, resolveTour, retryJob, saveEventWindow,
-  saveTourHours, staffBookTour, staffLogin,
+  saveTourHours, staffBookTour, staffLogin, staffLogout, reconcileLegacyTour,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +21,7 @@ const statuses: Record<string,string> = {
 };
 const sourceNames: Record<string,string> = {
   website: 'Website form', outlook: 'Outlook', 'weddingwire': 'WeddingWire', 'the-knot': 'The Knot',
-  eventective: 'Eventective', 'public-calendar': 'Public calendar', agent: 'Agent', staff: 'Staff', direct: 'Direct',
+  eventective: 'Eventective', zola:'Zola', 'here-comes-the-guide':'Here Comes The Guide', tripleseat:'Tripleseat', 'i-do-society':'The I Do Society', 'public-calendar': 'Public calendar', agent: 'Agent', staff: 'Staff', direct: 'Direct', legacy:'Imported tour',
 };
 
 type Resource = { id:string; label:string };
@@ -61,17 +63,21 @@ function EventForm({ resources, item, candidate }: { resources: Resource[]; item
   </form>;
 }
 
-export default async function Operations({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string }> }) {
+export default async function Operations({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; q?:string; page?:string }> }) {
   const notice = await searchParams;
-  if (!await isStaff()) return <section className="content-width venue-tool">
+  const staff=await currentStaff();
+  if (!staff) return <section className="content-width venue-tool">
     <h1>Horsehead operations</h1>
     <form action={staffLogin} className="venue-form">
-      {notice.error && <p role="alert">Check your access code.</p>}
-      <label>Staff access code<input name="secret" type="password" autoComplete="current-password" required /></label>
+      {notice.error && <p role="alert">Check your sign-in details.</p>}
+      <label>Email<input name="email" autoComplete="username" type="email" required={process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='true'} /></label><label>Password<input name="secret" type="password" autoComplete="current-password" required /></label>
       <button className="button button-dark">Sign in</button>
     </form>
   </section>;
   const sql = database();
+  const query=(notice.q??'').trim().slice(0,120);
+  const page=Math.max(1,Math.min(200,Math.trunc(Number(notice.page)||1)));
+  const pattern='%'+query+'%';
   const [resources,windows,hours,tours,leads,sourceStats,bookedBy,days,facts,draft,failed] = await Promise.all([
     sql<Resource[]>`select id,label from venue_resources order by label`,
     sql<EventWindow[]>`select w.id,w.label,w.state,w.price_cents,w.deposit_cents,w.public_listing,w.resources,l.email,
@@ -80,7 +86,7 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       to_char(w.expires_at at time zone 'America/Chicago','YYYY-MM-DD"T"HH24:MI') as expiration
       from venue_event_windows w left join venue_leads l on l.id=w.lead_id
       where w.ends_at>now()-interval '30 days' order by w.starts_at limit 350`,
-    sql<{id:string;weekday:number;start_time:string;end_time:string;duration_minutes:number}[]>`
+    sql<{id:string;weekday:number;start_time:string;end_time:string;duration_minutes:number;capacity:number}[]>`
       select * from venue_tour_hours order by weekday,start_time`,
     sql<{id:string;email:string;name:string;starts_at:Date;ends_at:Date;status:string;source:string}[]>`
       select t.id,t.starts_at,t.ends_at,t.status,t.source,l.email,l.name
@@ -113,16 +119,34 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       from venue_activity where kind='draft_prepared' order by created_at desc limit 15`,
     sql<{id:string;kind:string;last_error:string}[]>`select id,kind,last_error from venue_jobs where status='failed' order by due_at limit 25`,
   ]);
+  const [legacyCount,legacyLeads,legacyTours,calendarReview,conversation,health] = await Promise.all([
+    sql<{n:number}[]>`select count(*)::int as n from venue_legacy_leads where ${query}='' or coalesce(name,'') ilike ${pattern} or coalesce(email,'') ilike ${pattern} or coalesce(phone_raw,'') ilike ${pattern}`,
+    sql<{legacy_key:string;name:string|null;email:string|null;phone_raw:string|null;source_raw:string|null;stage_raw:string|null;inquiry_date:string|null;appointment_date:string|null;appointment_outcome_raw:string|null;email_is_marketplace_relay:boolean}[]>`
+      select legacy_key,name,email,phone_raw,source_raw,stage_raw,inquiry_date::text,appointment_date::text,appointment_outcome_raw,email_is_marketplace_relay from venue_legacy_leads
+      where ${query}='' or coalesce(name,'') ilike ${pattern} or coalesce(email,'') ilike ${pattern} or coalesce(phone_raw,'') ilike ${pattern}
+      order by inquiry_date desc nulls last,legacy_key limit 50 offset ${(page-1)*50}`,
+    sql<{legacy_key:string;name:string;email:string|null;starts_at:Date;ends_at:Date;status:string}[]>`select legacy_key,name,email,starts_at,ends_at,status from venue_legacy_tours where ends_at>now() order by starts_at limit 200`,
+    sql<{tour_id:string;name:string;issue:string;starts_at:Date;observed_start:Date|null}[]>`select r.tour_id,l.name,r.issue,t.starts_at,r.observed_start from venue_calendar_review r join venue_tours t on t.id=r.tour_id join venue_leads l on l.id=t.lead_id where r.resolved_at is null and t.status in('scheduled','confirmed') order by t.starts_at limit 50`,
+    sql<{id:string;name:string;channel:string;direction:string;status:string;body:string;created_at:Date}[]>`
+      with threads as (
+        select m.id::text as id,coalesce(nullif(l.name,''),l.email) as name,'Email' as channel,'Inbound' as direction,'received' as status,m.body,m.received_at as created_at,l.email as contact
+         from venue_messages m join venue_leads l on l.id=m.lead_id
+        union all select e.job_id::text,coalesce(nullif(l.name,''),e.recipient),'Email','Outbound',e.status,e.body,e.created_at,e.recipient from venue_email_deliveries e left join venue_leads l on l.id=e.lead_id
+        union all select m.id::text,coalesce(nullif(l.name,''),m.phone),'SMS',m.direction,m.status,m.body,m.created_at,m.phone from venue_sms_messages m join venue_sms_contacts c on c.phone=m.phone left join venue_leads l on l.id=c.lead_id
+      ) select id,name,channel,direction,status,body,created_at from threads
+      where ${query}='' or name ilike ${pattern} or contact ilike ${pattern} order by created_at desc limit 100`,
+    sql<{key:string;status:string;checked_at:Date}[]>`select * from venue_integration_health order by key`,
+  ]);
   const activeRanges = new Set(windows.map(w => w.start.slice(0,10) + '/' + w.finish.slice(0,10)));
   const publishedWindows = upcomingPublishedWindows().filter(w => !activeRanges.has(w.start + '/' + w.end));
   const publishedYears = [...new Set(publishedWindows.map(w => w.start.slice(0,4)))];
   const awaiting = tours.filter(t => t.ends_at < new Date() && ['scheduled','confirmed'].includes(t.status)).length;
   return <div className="content-width venue-tool venue-staff">
-    <p className="section-label">Horsehead Lake Lodge</p><h1>Venue operations</h1>
+    <p className="section-label">Horsehead Lake Lodge</p><h1>Venue operations</h1><p>Signed in as {staff.name} ({staff.role}).</p><form action={staffLogout}><button>Sign out</button></form>
     {notice.saved && <p role="status">Saved.</p>}
-    {notice.error && <p role="alert">{notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
+    {notice.error && <p role="alert">{notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
     <nav aria-label="Operations"><a href="#tours">Tours</a><a href="#events">Event dates</a>
-      <a href="#inquiries">Inquiries</a><a href="#results">Results</a><a href="#answers">Agent answers</a></nav>
+      <a href="#inquiries">Inquiries</a><a href="#results">Results</a><a href="#history">History & conversations</a><a href="#connections">Connections</a><a href="#answers">Agent answers</a></nav>
 
     <section id="tours">
       <h2>Tours</h2>
@@ -145,17 +169,26 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       </form></details>
       <details><summary>Set recurring tour hours</summary>
         <ul className="venue-windows">{hours.map(h => <li key={h.id}>
-          <span>{weekdays[h.weekday]} · {h.start_time.slice(0,5)}–{h.end_time.slice(0,5)} · {h.duration_minutes} min</span>
+          <span>{weekdays[h.weekday]} · {h.start_time.slice(0,5)}–{h.end_time.slice(0,5)} · {h.duration_minutes} min · {h.capacity} per slot</span>
           <form action={removeTourHours}><input type="hidden" name="id" value={h.id} /><button>Remove hours</button></form>
         </li>)}</ul>
         <form action={saveTourHours} className="venue-form"><div className="venue-form-row">
           <label>Day<select name="weekday">{weekdays.map((d,i)=><option key={d} value={i}>{d}</option>)}</select></label>
           <label>Start (Central)<input type="time" name="start" required /></label><label>End (Central)<input type="time" name="end" required /></label>
-          <label>Minutes per tour<input type="number" min={15} max={180} name="duration" defaultValue={60} required /></label>
+          <label>Minutes per tour<input type="number" min={15} max={180} name="duration" defaultValue={60} required /></label><label>Appointments per slot<select name="capacity" defaultValue="2"><option>1</option><option>2</option></select></label>
         </div><button className="button button-dark">Save tour hours</button></form>
       </details>
     </section>
 
+    <section id="calendar-review"><h2>Calendar reconciliation</h2>
+      <p>Imported appointments reserve capacity until the matching Outlook event has been verified. They do not send confirmations or count as new tours.</p>
+      {legacyTours.length>0 && <div className="venue-table"><table><thead><tr><th>Imported appointment</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>{legacyTours.map(t=><tr key={t.legacy_key}><td>{tourTime(t.starts_at)}<br/>{t.name}</td><td>{t.status}</td><td>
+          {t.status==='pending'&&staff.role!=='staff'&&<form action={reconcileLegacyTour}><input type="hidden" name="key" value={t.legacy_key}/><button disabled={!calendarConfigured()}>Verify Outlook match</button></form>}
+        </td></tr>)}</tbody></table></div>}
+      {calendarReview.length>0&&<ul className="venue-windows">{calendarReview.map(r=><li key={r.tour_id}><strong>{r.name}: {r.issue.replaceAll('_',' ')}</strong><span>Recorded {tourTime(r.starts_at)}{r.observed_start?' · Outlook '+tourTime(r.observed_start):''}</span><span>Review in Outlook before changing this appointment.</span></li>)}</ul>}
+      {!legacyTours.length&&!calendarReview.length&&<p>No imported tours or calendar discrepancies to review.</p>}
+    </section>
     <section id="events"><h2>Event dates</h2>
       <details><summary>Add an event window</summary><EventForm resources={resources} /></details>
       {windows.map(w => <details key={w.id}><summary>{w.label} · {w.start.replace('T',' ')} · {w.state} · {money.format(w.price_cents/100)}</summary>
@@ -191,6 +224,22 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       </form>)}</details>}
     </section>
 
+    <section id="history"><h2>History & conversations</h2>
+      <form action="/operations#history" method="get" className="venue-inline"><label>Search name, email or phone<input name="q" defaultValue={query} maxLength={120}/></label><button>Search</button></form>
+      <h3>Email and text messages</h3>
+      <p>Messages recorded by this system. A provider submission is not proof of delivery or a booking.</p>
+      {conversation.length?conversation.map(m=><details key={m.channel+':'+m.id}><summary>{m.name} · {m.channel} · {m.direction} · {m.status} · {tourTime(m.created_at)}</summary><p className="venue-message">{m.body}</p></details>):<p>No matching messages recorded.</p>}
+      <h3>Historical VenueX records ({legacyCount[0]?.n??0})</h3>
+      <p>Read-only imported history. No historical follow-ups are restarted and “booked date” is not considered a verified reservation or payment.</p>
+      <div className="venue-table"><table><thead><tr><th>Contact</th><th>Original source and stage</th><th>Inquiry / appointment</th></tr></thead><tbody>
+        {legacyLeads.map(l=><tr key={l.legacy_key}><td>{l.name||'Unnamed guest'}<br/>{l.email||'No email'}{l.email_is_marketplace_relay?' (marketplace relay)':''}<br/>{l.phone_raw||''}</td><td>{l.source_raw||'Unknown'}<br/>{l.stage_raw||'Unknown'}</td><td>{l.inquiry_date||'Unknown'}<br/>{l.appointment_date||''} {l.appointment_outcome_raw||''}</td></tr>)}
+      </tbody></table></div>
+      <p>Page {page} of {Math.max(1,Math.ceil((legacyCount[0]?.n??0)/50))} {page>1&&<a href={'/operations?q='+encodeURIComponent(query)+'&page='+(page-1)+'#history'}>Previous</a>} {' '} {page*50<(legacyCount[0]?.n??0)&&<a href={'/operations?q='+encodeURIComponent(query)+'&page='+(page+1)+'#history'}>Next</a>}</p>
+    </section>
+    <section id="connections"><h2>Connections</h2>
+      <ul className="venue-windows"><li>Outlook: {graphConfigured()?'Credentials configured; verify mailbox access':'Not authorized yet'}</li><li>Calendar: {calendarConfigured()?'Calendar specified; verify live synchronization':'Not authorized yet'}</li><li>SMS: {smsLive()?'Live mode':smsConfigured()?'Configured but sending disabled':'Not connected'}</li><li>GA4: {process.env.NEXT_PUBLIC_HORSEHEAD_GA4_ENABLED==='true'&&process.env.NEXT_PUBLIC_HORSEHEAD_GA4_MEASUREMENT_ID?'Configured; verify existing property and events':'Disabled pending owner approval'}</li><li>Outbound email: {process.env.HORSEHEAD_SEND_MODE==='live'?'Live mode':'Shadow mode (no delivery)'}</li></ul>
+      {health.length>0&&<ul className="venue-windows">{health.map(h=><li key={h.key}>{h.key.replaceAll('_',' ')} · {h.status} · {tourTime(h.checked_at)}</li>)}</ul>}
+    </section>
     <section id="results"><h2>Results</h2><h3>By first lead source</h3>
       <div className="venue-table"><table><thead><tr><th>First recorded source</th><th>Unique leads</th><th>Attended a tour</th><th>Paid a deposit</th><th>Deposits recorded</th></tr></thead>
         <tbody>{sourceStats.map(s=><tr key={s.first_source}><td>{sourceNames[s.first_source] || s.first_source}</td>

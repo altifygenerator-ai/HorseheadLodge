@@ -11,7 +11,7 @@ The rebuild now includes the website inquiry form, event availability and tour s
 - The worker sends confirmations and reminders. A guest can reply to confirm or cancel. Staff only record outcomes the system cannot observe, such as attendance. Canceled and past unresolved appointments remain distinguishable in reporting.
 - An event hold removes overlapping listings that share resources. A held listing automatically reappears at expiry if it is set to publish and its resources are still free. Event pricing displayed on the website and quoted for a specific date both come from the active inventory.
 - An authenticated, agreed deposit receipt records the payment, confirms the reservation and queues the guest email. A deposit is accepted only for the linked eligible window and for its approved USD amount. The system does not create charges or sign contracts.
-- Recurring follow-ups run at days 1, 4 and 11 by default. The cadence is configurable. A reply, opt-out, booked tour or closed lead prevents older follow-ups. Staff handoffs and unrecoverable delivery failures are visible in Operations.
+- Recurring follow-ups run at days 1, 4, 11, 18, 25, 32 and 39 by default; the first follow-up uses SMS when a linked phone explicitly opts in. The cadence is configurable. A reply, opt-out, booked tour or closed lead prevents older follow-ups. Staff handoffs and unrecoverable delivery failures are visible in Operations.
 
 ## Connect a staging environment
 
@@ -48,4 +48,4 @@ Connect the payment or booking provider through a trusted adapter that verifies 
 
 Set `X-Horsehead-Timestamp` to the current Unix seconds and `X-Horsehead-Signature` to base64url HMAC-SHA256 over the timestamp, a period, and the exact request body, keyed by `HORSEHEAD_RECEIPT_SECRET`. Keep this secret server-side. Duplicate events and payment references return a successful duplicate status. A conflict returns HTTP 409 and should be surfaced by the adapter for reconciliation. Derive the window ID and amount from the approved booking record, with the provider's confirmed payment data used to verify amount and currency.
 
-The operations dashboard shows results for activity recorded in this system. Historical events and outcomes need a verified migration. The current intake channels are the website inquiry form and Outlook email. There is no SMS or independent live web chat connection in this branch.
+The operations dashboard shows results for activity recorded in this system. Historical events and outcomes need a verified migration. The current code also includes consent-gated SMS, additional verified email source adapters, named staff accounts and archival lead/tour import. SMS is disabled until independent provider setup and authorization; website chat remains optional. See [integration parity](INTEGRATION-PARITY.md).

@@ -1,8 +1,9 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { isStaff, signIn } from '@/lib/venue/access';
+import { currentStaff, signIn, signOut } from '@/lib/venue/access';
 import { activity, database, inventoryLock } from '@/lib/venue/db';
+import { adoptLegacyTour } from '@/lib/venue/calendar-review';
 import { setEvent } from '@/lib/venue/inventory';
 import { publishedCalendar } from '@/lib/venue/published-calendar';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, uuidValid } from '@/lib/venue/operations';
@@ -11,14 +12,18 @@ const read = (form: FormData, name: string) => String(form.get(name) ?? '').trim
 const localDate = (s: string) => /^20\d\d-\d\d-\d\dT\d\d:\d\d(?::\d\d)?$/.test(s);
 
 export async function staffLogin(form: FormData) {
-  if (!await signIn(read(form, 'secret'))) redirect('/operations?error=login');
+  if (!await signIn(String(form.get('secret')??''),read(form,'email'))) redirect('/operations?error=login');
   redirect('/operations');
 }
 
-async function apply(action: () => Promise<unknown>) {
-  if (!await isStaff()) redirect('/operations');
+export async function staffLogout(){await signOut();redirect('/operations');}
+async function apply(action: () => Promise<unknown>, operation='update', ownerOnly=false) {
+  const staff=await currentStaff();
+  if(!staff)redirect('/operations');
+  if(ownerOnly&&staff.role==='staff')redirect('/operations?error=permission');
   try {
     await action();
+    await database()`insert into venue_staff_audit(actor,action) values (${staff.email},${operation})`;
   } catch (error) {
     redirect('/operations?error=' + (error instanceof BookingConflict ? 'conflict' : 'save'));
   }
@@ -43,7 +48,7 @@ export async function saveEventWindow(form: FormData) {
     const state = read(form,'state') as 'open' | 'held' | 'booked' | 'closed';
     return setEvent({ id, startsAt, endsAt, expiresAt, state, label: read(form,'label'), priceCents, depositCents: deposit ? cents(deposit) : null, published: read(form,'published') === 'yes',
       resources: form.getAll('resource').map(String), email: read(form,'email').toLowerCase() });
-  });
+  },'saveEventWindow',true);
 }
 
 export async function saveTourHours(form: FormData) {
@@ -52,16 +57,17 @@ export async function saveTourHours(form: FormData) {
     const start = read(form,'start');
     const end = read(form,'end');
     const duration = Number(read(form,'duration'));
+    const capacity = Number(read(form,'capacity') || '2');
     if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 ||
         !/^\d\d:\d\d$/.test(start) || !/^\d\d:\d\d$/.test(end) ||
-        !Number.isInteger(duration) || duration < 15 || duration > 180) throw new Error('Invalid tour hours.');
+        !Number.isInteger(duration) || duration < 15 || duration > 180 || ![1,2].includes(capacity)) throw new Error('Invalid tour hours.');
     return database().begin(async tx => {
       await inventoryLock(tx);
-      await tx`insert into venue_tour_hours(weekday,start_time,end_time,duration_minutes)
-        values (${weekday},${start},${end},${duration})
-        on conflict(weekday,start_time,end_time) do update set duration_minutes=excluded.duration_minutes`;
+      await tx`insert into venue_tour_hours(weekday,start_time,end_time,duration_minutes,capacity)
+        values (${weekday},${start},${end},${duration},${capacity})
+        on conflict(weekday,start_time,end_time) do update set duration_minutes=excluded.duration_minutes,capacity=excluded.capacity`;
     });
-  });
+  },'saveTourHours',true);
 }
 
 export async function removeTourHours(form: FormData) {
@@ -72,7 +78,7 @@ export async function removeTourHours(form: FormData) {
       await inventoryLock(tx);
       await tx`delete from venue_tour_hours where id=${id}`;
     });
-  });
+  },'removeTourHours',true);
 }
 
 export async function staffBookTour(form: FormData) {
@@ -82,7 +88,7 @@ export async function staffBookTour(form: FormData) {
     const requestId = read(form,'requestId');
     if (!Number.isFinite(+at) || !emailValid(email) || !uuidValid(requestId)) throw new Error('Invalid tour.');
     return bookTour({ at, email, name: read(form,'name').slice(0,120), requestId, source: 'staff', method: 'staff' });
-  });
+  },'staffBookTour');
 }
 
 export async function resolveTour(form: FormData) {
@@ -91,7 +97,7 @@ export async function resolveTour(form: FormData) {
     const status = read(form,'status');
     if (!uuidValid(id) || !['confirmed','canceled','attended','no_show'].includes(status)) throw new Error('Invalid outcome.');
     return changeTourStatus(id, status);
-  });
+  },'resolveTour');
 }
 
 export async function approveFact(form: FormData) {
@@ -108,7 +114,7 @@ export async function approveFact(form: FormData) {
         values (${topic},${answer},${version.n}) returning id`;
       await activity(tx, null, 'fact_approved', { factId: fact.id, topic, revision: version.n });
     });
-  });
+  },'approveFact',true);
 }
 
 export async function resolveLead(form: FormData) {
@@ -121,7 +127,7 @@ export async function resolveLead(form: FormData) {
         touch_version=touch_version+1 where id=${id} returning id`;
       if (lead) await activity(tx, id, 'staff_' + stage);
     });
-  });
+  },'resolveLead');
 }
 
 export async function retryJob(form: FormData) {
@@ -130,5 +136,13 @@ export async function retryJob(form: FormData) {
     if (!uuidValid(id)) throw new Error('Invalid job.');
     await database()`update venue_jobs set status='queued',attempts=0,due_at=now(),last_error=null
       where id=${id} and status='failed'`;
-  });
+  },'retryJob');
+}
+
+export async function reconcileLegacyTour(form:FormData){
+  await apply(async()=>{
+    const key=read(form,'key');
+    if(!/^venuex:[a-f0-9]{64}:tour:[a-f0-9]{64}$/.test(key))throw Error('Unknown imported appointment.');
+    await adoptLegacyTour(key);
+  },'reconcileLegacyTour',true);
 }

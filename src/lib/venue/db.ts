@@ -25,7 +25,7 @@ export async function activity(tx: Transaction, leadId: string | null, kind: str
 export async function enqueue(
   tx: Transaction,
   key: string,
-  kind: 'respond' | 'follow_up' | 'tour_sync' | 'email' | 'tour_outcome',
+  kind: 'respond' | 'follow_up' | 'tour_sync' | 'email' | 'tour_outcome' | 'sms' | 'sms_reply',
   leadId: string | null,
   payload: JSONValue,
   due = new Date(),

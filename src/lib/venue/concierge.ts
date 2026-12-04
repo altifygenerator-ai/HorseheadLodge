@@ -66,7 +66,7 @@ export async function interpret(message: string): Promise<Intent> {
   }
 }
 
-export async function composeReply(email: string, body: string) {
+export async function composeReply(email: string, body: string, channel: 'email' | 'sms' = 'email') {
   const intent = await interpret(body);
   if (intent.topics.includes('escalate')) {
     return { text: 'Thanks for reaching out. I’ve passed your message to the Horsehead team so they can help you directly.', review: true, facts: [], windows: [] };
@@ -90,7 +90,7 @@ export async function composeReply(email: string, body: string) {
   if (intent.topics.includes('tours')) {
     const slots = await tourAvailability(14);
     const offers = slots.slice(0, 2).flatMap(s => {
-      const code = makeOffer(email, s.starts_at);
+      const code = channel==='email' ? makeOffer(email, s.starts_at) : null;
       return code ? [tourTime(s.starts_at) + ' — reply on its own line with BOOK ' + code] : [];
     });
     response.push('You can choose a tour at ' + publicBase() + '/tour-booking.' +

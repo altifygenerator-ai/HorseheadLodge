@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock } from './db';
-import { calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, projectTour, removeTour, sendDraft, type Mail } from './graph';
+import { calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, projectTour, removeTour, sendDraft } from './graph';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, readOffer, recordInquiry, tourTime, uuidValid } from './operations';
 import { composeReply } from './concierge';
+import { identifyMail } from './intake';
+import { deliverSms } from './sms';
+import { followUpDays, followUpCopy } from './followups';
 
 type Job = {
   id: string; job_key: string; lead_id: string | null; kind: string; status: string;
@@ -13,30 +16,6 @@ type Message = { id: string; body: string; subject: string; outlook_id: string |
 type Tour = { id: string; starts_at: Date; ends_at: Date; status: string; outlook_id: string | null };
 const base = () => (process.env.HORSEHEAD_PUBLIC_URL || 'https://horseheadlakelodge.com').replace(/\/$/, '');
 const workerMode = () => process.env.HORSEHEAD_SEND_MODE === 'live' ? 'live' : 'shadow';
-
-function identifyMail(item: Mail) {
-  const address = item.from?.emailAddress?.address?.trim().toLowerCase() ?? '';
-  const reply = item.replyTo?.[0]?.emailAddress?.address?.trim().toLowerCase() ?? '';
-  const mailbox = process.env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase();
-  const automatic = item.internetMessageHeaders?.some(({name,value}) =>
-    (name.toLowerCase() === 'auto-submitted' && value.trim().toLowerCase() !== 'no') ||
-    (name.toLowerCase() === 'precedence' && ['bulk','junk','list'].includes(value.trim().toLowerCase())),
-  );
-  if (item.isDraft || !emailValid(address) || address === mailbox ||
-      /\b(?:out of office|automatic reply|undeliverable|delivery status notification)\b/i.test(item.subject ?? '')) return null;
-  const sourceAddresses = [
-    ['weddingwire', process.env.HORSEHEAD_WEDDINGWIRE_SENDERS],
-    ['the-knot', process.env.HORSEHEAD_THE_KNOT_SENDERS],
-    ['eventective', process.env.HORSEHEAD_EVENTECTIVE_SENDERS],
-  ] as const;
-  const source = sourceAddresses.find(([, allow]) => allow?.toLowerCase().split(',').map(s => s.trim()).includes(address))?.[0];
-  if (source) {
-    if (!emailValid(reply) || reply === address || reply === mailbox) return { source, email: '', name: '' };
-    return { source, email: reply, name: item.replyTo?.[0]?.emailAddress?.name?.slice(0, 120) ?? '' };
-  }
-  if (automatic || /^(?:no[-_.]?reply|mailer-daemon|postmaster|bounce)@/i.test(address)) return null;
-  return { source: 'outlook' as const, email: address, name: item.from?.emailAddress?.name?.slice(0, 120) ?? '' };
-}
 
 export async function pollMailbox() {
   if (!graphConfigured() || !process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID || !process.env.HORSEHEAD_INBOX_START_AT) return 0;
@@ -103,12 +82,15 @@ async function prepare(job: Job, to: string, subject: string, text: string, repl
     });
     return 'skipped' as const;
   }
+  await database()`insert into venue_email_deliveries(job_id,lead_id,recipient,subject,body)
+    values(${job.id},${job.lead_id},${to},${subject},${text}) on conflict(job_id) do nothing`;
   let id = job.provider_id;
   if (!id) {
     id = (await createDraft(to, subject, text, replyTo)).id;
     const [lease] = await database()`update venue_jobs set provider_id=${id} where id=${job.id}
       and lease_token=${job.lease_token} returning id`;
     if (!lease) throw new Error('Job lease was lost.');
+    await database()`update venue_email_deliveries set provider_id=${id},status='draft',updated_at=now() where job_id=${job.id}`;
   }
   if (job.kind === 'follow_up' || job.kind === 'respond') {
     const [current] = await database()<Lead[]>`select * from venue_leads where id=${job.lead_id}`;
@@ -125,17 +107,26 @@ async function recordSent(job: Job) {
     const [done] = await tx<Job[]>`update venue_jobs set status='sent',lease_until=null,lease_token=null,last_error=null
       where id=${job.id} and lease_token=${job.lease_token} returning *`;
     if (!done) return;
+    await tx`update venue_email_deliveries set status='sent',updated_at=now() where job_id=${job.id}`;
     await activity(tx, job.lead_id, 'email_sent', { jobId: job.id });
     if (job.kind !== 'respond' || Number(done.payload.review) !== 0 || !job.lead_id) return;
     const version = Number(job.payload.version);
     const [owner] = await tx`update venue_leads set stage='contacted' where id=${job.lead_id}
       and stage in ('inquiry','contacted') and touch_version=${version} and not opted_out returning id`;
     if (!owner) return;
-    const cadence = (process.env.HORSEHEAD_FOLLOWUP_DAYS ?? '1,4,11').split(',').map(Number)
-      .filter(day => Number.isInteger(day) && day > 0 && day <= 45).slice(0, 7);
-    for (const day of cadence) {
-      await enqueue(tx, 'follow-up:' + job.payload.messageId + ':' + day, 'follow_up', job.lead_id,
-        { messageId: job.payload.messageId, version }, new Date(Date.now() + day * 86400000));
+    const [sms]=await tx<{phone:string;touch_version:number}[]>`select phone,touch_version from venue_sms_contacts
+      where lead_id=${job.lead_id} and opt_in_at is not null and opted_out_at is null`;
+    if(sms) await enqueue(tx,'sms-initial:'+job.payload.messageId,'sms',job.lead_id,{
+      phone:sms.phone,smsVersion:sms.touch_version,version,template:'initial'});
+    for (const day of followUpDays()) {
+      const due=new Date(Date.now()+day*86400000);
+      if(day===1 && sms) {
+        await enqueue(tx,'sms-follow-up:'+job.payload.messageId+':'+day,'sms',job.lead_id,
+          {phone:sms.phone,smsVersion:sms.touch_version,version,template:'follow_up',day},due);
+      } else {
+        await enqueue(tx, 'follow-up:' + job.payload.messageId + ':' + day, 'follow_up', job.lead_id,
+          { messageId: job.payload.messageId, version, day }, due);
+      }
     }
   });
   return 'sent' as const;
@@ -185,6 +176,32 @@ async function processJob(job: Job) {
     ? await database()<Lead[]>`select * from venue_leads where id=${job.lead_id}` : [];
   const tourId = typeof job.payload.tourId === 'string' ? job.payload.tourId : null;
   const [tour] = tourId ? await database()<Tour[]>`select * from venue_tours where id=${tourId}` : [];
+  if (job.kind === 'sms' || job.kind === 'sms_reply') {
+    if(!lead || lead.opted_out) return finish(job,'skipped');
+    const phone=String(job.payload.phone);
+    let body='';
+    if(job.kind==='sms_reply') {
+      const [message]=await database()< {body:string}[]>`select body from venue_sms_messages where id=${String(job.payload.messageId)} and phone=${phone} and direction='inbound'`;
+      if(!message)return finish(job,'skipped');
+      const answer=await composeReply(lead.email,message.body,'sms');
+      body=answer.text;
+      if(answer.review)await database().begin(async tx=>{
+        await activity(tx,lead.id,'review_requested',{messageId:job.payload.messageId,channel:'sms'});
+        await enqueue(tx,'staff-sms:'+job.payload.messageId,'email',lead.id,{template:'staff',subject:'Horsehead text needs review',text:'Review the text conversation in Horsehead operations.'});
+      });
+    } else if(job.payload.template==='initial'||job.payload.template==='follow_up'){
+      if(lead.stage!=='contacted'||lead.touch_version!==Number(job.payload.version))return finish(job,'skipped');
+      body=job.payload.template==='initial'?'Thanks for contacting Horsehead Lake Lodge. We sent you an email with more information. You can choose a tour at '+base()+'/tour-booking.':followUpCopy(Number(job.payload.day),base());
+    } else {
+      if(!tour||tour.status==='canceled'&&job.payload.template!=='canceled')return finish(job,'skipped');
+      if(job.payload.template==='confirmation')body='Your Horsehead Lake Lodge tour is scheduled for '+tourTime(tour.starts_at)+'. Reply with questions or call the lodge to make changes.';
+      if(job.payload.template==='reminder')body='A reminder from Horsehead Lake Lodge: your tour is '+tourTime(tour.starts_at)+'.';
+      if(job.payload.template==='canceled')body='Your Horsehead Lake Lodge tour has been canceled. Choose another time at '+base()+'/tour-booking.';
+    }
+    if(!body)return finish(job,'skipped');
+    const delivery=await deliverSms(job,phone,body.slice(0,1350)+' Reply STOP to opt out.');
+    return finish(job,delivery);
+  }
   if (job.kind === 'tour_sync') {
     if (!tour || !calendarConfigured() || workerMode() !== 'live') return finish(job, 'skipped');
     if (tour.status === 'canceled') {
@@ -227,8 +244,7 @@ async function processJob(job: Job) {
   if (job.kind === 'respond') return reply(job, lead, message);
   if (lead.stage !== 'contacted' || lead.touch_version !== Number(job.payload.version)) return finish(job, 'skipped');
   return prepare(job, lead.email, 'Horsehead Lake Lodge | Checking in',
-    'Are you still looking for a venue? If you have a date in mind, reply and we can help. You can also choose a tour at ' +
-    base() + '/tour-booking. Reply STOP to end follow-ups.', message.outlook_id ?? undefined);
+    followUpCopy(Number(job.payload.day ?? 4),base()) + ' Reply STOP to end follow-ups.', message.outlook_id ?? undefined);
 }
 
 async function staffMessage(job: Job, subject: string, text: string) {
@@ -243,14 +259,14 @@ export async function runJobs(budgetMs = 40_000) {
     const job = await claim();
     if (!job) break;
     try {
-      if (job.provider_id && graphConfigured() && workerMode() === 'live' && !(await draftStillPending(job.provider_id))) {
+      if (job.kind!=='sms' && job.kind!=='sms_reply' && job.provider_id && graphConfigured() && workerMode() === 'live' && !(await draftStillPending(job.provider_id))) {
         await recordSent(job);
       } else {
         await processJob(job);
       }
     } catch (error) {
       const message = error instanceof Error ? error.name + ': ' + error.message : 'Unknown delivery error';
-      const safe = message.replace(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}/ig, '[email]').slice(0, 220);
+      const safe = message.replace(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}/ig, '[email]').replace(/\+\d{8,15}/g,'[phone]').slice(0, 220);
       await database()`update venue_jobs set status=${job.attempts >= 5 ? 'failed' : 'queued'},
         due_at=now()+make_interval(mins=>${Math.min(60, 2 ** job.attempts)}),last_error=${safe},
         lease_until=null,lease_token=null where id=${job.id} and lease_token=${job.lease_token}`;
