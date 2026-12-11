@@ -23,4 +23,6 @@ jobs:
           PGHOST: localhost
           PGUSER: postgres
           PGPASSWORD: fixture
-        run: psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f tests/pms-holds.sql
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f tests/pms-holds.sql
+          bash tests/pms-concurrency.sh
