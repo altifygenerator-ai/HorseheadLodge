@@ -32,7 +32,7 @@ function paymentDecision(reservation, snapshot, now) {
   if (!provider || provider!==reservation.paymentProvider || provider!==snapshot.provider ||
       !reservation.providerAccountId || reservation.providerAccountId!==snapshot.providerAccountId ||
       !reservation.paymentReference || reservation.paymentReference!==snapshot.reference ||
-      reservation.currency!==snapshot.currency || snapshot.verified!==true) {
+      !(/^[A-Z]{3}$/).test(reservation.currency ?? "") || reservation.currency!==snapshot.currency || snapshot.verified!==true) {
     return {action:"review",reason:"payment_identity_mismatch"};
   }
   if (!Number.isSafeInteger(reservation.requiredCents) || reservation.requiredCents<=0 ||
@@ -40,12 +40,19 @@ function paymentDecision(reservation, snapshot, now) {
     return {action:"review",reason:"invalid_amount"};
   }
   if (snapshot.disputed===true || snapshot.reversed===true) return {action:"review",reason:"payment_reversal"};
-  if (reservation.state==="confirmed") return {action:"unchanged",reason:"already_confirmed"};
+  if (reservation.state==="confirmed") {
+    if (snapshot.netPaidCents < reservation.requiredCents) return {action:"review",reason:"confirmed_payment_shortfall"};
+    return {action:"unchanged",reason:"already_confirmed"};
+  }
   if (reservation.state!=="held") return {action:"review",reason:"not_held"};
   if (!reservation.holdExpiresAt || !Number.isFinite(Date.parse(reservation.holdExpiresAt)) ||
       Date.parse(reservation.holdExpiresAt)<=Date.parse(now)) return {action:"review",reason:"hold_expired"};
   if (snapshot.netPaidCents<reservation.requiredCents) return {action:"await_payment",reason:"below_threshold"};
-  if (reservation.kind==="wedding" && reservation.contractRequired===true && !reservation.contractAcceptedAt) {
+  if (reservation.kind==="wedding" && typeof reservation.contractRequired !== "boolean") {
+    return {action:"review",reason:"missing_contract_policy"};
+  }
+  const acceptedAt = Date.parse(reservation.contractAcceptedAt);
+  if (reservation.contractRequired && (!Number.isFinite(acceptedAt) || acceptedAt > Date.parse(now))) {
     return {action:"await_contract",reason:"contract_required"};
   }
   return {action:"confirm_in_transaction",reason:"qualifying_payment"};

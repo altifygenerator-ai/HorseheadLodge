@@ -303,3 +303,25 @@ for(const [name,reservation,snapshot,action] of [
 test('zero nights rejected',()=>assert.throws(()=>stayRange('2026-12-14','2026-12-14')));
 test('unavailable inventory fails closed',()=>assert.throws(()=>findConflicts([{resourceId:'c3',start:'2026-12-12',end:'2026-12-14'}],null)));
 test('unknown block state fails closed',()=>assert.throws(()=>findConflicts([{resourceId:'c3',start:'2026-12-12',end:'2026-12-14'}],[{resourceId:'c3',start:'2026-12-12',end:'2026-12-14',state:'unknown'}])));
+
+const wedding = {
+  kind: 'wedding', state: 'held', paymentProvider: 'quickbooks', providerAccountId: 'demo',
+  paymentReference: 'invoice-demo', currency: 'USD', requiredCents: 100,
+  holdExpiresAt: '2026-12-08T20:00:00Z', contractRequired: false
+};
+const paid = {provider:'quickbooks', providerAccountId:'demo', reference:'invoice-demo',
+  currency:'USD', verified:true, netPaidCents:100};
+test('matching missing currencies cannot qualify', () => {
+  assert.equal(paymentDecision({...wedding,currency:undefined},{...paid,currency:undefined},now).action,'review');
+});
+test('unknown contract requirement requires staff review', () => {
+  assert.equal(paymentDecision({...wedding,contractRequired:null},paid,now).action,'review');
+});
+test('invalid or future signature cannot satisfy contract', () => {
+  for (const contractAcceptedAt of ['invalid','2027-01-01T00:00:00Z']) {
+    assert.equal(paymentDecision({...wedding,contractRequired:true,contractAcceptedAt},paid,now).action,'await_contract');
+  }
+});
+test('confirmed balance shortfall goes to review', () => {
+  assert.equal(paymentDecision({...wedding,state:'confirmed'},{...paid,netPaidCents:50},now).action,'review');
+});
