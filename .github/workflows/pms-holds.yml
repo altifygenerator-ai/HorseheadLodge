@@ -29,5 +29,5 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: fixture
         run: |
-          psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f tests/pms-holds.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f tests/pms-holds.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f tests/pms-operations.sql
           bash tests/pms-concurrency.sh
