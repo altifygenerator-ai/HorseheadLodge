@@ -1,5 +1,21 @@
 import type {NextConfig} from 'next';
 const nextConfig:NextConfig={
+  poweredByHeader: false,
+  async headers(){return [
+    {source:'/:path*',headers:[
+      {key:'X-Content-Type-Options',value:'nosniff'},
+      {key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},
+      {key:'X-Frame-Options',value:'SAMEORIGIN'},
+    ]},
+    // Synthetic preview must never be cached or indexed. Future private routes
+    // need equivalent response controls AND verified server-side authorization.
+    {source:'/pms-preview/:path*',headers:[
+      {key:'Cache-Control',value:'private, no-store, max-age=0'},
+      {key:'X-Robots-Tag',value:'noindex, nofollow, noarchive'},
+      {key:'Referrer-Policy',value:'no-referrer'},
+      {key:'X-Frame-Options',value:'DENY'},
+    ]},
+  ];},
   async redirects(){return [
     {source:'/wedding',destination:'/weddings',permanent:true},
     {source:'/booking',destination:'/cabins',permanent:true},
