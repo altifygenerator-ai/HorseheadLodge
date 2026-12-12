@@ -18,6 +18,11 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify booking and operations rules
+        run: node --test tests/pms-domain.test.mjs tests/pms-operations.test.mjs
       - name: Verify schema and hold lifecycle
         env:
           PGHOST: localhost
