@@ -1,5 +1,11 @@
 node_modules/
 .next/
-.env.local
+.env
+.env.*
+!.env.example
+!.env.sample
+.vercel/
+*.pem
+*.key
 *.tsbuildinfo
 .DS_Store

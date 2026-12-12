@@ -1,0 +1,33 @@
+name: Private PMS database checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feature/private-pms-foundation]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify booking and operations rules
+        run: node --test tests/pms-domain.test.mjs tests/pms-operations.test.mjs
+      - name: Verify schema and hold lifecycle
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: fixture
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f tests/pms-holds.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f tests/pms-operations.sql
+          bash tests/pms-concurrency.sh
