@@ -57,26 +57,26 @@ create table allocation (
     where (state in ('held','confirmed','external','maintenance'))
 );
 create function enforce_allocation_kind() returns trigger
-language plpgsql set search_path=pg_catalog,pms_private as $
+language plpgsql set search_path=pg_catalog,pms_private as $$
 begin
   if new.occupied_from is not null and not exists
     (select 1 from resource where id=new.resource_id and kind='event')
   then raise exception 'Exact times require an event resource' using errcode='23514'; end if;
   return new;
 end;
-$;
+$$;
 create trigger allocation_kind before insert or update of resource_id,occupied_from,occupied_until on allocation
 for each row execute function enforce_allocation_kind();
 revoke all on function enforce_allocation_kind() from public;
 -- Resource kinds cannot be changed while allocation history exists.
 create function prevent_allocated_kind_change() returns trigger
-language plpgsql set search_path=pg_catalog,pms_private as $
+language plpgsql set search_path=pg_catalog,pms_private as $$
 begin
   if new.kind is distinct from old.kind and exists(select 1 from allocation where resource_id=old.id)
   then raise exception 'Allocated resource kind is immutable' using errcode='23514'; end if;
   return new;
 end;
-$;
+$$;
 create trigger resource_kind before update of kind on resource
 for each row execute function prevent_allocated_kind_change();
 revoke all on function prevent_allocated_kind_change() from public;
