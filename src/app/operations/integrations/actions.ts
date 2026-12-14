@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { currentStaff } from '@/lib/venue/access';
 import { database } from '@/lib/venue/db';
 import { oauthState,stateHash,qboAuthorizationUrl,stripeReadOnlyProbe } from '@/lib/pms/sandbox-provider.mjs';
+import { reviewNextSandboxPayment } from '@/lib/pms/shadow-worker';
 import { qboConfig,probeQboSandbox } from '@/lib/pms/qbo-sandbox';
 
 async function owner() {
@@ -34,4 +35,11 @@ export async function runIntegrationChecks() {
     for(const [key,status] of [['stripe_read_only',stripe],['quickbooks_sandbox',qbo]])await tx`insert into public.venue_integration_health(key,status) values(${key},${status}) on conflict(key) do update set status=excluded.status,checked_at=now()`;
   });
   redirect('/operations/integrations?result=checks_completed');
+}
+
+export async function reviewSandboxEvent(){
+ await owner();
+ let result:string;
+ try{result=await reviewNextSandboxPayment();}catch{result='review_failed';}
+ redirect('/operations/integrations?result='+result);
 }
