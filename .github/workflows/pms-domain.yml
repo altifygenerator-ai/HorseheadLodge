@@ -14,4 +14,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/pms-domain.test.mjs tests/pms-operations.test.mjs tests/pms-webhook.test.mjs tests/pms-sandbox-provider.test.mjs tests/pms-shadow-payment.test.mjs
+      - run: node --test tests/pms-domain.test.mjs tests/pms-operations.test.mjs tests/pms-webhook.test.mjs tests/pms-sandbox-provider.test.mjs tests/pms-shadow-payment.test.mjs tests/pms-sandbox-checkout.test.mjs
