@@ -21,7 +21,7 @@ export function chargeCheck(row,pi,disputes,refunds){
   }else{result.net=null;result.fee=null;}
  }
  if(row.refund)requireMatch(refunds.data.some(r=>r.id===row.refund&&r.status==='succeeded'));
- if(total!==ch.amount_refunded||pending){result.status='Refund needs review';result.net=null;}
+ if(total!==ch.amount_refunded||pending){result.status='Refund needs review';result.net=null;result.fee=null;}
  else if(total)result.status=total===pi.amount?'Full refund verified':'Partial refund verified';
  requireMatch(!disputes.has_more&&Array.isArray(disputes.data)&&disputes.data.length<=1);
  const d=disputes.data[0];
@@ -29,7 +29,8 @@ export function chargeCheck(row,pi,disputes,refunds){
   requireMatch(/^(du|dp)_\w+$/.test(d.id)&&d.livemode===false&&d.charge===ch.id&&d.payment_intent===pi.id&&d.currency==='usd'&&cents(d.amount)&&d.amount>0&&/^[a-z_]+$/.test(d.status));
   result.dispute=d.status;result.due=cents(d.evidence_details?.due_by)?new Date(d.evidence_details.due_by*1000).toISOString().slice(0,10):null;result.disputedAmount=d.amount;
   result.impact=d.balance_transactions?.length?d.balance_transactions.reduce((sum,b)=>{requireMatch(b.currency==='usd'&&cents(b.net)&&b.source===d.id);return sum+b.net;},0):null;
-  result.status='Dispute requires review';
+  result.status=d.status==='won'?(result.impact===0?'Dispute won':'Dispute won · review remaining balance impact'):
+   d.status==='lost'?'Dispute lost · review adjustment':'Dispute requires review';
  }else if(snap.disputed||row.kind==='dispute')result.status='Dispute evidence pending';
  return result;
 }
@@ -53,7 +54,7 @@ export function payoutCheck(po,items,charges){
  const result={label:'Stripe sandbox payout',amount:po.amount,arrival:new Date(po.arrival_date*1000).toISOString().slice(0,10),payout:po.status,
   match:'Manual payout, no charge allocation inferred',status:['failed','canceled'].includes(po.status)?'Payout requires review':'Provider status only'};
  if(!po.automatic)return result;
- if(!items||items.has_more||!Array.isArray(items.data)||!items.data.length)return {...result,match:'Incomplete payout detail',status:'Reconciliation pending'};
+ if(!items||items.has_more||!Array.isArray(items.data)||!items.data.length)return {...result,match:'Incomplete payout detail',status:result.status==='Payout requires review'?result.status:'Reconciliation pending'};
  const ids=new Set();let sum=0;
  for(const tx of items.data){
   requireMatch(/^txn_\w+$/.test(tx.id)&&!ids.has(tx.id)&&tx.currency==='usd'&&cents(tx.net));

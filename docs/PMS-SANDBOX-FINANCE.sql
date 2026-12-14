@@ -19,7 +19,7 @@ grant select on pms_private.finance_check to horsehead_runtime;
 grant select,insert,update on pms_private.finance_test to horsehead_runtime;
 create policy finance_read on pms_private.finance_check for select to horsehead_runtime using(true);
 create policy finance_test_runtime on pms_private.finance_test to horsehead_runtime using(true) with check(true);
-select vault.create_secret(encode(extensions.gen_random_bytes(32),'hex'),'hh_finance_trigger_v1');
+
 create function pms_private.install_sandbox_reader(cfg jsonb) returns void language plpgsql security definer set search_path='' as $$
 begin
  if session_user <> 'horsehead_app' or coalesce(cfg->>'key','') !~ '^(sk|rk)_test_' or

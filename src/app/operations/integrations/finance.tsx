@@ -6,7 +6,7 @@ export async function Finance(){
  const job=rows.find(r=>r.key==='worker');
  if(!job)return null;
  return <section><h2>Sandbox reconciliation</h2>
- <p>Last completed scan {job.checked_at?.toISOString()??'pending'} · {job.failure?'Check failed or incomplete':job.data.status??'Waiting for setup'}</p>
+ <p>Automatic checks every 10 minutes · Last completed scan {job.checked_at?.toISOString()??'pending'} · {job.failure?'Check failed or incomplete':job.data.status??'Waiting for setup'}</p>
  {job.checked_at&&Date.now()-Number(job.checked_at)>25*60000&&<strong>Results are stale. Check the schedule.</strong>}
  {rows.filter(r=>r.key!=='worker').map(({key,data:d,failure,checked_at})=><div key={key}>
  <h3>{d.label??'Test record'}</h3>
@@ -15,7 +15,7 @@ export async function Finance(){
  {d.delivery&&<p>{d.delivery}</p>}
  {d.books&&<p>QuickBooks {d.books}</p>}
  {d.dispute&&<p>Dispute {d.dispute.replaceAll('_',' ')} {d.due&&d.dispute==='needs_response'?('· Due '+d.due):''} · {usd(d.disputedAmount)} · Balance impact {usd(d.impact)}</p>}
- {d.payout&&<p>Payout {usd(d.amount)} · {d.payout} · {d.arrival} · {d.match}</p>}
+ {d.payout&&<p>Payout {usd(d.amount)} · {d.payout} · Expected arrival {d.arrival} · {d.match}</p>}
  </div>)}
  <p>All values are simulated. A payout status cannot verify a bank deposit. Disputes and differences require staff review.</p>
  <details><summary>Owner sandbox exercises</summary>

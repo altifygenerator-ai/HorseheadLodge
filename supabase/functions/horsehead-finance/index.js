@@ -1,6 +1,6 @@
 import postgres from 'npm:postgres@3.4.7';
 import {Buffer} from 'node:buffer';
-import {timingSafeEqual} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {sealTokens,openTokens,validateTokenResponse} from '../../../src/lib/pms/sandbox-provider.mjs';
 import {chargeCheck,compareBooks,payoutCheck} from '../../../src/lib/pms/finance-scan.mjs';
 import {qboInvoiceSnapshot} from '../../../src/lib/pms/shadow-payment.mjs';
@@ -67,6 +67,21 @@ async function scan(c){
     if(!r.payment)throw Error('invalid');
     compareBooks(r,data,await books('Invoice',r.invoice),[await books('Payment',r.payment)],r.receipt?await books('RefundReceipt',r.receipt):null);
    }
+   // Keep delivery coverage separate from provider accounting. Late and duplicate
+   // events cannot change the amounts read from either provider.
+   const expected=[['stripe',c.account,'payment_intent.succeeded',pi.id]];
+   if(data.refunded)expected.push(['stripe',c.account,'charge.refunded',pi.latest_charge.id]);
+   if(data.dispute){
+    expected.push(['stripe',c.account,'charge.dispute.created',ds.data[0].id]);
+    if(['won','lost'].includes(data.dispute))expected.push(['stripe',c.account,'charge.dispute.closed',ds.data[0].id]);
+   }
+   for(const [type,id] of [['invoice',r.invoice],['payment',r.payment],['refundreceipt',r.receipt]]){
+    if(id)expected.push(['quickbooks',c.realm,'qbo.'+type+'.create.v1',id]);
+   }
+   const [receipt]=await sql`select count(*)::int n from jsonb_array_elements(${sql.json(expected)}::jsonb) e
+    where exists(select 1 from pms_private.webhook_inbox i where i.provider=e->>0 and i.account_id=e->>1
+     and replace(lower(i.event_type),'.created.v1','.create.v1')=e->>2 and i.entity_id=e->>3)`;
+   data.delivery='Signed notifications matched '+receipt.n+' of '+expected.length+(receipt.n<expected.length?' · Review missing deliveries':'');
    return data;
   });
   if(r.split_invoice)await check('split-'+r.run,async()=>{
@@ -93,8 +108,9 @@ Deno.serve(async req=>{
  const sig=req.headers.get('x-reader')??'';
  if(!/^[0-9a-f]{64}$/.test(sig))return reply(401);
  try{
-  const [secret]=await sql`select decrypted_secret as value from vault.decrypted_secrets where name='hh_finance_trigger_v1'`;
-  if(!secret||!timingSafeEqual(Buffer.from(sig),Buffer.from(secret.value)))return reply(401);
+  const hash=createHash('sha256').update(sig).digest();
+  const [valid]=await sql`delete from pms_private.finance_trigger where fingerprint=${hash} and expires_at>now() returning true as ok`;
+  if(!valid)return reply(401);
   const [lease]=await sql`update pms_private.finance_check set lease_until=now()+interval '4 minutes',attempted_at=now() where key='worker' and (lease_until is null or lease_until<now()) returning key`;
   if(!lease)return reply(409);
   try{
