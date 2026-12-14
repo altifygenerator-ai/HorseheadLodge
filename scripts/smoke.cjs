@@ -14,10 +14,10 @@ const h=(type,props)=>({type,props:props||{}});
 Module._resolveFilename=function(request,parent,...rest){if(request.startsWith('@/'))return originalResolve.call(this,path.join(root,'src',request.slice(2)),parent,...rest);return originalResolve.call(this,request,parent,...rest)};
 Module._load=function(request,parent,...rest){
  if(request==='react/jsx-runtime')return {jsx:h,jsxs:h,Fragment};
- if(request==='react')return {useState:(initial)=>[initial,()=>{}],useId:()=> 'smoke-carousel',useRef:(initial)=>({current:initial}),useEffect:()=>{},useCallback:(cb)=>cb,useMemo:(cb)=>cb()};
+ if(request==='react')return {Suspense:({children})=>children,useState:(initial)=>[initial,()=>{}],useId:()=> 'smoke-carousel',useRef:(initial)=>({current:initial}),useEffect:()=>{},useCallback:(cb)=>cb,useMemo:(cb)=>cb()};
  if(request==='next/image')return {__esModule:true,default:({src,alt,...props})=>h('img',{src,alt,...props})};
  if(request==='next/link')return {__esModule:true,default:({href,children,...props})=>h('a',{href,children,...props})};
- if(request==='next/navigation')return {usePathname:()=> '/',notFound(){throw new Error('notFound')}};
+ if(request==='next/navigation')return {usePathname:()=> '/',useSearchParams:()=>new URLSearchParams(),notFound(){throw new Error('notFound')}};
  if(request.endsWith('.css'))return {};
  return originalLoad.call(this,request,parent,...rest);
 };
@@ -29,7 +29,7 @@ async function render(n){
  if(n.then)return render(await n);
  if(n.type===Fragment)return render(n.props.children);
  if(typeof n.type==='function')return render(await n.type(n.props));
- if(typeof n.type!=='string')throw Error('Unknown JSX element');
+ if(typeof n.type!=='string')throw Error('Unknown JSX element: '+String(n.type));
  const {children,ref,key,dangerouslySetInnerHTML,...attrs}=n.props;
  const att=Object.entries(attrs).filter(([k,v])=>k!=='suppressHydrationWarning'&&v!==undefined&&v!==null&&v!==false&&typeof v!=='function'&&!k.startsWith('on')).map(([k,v])=>` ${k==='className'?'class':k}="${escapeHtml(String(v))}"`).join('');
  const inner=dangerouslySetInnerHTML?.__html??await render(children);
