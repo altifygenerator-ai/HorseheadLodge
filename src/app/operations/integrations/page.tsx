@@ -1,28 +1,39 @@
+import {randomUUID} from 'node:crypto';
+import {checkoutConfig} from '@/lib/pms/sandbox-checkout.mjs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { currentStaff } from '@/lib/venue/access';
 import { database } from '@/lib/venue/db';
 import { qboConfig } from '@/lib/pms/qbo-sandbox';
-import { connectQboSandbox,runIntegrationChecks,reviewSandboxEvent } from './actions';
+import { connectQboSandbox,runIntegrationChecks,reviewSandboxEvent,createSandboxCheckout,checkSandboxCheckout } from './actions';
 export const dynamic='force-dynamic';
 export const metadata:Metadata={title:'Integration diagnostics',robots:{index:false,follow:false}};
 const labels:Record<string,string>={stripe_read_only:'Stripe read-only authentication',quickbooks_sandbox:'QuickBooks sandbox authorization',outlook_intake:'Outlook intake',calendar_review:'Outlook calendar comparison'};
-const results:Record<string,string>={sandbox_connected:'Sandbox company authorized.',authorization_rejected:'Authorization rejected. Start a new connection.',authorization_failed:'Authorization failed. Review sandbox settings.',not_configured:'Sandbox configuration is incomplete.',checks_completed:'Read-only checks finished.',disabled:'Checks are disabled unless the required test mode is active.',shadow_reviewed:'Sandbox event evaluated. No reservation changed.',empty:'No pending events.',provider_read_failed:'Provider read failed. Event remains queued for review.',review_failed:'Unable to save the shadow review.'};
+const results:Record<string,string>={sandbox_connected:'Sandbox company authorized.',authorization_rejected:'Authorization rejected. Start a new connection.',authorization_failed:'Authorization failed. Review sandbox settings.',not_configured:'Sandbox configuration is incomplete.',checks_completed:'Read-only checks finished.',disabled:'Checks are disabled unless the required test mode is active.',shadow_reviewed:'Sandbox event evaluated. No reservation changed.',empty:'No pending events.',provider_read_failed:'Provider read failed. Event remains queued for review.',review_failed:'Unable to save the shadow review.',checkout_returned:'Returned from Stripe. Verify the payment and signed event below.',checkout_canceled:'Test checkout was canceled. No booking was made.',checkout_checked:'Test result updated from Stripe and the signed event inbox.',checkout_start_failed:'Test checkout could not start. Check configuration or retry the same run.',checkout_check_failed:'Could not verify this checkout. Check the sandbox connection.'};
 export default async function Integrations({searchParams}:{searchParams:Promise<{result?:string}>}) {
  const staff=await currentStaff();if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
  const {result}=await searchParams;
  let health:{key:string;status:string;checked_at:Date}[]=[];let counts:{stripe:number;quickbooks:number}|undefined;let reviews:{provider:string;outcome:string;reason:string;verified_at:Date}[]=[];
+ let runs:{id:string;session_id:string|null;outcome:string;reason:string;created_at:Date;checked_at:Date|null}[]=[];
+ const checkoutReady=Boolean(checkoutConfig(process.env));
  try{
   health=await database()<typeof health>`select key,status,checked_at from public.venue_integration_health order by key`;
   [counts]=await database()<NonNullable<typeof counts>[]>`select count(*) filter(where provider='stripe')::int as stripe,count(*) filter(where provider='quickbooks')::int as quickbooks from pms_private.webhook_inbox`;
   reviews=await database()<typeof reviews>`select provider,outcome,reason,verified_at from pms_private.shadow_payment_review order by verified_at desc limit 20`;
+  runs=await database()<typeof runs>`select id,session_id,outcome,reason,created_at,checked_at from pms_private.sandbox_checkout_run where staff_email=${staff.email} order by created_at desc limit 10`;
  }catch{/* Show unavailable rather than fabricated success. */}
  return <section className="content-width venue-tool"><Link href="/operations">Back to operations</Link><h1>Integration diagnostics</h1>
  <p>Shadow checks do not charge customers, create invoices, send messages or confirm reservations. A successful authentication check does not establish payment reconciliation.</p>
  {result&&results[result]&&<p role="status">{results[result]}</p>}
  <form action={runIntegrationChecks}><button className="button button-dark">Run read-only checks</button></form>
  <form action={connectQboSandbox}><button className="button" disabled={!qboConfig()}>Connect QuickBooks sandbox</button></form>
+ <h2>Stripe test checkout</h2>
+ <p>Creates a $1.00 simulated payment in the explicitly configured sandbox only. No guest records, cabin holds, production charges or customer messages are created. Enter Stripe test card details only.</p>
+ <form action={createSandboxCheckout}><input type="hidden" name="runId" value={randomUUID()}/><button className="button button-dark" disabled={!checkoutReady}>Start $1 sandbox checkout</button></form>
+ {!checkoutReady&&<p>Sandbox checkout is disabled until the test account, webhook and staging safety switches are configured.</p>}
+ {runs.length>0&&<ul className="venue-windows">{runs.map(run=><li key={run.id}><strong>{run.outcome.replaceAll('_',' ')}</strong><span>{run.reason.replaceAll('_',' ')}</span><span>{run.created_at.toISOString()}</span>{run.checked_at&&<span>Checked {run.checked_at.toISOString()}</span>}
+ {run.session_id?<form action={checkSandboxCheckout}><input type="hidden" name="runId" value={run.id}/><button className="button" disabled={!checkoutReady}>Verify payment and webhook</button></form>:<form action={createSandboxCheckout}><input type="hidden" name="runId" value={run.id}/><button className="button" disabled={!checkoutReady||Date.now()-+run.created_at>3600000}>Retry same test run</button></form>}</li>)}</ul>}
  <h2>Connection results</h2>
  <ul className="venue-windows">{Object.entries(labels).map(([key,label])=>{const check=health.find(h=>h.key===key);return <li key={key}><strong>{label}</strong><span>{check?check.status.replaceAll('_',' '):'Not tested'}</span>{check&&<span>{check.checked_at.toISOString()}</span>}</li>})}</ul>
  <h2>Signed webhook inbox</h2><p>{counts? 'Stripe: '+counts.stripe+' · QuickBooks: '+counts.quickbooks:'Database unavailable'}</p>
