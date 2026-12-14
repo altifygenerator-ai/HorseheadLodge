@@ -52,6 +52,14 @@ async function main(){
  const [counts]=await sql`select (select count(*)::int from pms_private.reservation) reservations,(select count(*)::int from pms_private.customer) customers,(select count(*)::int from pms_private.payment_snapshot) snapshots,(select count(*)::int from pms_private.sandbox_checkout_run) checkout_runs`;
  assert.deepEqual({...counts},{reservations:0,customers:0,snapshots:0,checkout_runs:0});
  console.log('PASS HTTP: signature checks, stale/live/wrong-account rejection, concurrent duplicate delivery, realm filtering, no booking or customer mutations');
+ for(const outcome of ['checkout_returned','checkout_canceled','sandbox_connected','authorization_rejected','authorization_failed']){
+  const response=await request('/operations/integrations?result='+outcome);
+  assert.equal(response.status,200);
+  const page=await response.text();
+  assert.ok(page.includes('Continue to diagnostics'));
+  for(const privateText of ['Preview configuration','Start $1 sandbox checkout','Run connection and signed transport checks','Sandbox company authorized.'])assert.ok(!page.includes(privateText));
+  assert.match(response.headers.get('cache-control')??'',/no-store/);
+ }
  const unauth=await request('/operations/integrations');assert.equal(unauth.status,307);assert.ok(unauth.headers.get('location')?.endsWith('/operations'));
  assert.equal((await request('/api/quickbooks/callback?code=fixture&state=fixture')).status,503);
  await sql`insert into public.venue_staff_users(email,name,role,password_hash) values('owner@example.test','Fixture Owner','owner','disabled'),('staff@example.test','Fixture Staff','staff','disabled')`;

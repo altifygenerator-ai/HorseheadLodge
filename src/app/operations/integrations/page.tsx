@@ -13,9 +13,20 @@ export const metadata:Metadata={title:'Integration diagnostics',robots:{index:fa
 const labels:Record<string,string>={database_runtime:'Restricted database runtime connection',openai_read_only:'OpenAI read-only authentication',stripe_webhook_transport:'Stripe signed synthetic transport',quickbooks_webhook_transport:'QuickBooks signed synthetic transport',stripe_read_only:'Stripe read-only authentication',quickbooks_sandbox:'QuickBooks sandbox authorization',outlook_intake:'Outlook intake',calendar_review:'Outlook calendar comparison'};
 const results:Record<string,string>={already_handled:'Another request already reviewed this event.',sandbox_connected:'Sandbox company authorized.',authorization_rejected:'Authorization rejected. Start a new connection.',authorization_failed:'Authorization failed. Review sandbox settings.',not_configured:'Sandbox configuration is incomplete.',checks_completed:'Read-only checks finished.',disabled:'Checks are disabled unless the required test mode is active.',shadow_reviewed:'Sandbox event evaluated. No reservation changed.',empty:'No pending events.',provider_read_failed:'Provider read failed. Event remains queued for review.',review_failed:'Unable to save the shadow review.',checkout_returned:'Returned from Stripe. Verify the payment and signed event below.',checkout_canceled:'Test checkout was canceled. No booking was made.',checkout_checked:'Test result updated from Stripe and the signed event inbox.',checkout_start_failed:'Test checkout could not start. Check configuration or retry the same run.',checkout_check_failed:'Could not verify this checkout. Check the sandbox connection.'};
 export default async function Integrations({searchParams}:{searchParams:Promise<{result?:string;stage?:string}>}) {
- const staff=await currentStaff();if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
- const settings=previewChecks();
  const {result,stage}=await searchParams;
+ const staff=await currentStaff();
+ // A cross-site redirect may omit the Strict staff cookie. Render only a
+ // neutral link, then recheck identity on the new same-site navigation.
+ if(!staff&&typeof result==='string'&&['checkout_returned','checkout_canceled','authorization_failed','authorization_rejected','sandbox_connected'].includes(result)){
+  return <section className="content-width venue-tool">
+   <h1>Return to Horsehead</h1>
+   <p>Continue to check the result in your dashboard. You may need to sign in again.</p>
+   <a className="button button-dark" href="/operations/integrations">Continue to diagnostics</a>
+  </section>;
+ }
+ if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
+ const settings=previewChecks();
+
  let health:{key:string;status:string;checked_at:Date}[]=[];let counts:{stripe:number;quickbooks:number}|undefined;let reviews:{provider:string;outcome:string;reason:string;verified_at:Date}[]=[];
  let runs:{id:string;session_id:string|null;outcome:string;reason:string;created_at:Date;checked_at:Date|null}[]=[];
  const checkoutReady=process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false'&&Boolean(checkoutConfig(process.env));
