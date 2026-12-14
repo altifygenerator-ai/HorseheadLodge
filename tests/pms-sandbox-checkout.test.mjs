@@ -1,0 +1,41 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {checkoutConfig,createTestCheckout,readTestCheckout,reconcileTestDelivery,validCheckoutUrl} from '../src/lib/pms/sandbox-checkout.mjs';
+const run='11111111-1111-4111-8111-111111111111',account='acct_fixture',origin='https://fixture.vercel.app';
+const env={HORSEHEAD_SANDBOX_CHECKOUT:'true',HORSEHEAD_STRIPE_PROBE_MODE:'sandbox',HORSEHEAD_WEBHOOK_INGEST_MODE:'sandbox',HORSEHEAD_SEND_MODE:'shadow',HORSEHEAD_SMS_MODE:'shadow',NEXT_PUBLIC_SITE_LIVE:'false',NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:'false',STRIPE_SECRET_KEY:'sk_test_fixture',STRIPE_SANDBOX_ACCOUNT_ID:account,HORSEHEAD_PUBLIC_URL:origin};
+const cfg=checkoutConfig(env);
+const session={id:'cs_test_fixture',livemode:false,mode:'payment',client_reference_id:run,metadata:{horsehead_test_run:run},currency:'usd',amount_total:100,status:'open',url:'https://checkout.stripe.com/c/pay/cs_test_fixture'};
+const paid={...session,status:'complete',payment_status:'paid',payment_intent:'pi_fixture'};
+const pi={id:'pi_fixture',livemode:false,metadata:{horsehead_test_run:run},amount_received:100,amount:100,currency:'usd',status:'succeeded',latest_charge:{id:'ch_fixture',livemode:false,payment_intent:'pi_fixture',currency:'usd',paid:true,captured:true,status:'succeeded',amount_captured:100,amount_refunded:0,disputed:false}};
+test('sandbox checkout fails closed unless all safety flags and test credentials match',()=>{
+ assert.ok(cfg);
+ for(const [key,value] of Object.entries({STRIPE_SECRET_KEY:'sk_live_fixture',HORSEHEAD_SEND_MODE:'live',HORSEHEAD_SMS_MODE:'live',NEXT_PUBLIC_SITE_LIVE:'true',NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:'true',HORSEHEAD_SANDBOX_CHECKOUT:'false',HORSEHEAD_PUBLIC_URL:'https://horseheadlakelodge.com'}))assert.equal(checkoutConfig({...env,[key]:value}),null);
+ assert.equal(checkoutConfig({...env,NEXT_PUBLIC_SITE_LIVE:undefined}),null);
+ assert.equal(validCheckoutUrl('https://checkout.stripe.com.evil.test/c/pay/x'),false);
+});
+test('checkout creation uses account verification, test-only fixed amount, no guest data, stable idempotency key',async()=>{
+ let calls=0;
+ const fake=async(url,opts)=>{
+  calls++;if(url.endsWith('/account')){assert.equal(opts.method,'GET');return Response.json({id:account});}
+  assert.equal(opts.method,'POST');assert.equal(opts.headers['Idempotency-Key'],'horsehead-sandbox-'+run);
+  assert.equal(opts.body.get('line_items[0][price_data][unit_amount]'),'100');
+  assert.equal(opts.body.get('payment_intent_data[metadata][horsehead_test_run]'),run);
+  assert.equal(opts.body.has('customer_email'),false);return Response.json(session);
+ };
+ assert.equal((await createTestCheckout(cfg,run,fake)).sessionId,session.id);assert.equal(calls,2);
+ await assert.rejects(()=>createTestCheckout({...cfg,key:'sk_live_fixture'},run,fake));assert.equal(calls,2);
+ await assert.rejects(()=>createTestCheckout(cfg,run,async()=>Response.json({id:'acct_other'})));
+});
+test('canonical payment plus independent signed webhook receipt required',async()=>{
+ const fake=async(url,opts)=>{assert.equal(opts.method,'GET');return Response.json(url.endsWith('/account')?{id:account}:url.includes('payment_intents/')?pi:paid);};
+ const result=await readTestCheckout(cfg,run,session.id,fake);
+ assert.equal(result.outcome,'paid_waiting_webhook');
+ assert.equal(reconcileTestDelivery(result,false).outcome,'paid_waiting_webhook');
+ assert.equal(reconcileTestDelivery(result,true).outcome,'verified');
+});
+test('unpaid, expired, mismatched, refunded, wrong-run events never verify',async()=>{
+ const read=(s,p=pi)=>readTestCheckout(cfg,run,session.id,async(url)=>Response.json(url.endsWith('/account')?{id:account}:url.includes('payment_intents/')?p:s));
+ for(const [s,p,expected] of [[session,pi,'not_paid'],[{...session,status:'expired'},pi,'expired'],[{...paid,livemode:true},pi,'review'],[paid,{...pi,metadata:{}},'review'],[paid,{...pi,latest_charge:{...pi.latest_charge,amount_refunded:100}},'review']]){
+ const result=await read(s,p);assert.equal(reconcileTestDelivery(result,true).outcome,expected);
+ }
+});
