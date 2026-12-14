@@ -65,7 +65,9 @@ begin
   insert into integration_event(provider,account_id,event_id) values('stripe','test','fresh') returning id into fresh;
   insert into payment_snapshot(payment_reference_id,integration_event_id,net_paid_cents,currency,verified_at)
     values(ref,fresh,100,'USD',clock_timestamp());
-  if apply_payment(fresh)<>'processed' or (select state from reservation where id=booking)<>'confirmed'
-  then raise exception 'Fresh verified payment rejected'; end if;
+  -- Execute the state-changing function before querying the updated row. SQL
+  -- may evaluate an uncorrelated subquery before the other side of OR.
+  if apply_payment(fresh)<>'processed' then raise exception 'Fresh verified payment rejected'; end if;
+  if (select state from reservation where id=booking)<>'confirmed' then raise exception 'Fresh verified payment did not confirm'; end if;
 end $$;
 rollback;
