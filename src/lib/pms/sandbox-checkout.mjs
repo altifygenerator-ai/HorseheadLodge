@@ -98,3 +98,16 @@ export async function routeSandboxStripe(config,fetcher=fetch){
  const check=await list();
  return check.length===1&&check[0].url===to&&check[0].id===row.id&&check[0].livemode===false&&check[0].status==='enabled'?'destination_updated':'destination_review';
 }
+
+// Fee evidence is independent of payment allocation and bank settlement.
+export async function readTestFee(config,piId,runId,fetcher=fetch){
+ if(!id(piId,'pi_')||!validRunId(runId))throw Error('invalid_test_run');
+ await verifyAccount(config,fetcher);
+ const pi=await stripeRequest(config,'payment_intents/'+piId+'?expand%5B%5D=latest_charge.balance_transaction','GET',fetcher);
+ const snapshot=stripePaymentSnapshot(pi);
+ if(pi.id!==piId||pi.metadata?.horsehead_test_run!==runId||snapshot.reason||snapshot.disputed||snapshot.reversed||snapshot.netPaidCents!==TEST_AMOUNT)throw Error('payment_review');
+ const ch=pi.latest_charge,bt=ch.balance_transaction;
+ if(!bt)return null;
+ if(!id(bt.id,'txn_')||bt.source!==ch.id||bt.currency!=='usd'||bt.amount!==100||!Number.isSafeInteger(bt.fee)||bt.fee<0||bt.fee>100||bt.net!==100-bt.fee)throw Error('fee_review');
+ return bt.fee;
+}

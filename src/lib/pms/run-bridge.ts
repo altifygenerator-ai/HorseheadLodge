@@ -1,0 +1,65 @@
+import {database} from '@/lib/venue/db';
+import {verifySandboxCheckout} from './sandbox-checkout-server';
+import {checkoutConfig,validRunId,readTestFee} from './sandbox-checkout.mjs';
+import {qboConfig,bridgeRequest} from './qbo-sandbox';
+import {qboInvoiceSnapshot} from './shadow-payment.mjs';
+
+// Fixed, isolated owner-run test. Never creates a reservation or a real customer.
+export async function runBridge(email:string,run:string){
+ const cfg=checkoutConfig(process.env),qbo=qboConfig();
+ if(!cfg||!qbo||!validRunId(run)||process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')return 'disabled';
+ const sql=database(),realm=qbo.realm;
+ await verifySandboxCheckout(email,run);
+ const [r]=await sql`select payment_intent_id as pi from pms_private.sandbox_checkout_run
+  where id=${run} and staff_email=${email} and account_id=${cfg.account} and outcome='verified' and amount_cents=100`;
+ if(!r?.pi)return 'receipt_required';
+ const fee=await readTestFee(cfg,r.pi,run);
+ await sql`insert into pms_private.sandbox_bridge(run_id,account_id,intent_id,realm_id,fee_cents)
+   values(${run},${cfg.account},${r.pi},${realm},${fee}) on conflict do nothing`;
+ const [b]=await sql`update pms_private.sandbox_bridge set lease_until=now()+interval '3 minutes'
+  where run_id=${run} and account_id=${cfg.account} and intent_id=${r.pi} and realm_id=${realm}
+  and (lease_until is null or lease_until<now()) returning *`;
+ if(!b)return 'bridge_busy';
+ const name='Horsehead QA '+run,ref='HH'+run.replaceAll('-','').slice(0,16);
+ let state='bridge_review';
+ try{
+  // Only retry uncertain writes inside a bounded window, with the same request ID.
+  if(!b.payment_id&&Date.now()-Number(b.started_at)>3600000)return state;
+  const customer=b.customer_id?await bridgeRequest(realm,'Customer',b.customer_id):
+   await bridgeRequest(realm,'Customer','hh-customer-'+run,{DisplayName:name});
+  if(customer.DisplayName!==name)return state;
+  if(!b.customer_id)await sql`update pms_private.sandbox_bridge set customer_id=${customer.Id} where run_id=${run}`;
+  let invoice;
+  if(b.invoice_id)invoice=await bridgeRequest(realm,'Invoice',b.invoice_id);
+  else{
+   const item=await bridgeRequest(realm,'Item','1');
+   if(item.Type!=='Service'||!item.Active)return state;
+   invoice=await bridgeRequest(realm,'Invoice','hh-invoice-'+run,{CustomerRef:{value:customer.Id},DocNumber:ref,
+    PrivateNote:name,Line:[{Amount:1,Description:'Sandbox test only - no booking',DetailType:'SalesItemLineDetail',
+      SalesItemLineDetail:{ItemRef:{value:item.Id},Qty:1,UnitPrice:1,TaxCodeRef:{value:'NON'}}}]});
+   await sql`update pms_private.sandbox_bridge set invoice_id=${invoice.Id} where run_id=${run}`;
+  }
+  if(invoice.DocNumber!==ref||invoice.CustomerRef?.value!==customer.Id||invoice.CurrencyRef?.value!=='USD'||invoice.TotalAmt!==1)return state;
+  let paymentId=b.payment_id;
+  if(!paymentId){
+   if(invoice.Balance===1&&!invoice.LinkedTxn?.length){
+    const payment=await bridgeRequest(realm,'Payment','hh-payment-'+run,{CustomerRef:{value:customer.Id},TotalAmt:1,
+     PaymentRefNum:ref,PrivateNote:name,Line:[{Amount:1,LinkedTxn:[{TxnId:invoice.Id,TxnType:'Invoice'}]}]});
+    paymentId=payment.Id;
+   }else if(invoice.Balance===0&&invoice.LinkedTxn?.length===1&&invoice.LinkedTxn[0].TxnType==='Payment'){
+    paymentId=invoice.LinkedTxn[0].TxnId;
+   }else return state;
+  }
+  const [paid,payment]=await Promise.all([bridgeRequest(realm,'Invoice',invoice.Id),bridgeRequest(realm,'Payment',paymentId)]);
+  const result=qboInvoiceSnapshot(paid,[payment]);
+  if(paid.DocNumber!==ref||paid.CustomerRef?.value!==customer.Id||paid.TotalAmt!==1||paid.Balance!==0||
+    payment.PaymentRefNum!==ref||payment.TotalAmt!==1||payment.UnappliedAmt!==0||result.reason||result.netPaidCents!==100)return state;
+  await sql`update pms_private.sandbox_bridge set payment_id=${payment.Id},fee_cents=coalesce(${fee},fee_cents) where run_id=${run}`;
+  state='bridge_reconciled';
+ }catch(e){
+  if(e instanceof Error&&/^qbo_(item|customer|invoice|payment)_[45]\d{2}$/.test(e.message))state=e.message;
+ }finally{
+  await sql`update pms_private.sandbox_bridge set state=${state},checked_at=now(),lease_until=null where run_id=${run}`;
+ }
+ return state;
+}

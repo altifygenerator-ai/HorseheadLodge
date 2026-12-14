@@ -90,3 +90,13 @@ export async function routeStripe(){
  }catch{/* No provider details in public logs. */}
  redirect('/operations/integrations?result='+result);
 }
+
+export async function testBridge(form:FormData){
+ const staff=await owner();
+ let result='bridge_review';
+ try{
+  const {runBridge}=await import('@/lib/pms/run-bridge');
+  result=await runBridge(staff.email,String(form.get('runId')??''));
+ }catch{/* No provider response or credentials in logs. */}
+ redirect('/operations/integrations?result='+result);
+}

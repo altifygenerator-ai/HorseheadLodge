@@ -65,3 +65,11 @@ test('routing requires one exact sandbox endpoint and only edits its URL once',a
  for(let i=0;i<2;i++)assert.equal(await routeSandboxStripe({...cfg,origin},fake),'destination_updated');
  assert.equal(writes,1);
 });
+test('sandbox fee requires the matching charge and accurate gross to net',async()=>{
+ const {readTestFee}=await import('../src/lib/pms/sandbox-checkout.mjs');
+ const bt={id:'txn_fixture',amount:100,net:67,fee:33,currency:'usd',source:pi.latest_charge.id};
+ const fake=async url=>Response.json(url.endsWith('/account')?{id:account}:{...pi,latest_charge:{...pi.latest_charge,balance_transaction:bt}});
+ assert.equal(await readTestFee(cfg,pi.id,run,fake),33);
+ bt.source='ch_other';await assert.rejects(()=>readTestFee(cfg,pi.id,run,fake));
+ bt.source=pi.latest_charge.id;bt.net=100;await assert.rejects(()=>readTestFee(cfg,pi.id,run,fake));
+});
