@@ -11,7 +11,7 @@ export const smsConfigured = () => Boolean(
   process.env.HORSEHEAD_TWILIO_AUTH_TOKEN &&
   /^MG[a-f0-9]{32}$/i.test(process.env.HORSEHEAD_TWILIO_MESSAGING_SERVICE_SID ?? '') &&
   process.env.HORSEHEAD_SMS_WEBHOOK_ORIGIN);
-export const smsLive = () => smsConfigured() && process.env.HORSEHEAD_SEND_MODE==='live' && process.env.HORSEHEAD_SMS_MODE==='live';
+export const smsLive = () => process.env.VERCEL_ENV!=='preview' && smsConfigured() && process.env.HORSEHEAD_SEND_MODE==='live' && process.env.HORSEHEAD_SMS_MODE==='live';
 export const smsCallbackUrl=(jobId?:string) => {
   const origin=process.env.HORSEHEAD_SMS_WEBHOOK_ORIGIN;
   if(!origin)throw Error('SMS webhook origin not configured');

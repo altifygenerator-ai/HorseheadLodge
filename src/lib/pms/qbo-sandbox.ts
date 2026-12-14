@@ -1,7 +1,8 @@
 import { database } from '@/lib/venue/db';
 import { openTokens, sealTokens, stagingOrigin, validateTokenResponse } from './sandbox-provider.mjs';
 export function qboConfig() {
-  if(process.env.HORSEHEAD_QBO_MODE!=='sandbox'||process.env.NEXT_PUBLIC_SITE_LIVE==='true'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='true')return null;
+  if(process.env.HORSEHEAD_QBO_MODE!=='sandbox'||process.env.NEXT_PUBLIC_SITE_LIVE!=='false'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE!=='false'||
+     process.env.HORSEHEAD_SMS_MODE!=='shadow'||process.env.HORSEHEAD_SEND_MODE!=='shadow'||process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='false')return null;
   const clientId=process.env.QUICKBOOKS_CLIENT_ID??'',clientSecret=process.env.QUICKBOOKS_CLIENT_SECRET??'';
   const realm=process.env.QUICKBOOKS_SANDBOX_REALM_ID??'',key=process.env.QUICKBOOKS_TOKEN_ENCRYPTION_KEY??'';
   if(!clientId||!clientSecret||!/^\d{1,40}$/.test(realm)||!/^[a-fA-F0-9]{64}$/.test(key))return null;

@@ -49,3 +49,10 @@ test('synthetic probes are signed, unrecognized event types produce no inbox rec
  assert.deepEqual(await sandboxWebhookTransportProbes(probeEnv,async()=>new Response(null,{status:401})),{stripe_webhook_transport:'access_or_signature_blocked',quickbooks_webhook_transport:'access_or_signature_blocked'});
  assert.deepEqual(await sandboxWebhookTransportProbes(probeEnv,async()=>new Response(null,{status:503})),{stripe_webhook_transport:'receiver_disabled_or_unavailable',quickbooks_webhook_transport:'receiver_disabled_or_unavailable'});
 });
+
+test('model visibility is separate from successful authentication',async()=>{
+ const models=async()=>Response.json({data:[{id:'fixture'}]});
+ assert.equal(await openAIReadOnlyProbe('sk-fixture',models,''),'authenticated_model_not_configured');
+ assert.equal(await openAIReadOnlyProbe('sk-fixture',models,'other'),'authenticated_model_not_listed');
+ assert.equal(await openAIReadOnlyProbe('sk-fixture',models,'fixture'),'authenticated_model_listed');
+});

@@ -119,7 +119,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
         union all select m.id::text,coalesce(nullif(l.name,''),m.phone),'SMS',m.direction,m.status,m.body,m.created_at,m.phone from venue_sms_messages m join venue_sms_contacts c on c.phone=m.phone left join venue_leads l on l.id=c.lead_id
       ) select id,name,channel,direction,status,body,created_at from threads
       where ${query}='' or name ilike ${pattern} or contact ilike ${pattern} order by created_at desc limit 100`,
-    sql<{key:string;status:string;checked_at:Date}[]>`select * from venue_integration_health order by key`,
+    sql<{key:string;status:string;checked_at:Date}[]>`select * from venue_integration_health where key in ('outlook_intake','calendar_review') order by key`,
   ]);
   const activeRanges = new Set(windows.map(w => w.start.slice(0,10) + '/' + w.finish.slice(0,10)));
   const publishedWindows = upcomingPublishedWindows().filter(w => !activeRanges.has(w.start + '/' + w.end));

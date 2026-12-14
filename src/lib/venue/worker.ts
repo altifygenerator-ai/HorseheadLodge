@@ -15,7 +15,7 @@ type Lead = { id: string; email: string; opted_out: boolean; touch_version: numb
 type Message = { id: string; body: string; subject: string; outlook_id: string | null };
 type Tour = { id: string; starts_at: Date; ends_at: Date; status: string; outlook_id: string | null };
 const base = () => (process.env.HORSEHEAD_PUBLIC_URL || 'https://horseheadlakelodge.com').replace(/\/$/, '');
-const workerMode = () => process.env.HORSEHEAD_SEND_MODE === 'live' ? 'live' : 'shadow';
+const workerMode = () => process.env.VERCEL_ENV !== 'preview' && process.env.HORSEHEAD_SEND_MODE === 'live' ? 'live' : 'shadow';
 
 export async function pollMailbox() {
   if (!graphConfigured() || !process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID || !process.env.HORSEHEAD_INBOX_START_AT) return 0;

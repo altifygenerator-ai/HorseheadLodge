@@ -23,8 +23,8 @@ export async function receiveSandboxWebhook(request:Request,provider:'stripe'|'q
   // Only test events, only in an explicitly enabled isolated sandbox.
   // Acknowledgement means stored, NOT reconciled, paid or booked.
   if(process.env.HORSEHEAD_WEBHOOK_INGEST_MODE!=='sandbox' ||
-     process.env.NEXT_PUBLIC_SITE_LIVE==='true' ||
-     process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='true') return new Response(null,{status:503});
+     process.env.NEXT_PUBLIC_SITE_LIVE!=='false'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE!=='false'||
+     process.env.HORSEHEAD_SMS_MODE!=='shadow'||process.env.HORSEHEAD_SEND_MODE!=='shadow'||process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='false') return new Response(null,{status:503});
   try {
     const raw=await readBody(request);
     const events=provider==='stripe'

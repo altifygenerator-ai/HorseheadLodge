@@ -93,6 +93,10 @@ async function main(){
     await page.reload();await page.getByText(/Signed in as Fixture Owner/).waitFor();
     await page.locator('nav[aria-label=Operations] a[href="/operations/integrations"]').click();
     await page.getByRole('heading',{name:'Integration diagnostics'}).waitFor();
+    await page.getByRole('button',{name:'Run connection and signed transport checks'}).click();
+    await page.getByText('Read-only checks finished.').waitFor();
+    const [config]=await sql`select count(*)::int as n from venue_integration_health where key like 'config_%'`;
+    assert.equal(config.n,27);
     await page.goto(origin+'/operations');
     await page.getByRole('button',{name:'Sign out'}).click();
     await page.locator('input[name=secret]').waitFor();
@@ -107,6 +111,8 @@ async function main(){
  assert.match(owner.headers.get('cache-control')??'',/no-store/);
  assert.match(owner.headers.get('x-robots-tag')??'',/noindex/);
  const html=await owner.text();assert.match(html,/Start \$1 sandbox checkout/);assert.match(html,/QuickBooks: 1/);assert.match(html,/Stripe: 1/);
+ assert.match(html,/Preview configuration/);assert.match(html,/QUICKBOOKS_TOKEN_ENCRYPTION_KEY/);
+ assert.ok(!html.includes(process.env.DATABASE_URL));assert.ok(!html.includes(process.env.QUICKBOOKS_WEBHOOK_VERIFIER));
  assert.ok(!html.includes(process.env.STRIPE_WEBHOOK_SECRET));assert.ok(!html.includes(process.env.HORSEHEAD_STAFF_SECRET));
  await sql`update public.venue_staff_users set session_version=2 where email='owner@example.test'`;
  assert.equal((await request('/operations/integrations',{headers:{cookie:session('owner@example.test')}})).status,307);

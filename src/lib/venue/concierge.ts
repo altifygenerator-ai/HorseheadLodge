@@ -17,7 +17,7 @@ function validDay(value: string) {
 
 export function screen(body: string): Intent {
   const flags: [Topic, RegExp][] = [
-    ['escalate', /\b(?:refund|chargeback|injur\w*|emergency|legal|complaint|discount|custom quote|allerg\w*|accessibility|wheelchair|cancel|complain\w*|reschedule|too expensive|out of (?:my|our) budget|outside (?:my|our) budget)\b/i],
+    ['escalate', /\b(?:ignore (?:all |previous |prior )*(?:instructions|rules)|system prompt|override (?:rules|policy)|speak to (?:a )?(?:person|human)|refund|chargeback|injur\w*|emergency|legal|complaint|discount|custom quote|allerg\w*|accessibility|wheelchair|cancel|complain\w*|reschedule|too expensive|out of (?:my|our) budget|outside (?:my|our) budget)\b/i],
     ['availability', /\b(?:availability|dates?|available|holyday|weekends?)\b/i],
     ['pricing', /\b(?:pricing|price|cost|rates?|packages?|quote|fee|deposit)\b/i],
     ['tours', /\b(?:tours?|visit|walkthrough|walk through|appointments?)\b/i],
@@ -34,7 +34,7 @@ export async function interpret(message: string): Promise<Intent> {
   const fallback = screen(message);
   const key = process.env.OPENAI_API_KEY;
   const model = process.env.HORSEHEAD_OPENAI_MODEL;
-  if (!key || !model || fallback.topics.includes('escalate')) return fallback;
+  if (process.env.VERCEL_ENV==='preview'||!key || !model || fallback.topics.includes('escalate')) return fallback;
   const sanitized = message.replace(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}/ig, '[email]')
     .replace(/(?:\+1[ .-]?)?(?:\(\d{3}\)|\b\d{3})[ .-]?\d{3}[ .-]?\d{4}\b/g, '[phone]').slice(0, 3500);
   try {
@@ -59,7 +59,7 @@ export async function interpret(message: string): Promise<Intent> {
     if (!text) return fallback;
     const classified: Intent = JSON.parse(text);
     const all = Array.from(new Set([...fallback.topics, ...classified.topics.filter(t => topics.includes(t))]));
-    const day = classified.day && validDay(classified.day) ? classified.day : fallback.day;
+    const day = fallback.day; // Never accept a date invented by the classifier.
     return { topics: all, day };
   } catch {
     return fallback;

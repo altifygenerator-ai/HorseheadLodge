@@ -3,7 +3,7 @@ import {checkoutConfig,createTestCheckout,readTestCheckout,reconcileTestDelivery
 type Run={id:string;staff_email:string;account_id:string;session_id:string|null;created_at:Date};
 export async function startSandboxCheckout(staffEmail:string,runId:string) {
  const config=checkoutConfig(process.env);
- if(!config||!validRunId(runId))throw Error('sandbox_not_configured');
+ if(process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='false'||!config||!validRunId(runId))throw Error('sandbox_not_configured');
  const run=await database().begin(async tx=>{
   await tx`insert into pms_private.sandbox_checkout_run(id,staff_email,account_id) values(${runId},${staffEmail},${config.account}) on conflict(id) do nothing`;
   const [row]=await tx<Run[]>`select id,staff_email,account_id,session_id,created_at from pms_private.sandbox_checkout_run where id=${runId} for update`;

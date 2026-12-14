@@ -51,13 +51,16 @@ export async function stripeReadOnlyProbe(key,expectedAccount,mode='sandbox',fet
 }
 
 /** Read-only authentication; no completion or token usage. */
-export async function openAIReadOnlyProbe(key,fetcher=fetch) {
+export async function openAIReadOnlyProbe(key,fetcher=fetch,model=/** @type {string|null} */ (null)) {
  if(typeof key!=='string'||!key.startsWith('sk-')||key.trim()!==key)return 'not_configured';
  try{
   const response=await fetcher('https://api.openai.com/v1/models',{method:'GET',headers:{Authorization:'Bearer '+key},cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'});
   if(!response.ok)return response.status===429?'rate_limited':response.status===401||response.status===403?'authorization_failed':'unavailable';
   const data=await response.json();
-  return Array.isArray(data?.data)?'verified_read_only':'unavailable';
+  if(!Array.isArray(data?.data))return 'unavailable';
+  if(model===null)return 'verified_read_only';
+  if(!model)return 'authenticated_model_not_configured';
+  return data.data.some(item=>item.id===model)?'authenticated_model_listed':'authenticated_model_not_listed';
  }catch{return 'unavailable';}
 }
 

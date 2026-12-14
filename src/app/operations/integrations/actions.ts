@@ -1,3 +1,4 @@
+import {previewChecks} from '@/lib/pms/preview-checks';
 'use server';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -26,17 +27,18 @@ export async function connectQboSandbox() {
 }
 export async function runIntegrationChecks() {
   await owner();
-  if(process.env.NEXT_PUBLIC_SITE_LIVE!=='false'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE!=='false'||process.env.HORSEHEAD_SEND_MODE!=='shadow'||process.env.HORSEHEAD_SMS_MODE!=='shadow')redirect('/operations/integrations?result=disabled');
-  const [db]=await database()`select current_user='horsehead_app' and pg_has_role(current_user,'horsehead_runtime','USAGE') and row_security_active('pms_private.webhook_inbox'::regclass) and row_security_active('public.venue_staff_users'::regclass) as restricted`;
-  const [stripe,qbo,openai,transport]=await Promise.all([
+  if(process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='false'||process.env.NEXT_PUBLIC_SITE_LIVE!=='false'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE!=='false'||process.env.HORSEHEAD_SEND_MODE!=='shadow'||process.env.HORSEHEAD_SMS_MODE!=='shadow')redirect('/operations/integrations?result=disabled');
+  const [db]=await database()`select current_user='horsehead_app' and pg_has_role(current_user,to_regrole('horsehead_runtime'),'USAGE') and row_security_active('pms_private.webhook_inbox'::regclass) and row_security_active('public.venue_staff_users'::regclass) as restricted`;
+  const [stripe,qbo,openai,transport]=db?.restricted?await Promise.all([
     process.env.HORSEHEAD_STRIPE_PROBE_MODE==='sandbox'?stripeReadOnlyProbe(process.env.STRIPE_SECRET_KEY??'',process.env.STRIPE_SANDBOX_ACCOUNT_ID??'','sandbox'):'disabled',
     probeQboSandbox(),
-    openAIReadOnlyProbe(process.env.OPENAI_API_KEY??''),
+    openAIReadOnlyProbe(process.env.OPENAI_API_KEY??'',fetch,process.env.HORSEHEAD_OPENAI_MODEL??''),
     sandboxWebhookTransportProbes(process.env)
-  ]);
-  const checks={database_runtime:db?.restricted?'restricted_runtime_verified':'unexpected_database_role',stripe_read_only:stripe,quickbooks_sandbox:qbo,openai_read_only:openai,...transport};
+  ]):['disabled','disabled','disabled',{stripe_webhook_transport:'disabled',quickbooks_webhook_transport:'disabled'}] as const;
+  const settings=Object.fromEntries(previewChecks().map(s=>['config_'+s.key,s.status]));
+  const checks={...settings,database_runtime:db?.restricted?'restricted_runtime_verified':'unexpected_database_role',stripe_read_only:stripe,quickbooks_sandbox:qbo,openai_read_only:openai,...transport};
   await database().begin(async tx=>{
-    for(const [key,status] of Object.entries(checks))await tx`insert into public.venue_integration_health(key,status) values(${key},${status}) on conflict(key) do update set status=excluded.status,checked_at=now()`;
+    await tx`insert into public.venue_integration_health(key,status) select * from jsonb_each_text(${JSON.stringify(checks)}::text::jsonb) on conflict(key) do update set status=excluded.status,checked_at=now()`;
   });
   redirect('/operations/integrations?result=checks_completed');
 }
