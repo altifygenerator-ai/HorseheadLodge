@@ -56,7 +56,7 @@ export async function createSandboxCheckout(form:FormData){
  try{url=await startSandboxCheckout(staff.email,String(form.get('runId')??''));}
  catch(e){
   const msg=e instanceof Error?e.message:'';
-  const reason=/^stripe_(read|session)_[45]\d{2}(_[a-z_]{1,65})?$/.test(msg)||['checkout_identity_review','checkout_not_open','checkout_url_review','account_mismatch','test_session_mismatch','test_checkout_already_started','sandbox_not_configured','test_run_expired_or_mismatch'].includes(msg)?msg:'connection_or_storage';
+  const reason=/^checkout_url_review_[a-z_]{1,80}$/.test(msg)||/^stripe_(read|session)_[45]\d{2}(_[a-z_]{1,65})?$/.test(msg)||['checkout_identity_review','checkout_not_open','checkout_url_review','account_mismatch','test_session_mismatch','test_checkout_already_started','sandbox_not_configured','test_run_expired_or_mismatch'].includes(msg)?msg:'connection_or_storage';
   redirect('/operations/integrations?result=checkout_start_failed&stage='+reason);
  }
  redirect(url);
