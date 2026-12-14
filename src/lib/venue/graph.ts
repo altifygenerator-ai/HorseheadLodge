@@ -39,6 +39,7 @@ async function accessToken() {
   const tenant = encodeURIComponent(process.env.HORSEHEAD_GRAPH_TENANT_ID!);
   const response = await fetch('https://login.microsoftonline.com/' + tenant + '/oauth2/v2.0/token', {
     method: 'POST',
+    redirect:'error',
     signal: timeout(),
     body: new URLSearchParams({
       client_id: process.env.HORSEHEAD_GRAPH_CLIENT_ID!,
@@ -56,7 +57,9 @@ async function accessToken() {
 async function graph<T = undefined>(url: string, method = 'GET', body?: object): Promise<T> {
   const endpoint = new URL(url, base + '/');
   if (endpoint.origin !== 'https://graph.microsoft.com') throw new Error('Invalid Graph pagination origin.');
+  if(process.env.VERCEL_ENV==='preview'&&method!=='GET')throw new Error('Outlook writes disabled in preview.');
   const response = await fetch(endpoint, {
+    redirect:'error',
     method,
     cache: 'no-store',
     signal: timeout(),

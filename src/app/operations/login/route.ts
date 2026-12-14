@@ -25,7 +25,21 @@ export async function POST(request:Request){
   return new Response(null,{status:415});
  if(Number(request.headers.get('content-length')??0)>8192)return new Response(null,{status:413});
  try{
-  const form=await request.formData();
+  const reader=request.body?.getReader();
+  if(!reader)return new Response(null,{status:400});
+  let size=0;
+  const chunks:Uint8Array[]=[];
+  try{
+   while(true){
+    const part=await reader.read();
+    if(part.done)break;
+    size+=part.value.byteLength;
+    if(size>8192){await reader.cancel();return new Response(null,{status:413});}
+    chunks.push(part.value);
+   }
+  }finally{reader.releaseLock();}
+  const form=new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+  if(form.getAll('secret').length!==1||form.getAll('email').length>1)return new Response(null,{status:400});
   const email=String(form.get('email')??'').trim();
   const password=String(form.get('secret')??'');
   if(!await signIn(password,email))return back('/operations?error=login');

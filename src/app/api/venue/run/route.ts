@@ -1,3 +1,4 @@
+import {graphConfigured,calendarConfigured} from '@/lib/venue/graph';
 import { sameSecret } from '@/lib/venue/access';
 import { database } from '@/lib/venue/db';
 import { reviewCalendar } from '@/lib/venue/calendar-review';
@@ -18,9 +19,9 @@ export async function GET(request: Request) {
   const health = async (key:string,status:string)=> {
     await database()`insert into venue_integration_health(key,status) values(${key},${status}) on conflict(key) do update set status=excluded.status,checked_at=now()`;
   };
-  await health('outlook_intake',ingested===null?'error':process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID?'checked':'not configured');
+  await health('outlook_intake',ingested===null?'error':graphConfigured()&&process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID&&process.env.HORSEHEAD_INBOX_START_AT?'checked':'not configured');
   let reviewed=0;
-  if(Date.now()-start<18000)try {reviewed=await reviewCalendar();await health('calendar_review',process.env.HORSEHEAD_CALENDAR_REVIEW_ENABLED==='true'?'checked':'disabled');}
+  if(Date.now()-start<18000)try {reviewed=await reviewCalendar();await health('calendar_review',process.env.HORSEHEAD_CALENDAR_REVIEW_ENABLED==='true'?(calendarConfigured()?'checked':'not configured'):'disabled');}
   catch{await health('calendar_review','error');}
   const processed = await runJobs(Math.max(1000, 38_000 - (Date.now() - start)));
   return Response.json({ ingested, processed, reviewed }, { status: ingested === null ? 503 : 200 });

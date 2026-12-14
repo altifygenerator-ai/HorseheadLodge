@@ -64,6 +64,7 @@ async function main(){
  assert.equal((await postLogin(fixturePassword,'https://other.example','same-origin')).status,403);
  assert.equal((await postLogin(fixturePassword,'null','cross-site')).status,403);
  assert.equal((await request('/operations/integrations',{headers:{cookie:session('owner@example.test',1,Date.now()-1000)}})).status,307);
+ assert.equal((await postLogin('x'.repeat(8300))).status,413);
  const wrong=await postLogin('incorrect-password');assert.equal(wrong.status,303);assert.ok(wrong.headers.get('location')?.endsWith('/operations?error=login'));
  assert.ok(!wrong.headers.get('set-cookie')?.includes('horsehead-operations='));
  const login=await postLogin(fixturePassword,'null');assert.equal(login.status,303);assert.equal(new URL(login.headers.get('location'),origin).pathname,'/operations');
