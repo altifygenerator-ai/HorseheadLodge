@@ -1,4 +1,5 @@
 'use server';
+import {checkoutConfig,routeSandboxStripe} from '@/lib/pms/sandbox-checkout.mjs';
 import {previewChecks} from '@/lib/pms/preview-checks';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -28,10 +29,6 @@ export async function connectQboSandbox() {
 async function probeTransport(){
  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration'||process.env.HORSEHEAD_WEBHOOK_INGEST_MODE!=='sandbox'||!qboConfig()||process.env.HORSEHEAD_STRIPE_PROBE_MODE!=='sandbox')
   return {stripe_webhook_transport:'disabled',quickbooks_webhook_transport:'disabled'};
- try{
-  const cfg={stripe:process.env.STRIPE_WEBHOOK_SECRET,account:process.env.STRIPE_SANDBOX_ACCOUNT_ID,quickbooks:process.env.QUICKBOOKS_WEBHOOK_VERIFIER,realm:process.env.QUICKBOOKS_SANDBOX_REALM_ID};
-  await database()`select pms_private.initialize_test_hooks(${JSON.stringify(cfg)}::text::jsonb)`;
- }catch{return {stripe_webhook_transport:'initialization_failed',quickbooks_webhook_transport:'initialization_failed'};}
  return sandboxWebhookTransportProbes(process.env,async(url,init)=>{
   const path=new URL(String(url)).pathname;
   if(!['/api/webhooks/stripe','/api/webhooks/quickbooks'].includes(path))throw Error('unrecognized_provider');
@@ -80,4 +77,16 @@ export async function checkSandboxCheckout(form:FormData){
  try{await verifySandboxCheckout(staff.email,String(form.get('runId')??''));}
  catch{redirect('/operations/integrations?result=checkout_check_failed');}
  redirect('/operations/integrations?result=checkout_checked');
+}
+
+export async function routeStripe(){
+ await owner();
+ const cfg=checkoutConfig(process.env);
+ if(!cfg||!qboConfig()||process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')redirect('/operations/integrations?result=disabled');
+ let result='destination_failed';
+ try{
+  const probe=await probeTransport();
+  if(probe.stripe_webhook_transport==='signed_transport_verified')result=await routeSandboxStripe(cfg);
+ }catch{/* No provider details in public logs. */}
+ redirect('/operations/integrations?result='+result);
 }

@@ -51,3 +51,17 @@ test('Stripe hosted sandbox links must match the authenticated checkout ID',asyn
  const fake=async path=>Response.json(path.endsWith('/account')?{id:account}:{...session,url});
  assert.equal((await createTestCheckout(cfg,run,fake)).url,url);
 });
+test('routing requires one exact sandbox endpoint and only edits its URL once',async()=>{
+ const {routeSandboxStripe}=await import('../src/lib/pms/sandbox-checkout.mjs');
+ const origin='https://horseheadlodge-git-feature-horseh-da46c0-hometown-webs-projects.vercel.app';
+ let row={id:'we_fixture',url:origin+'/api/webhooks/stripe',status:'enabled',livemode:true},writes=0;
+ const fake=async(url,opts)=>{
+  if(url.endsWith('/account'))return Response.json({id:account});
+  if(opts.method==='GET')return Response.json({data:[row]});
+  assert.deepEqual([...opts.body.keys()],['url']);writes++;row.url=opts.body.get('url');return Response.json(row);
+ };
+ assert.equal(await routeSandboxStripe({...cfg,origin},fake),'destination_review');assert.equal(writes,0);
+ row.livemode=false;
+ for(let i=0;i<2;i++)assert.equal(await routeSandboxStripe({...cfg,origin},fake),'destination_updated');
+ assert.equal(writes,1);
+});

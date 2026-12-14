@@ -78,3 +78,23 @@ export function reconcileTestDelivery(result,receipt) {
  if(result.outcome!=='paid_waiting_webhook')return result;
  return receipt?{...result,outcome:'verified',reason:'signed_delivery_and_canonical_payment_verified'}:result;
 }
+
+// Change only the existing sandbox destination. Never create endpoints or rotate keys.
+export async function routeSandboxStripe(config,fetcher=fetch){
+ const from='https://horseheadlodge-git-feature-horseh-da46c0-hometown-webs-projects.vercel.app/api/webhooks/stripe';
+ const to='https://jfvogwrrvvgzllnrxkgn.supabase.co/functions/v1/horsehead-sandbox/stripe';
+ if(config.origin+'/api/webhooks/stripe'!==from)throw Error('wrong_origin');
+ await verifyAccount(config,fetcher);
+ const list=async()=>{const page=await stripeRequest(config,'webhook_endpoints?limit=100','GET',fetcher);
+  if(page.has_more||!Array.isArray(page.data))throw Error('check_endpoint_list');
+  return page.data.filter(e=>[from,to].includes(e.url));
+ };
+ const rows=await list(),row=rows[0];
+ if(rows.length!==1||row.livemode!==false||row.status!=='enabled'||!id(row.id,'we_'))return 'destination_review';
+ if(row.url===from){
+  const updated=await stripeRequest(config,'webhook_endpoints/'+row.id,'POST',fetcher,new URLSearchParams({url:to}),'horsehead-sandbox-route-'+row.id);
+  if(updated.id!==row.id||updated.url!==to||updated.livemode!==false)return 'destination_review';
+ }
+ const check=await list();
+ return check.length===1&&check[0].url===to&&check[0].id===row.id&&check[0].livemode===false&&check[0].status==='enabled'?'destination_updated':'destination_review';
+}
