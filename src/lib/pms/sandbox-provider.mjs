@@ -1,4 +1,4 @@
-import {createCipheriv,createDecipheriv,randomBytes,createHash,timingSafeEqual} from 'node:crypto';
+import {createCipheriv,createDecipheriv,randomBytes,createHash,timingSafeEqual,createHmac} from 'node:crypto';
 export const oauthState=()=>randomBytes(32).toString('base64url');
 export const stateHash=value=>createHash('sha256').update(value).digest('hex');
 export function matchingState(a,b) {
@@ -48,4 +48,50 @@ export async function stripeReadOnlyProbe(key,expectedAccount,mode='sandbox',fet
   const account=await response.json();
   return account.id===expectedAccount?'verified_read_only':'account_mismatch';
  } catch{return 'unavailable';}
+}
+
+/** Read-only authentication; no completion or token usage. */
+export async function openAIReadOnlyProbe(key,fetcher=fetch) {
+ if(typeof key!=='string'||!key.startsWith('sk-')||key.trim()!==key)return 'not_configured';
+ try{
+  const response=await fetcher('https://api.openai.com/v1/models',{method:'GET',headers:{Authorization:'Bearer '+key},cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'});
+  if(!response.ok)return response.status===429?'rate_limited':response.status===401||response.status===403?'authorization_failed':'unavailable';
+  const data=await response.json();
+  return Array.isArray(data?.data)?'verified_read_only':'unavailable';
+ }catch{return 'unavailable';}
+}
+
+/**
+ * Signed synthetic transport probes. Use unsupported event types deliberately,
+ * so successful requests are acknowledged but cannot create inbox rows,
+ * provider transactions, or booking/payment/customer records.
+ * Only an actual provider event can establish provider delivery.
+ */
+export async function sandboxWebhookTransportProbes(env,fetcher=fetch) {
+ const disabled={stripe_webhook_transport:'disabled',quickbooks_webhook_transport:'disabled'};
+ if(env.HORSEHEAD_WEBHOOK_INGEST_MODE!=='sandbox'||env.NEXT_PUBLIC_SITE_LIVE!=='false'||
+    env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE!=='false'||env.HORSEHEAD_SEND_MODE!=='shadow'||
+    env.HORSEHEAD_SMS_MODE!=='shadow')return disabled;
+ let origin;
+ try{origin=stagingOrigin(env.HORSEHEAD_PUBLIC_URL??'');}catch{return disabled;}
+ const nonce=randomBytes(12).toString('hex'),time=Math.floor(Date.now()/1000);
+ const stripeAccount=env.STRIPE_SANDBOX_ACCOUNT_ID??'',stripeSecret=env.STRIPE_WEBHOOK_SECRET??'';
+ const realm=env.QUICKBOOKS_SANDBOX_REALM_ID??'',qboSecret=env.QUICKBOOKS_WEBHOOK_VERIFIER??'';
+ async function probe(path,header,raw,signature) {
+  try{
+   const post=value=>fetcher(origin+path,{method:'POST',headers:{'content-type':'application/json',[header]:value},body:raw,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(8000)});
+   const [valid,invalid]=await Promise.all([post(signature),post('invalid')]);
+   if(valid.status===200&&invalid.status===401)return 'signed_transport_verified';
+   if([301,302,303,307,308,401,403].includes(valid.status))return 'access_or_signature_blocked';
+   if(valid.status===503)return 'receiver_disabled_or_unavailable';
+   return 'unexpected_response';
+  }catch{return 'unavailable';}
+ }
+ const stripe=JSON.stringify({object:'event',id:'evt_horsehead_probe_'+nonce,type:'horsehead.diagnostics',livemode:false,account:stripeAccount,data:{object:{id:'diagnostic_'+nonce}}});
+ const qbo=JSON.stringify([{specversion:'1.0',id:'horsehead_probe_'+nonce,type:'qbo.horseheaddiagnostic.update.v1',intuitaccountid:realm,intuitentityid:'0'}]);
+ const [stripeStatus,qboStatus]=await Promise.all([
+  stripeSecret.startsWith('whsec_')&&/^acct_[A-Za-z0-9]+$/.test(stripeAccount)?probe('/api/webhooks/stripe','stripe-signature',stripe,'t='+time+',v1='+createHmac('sha256',stripeSecret).update(time+'.'+stripe).digest('hex')):'not_configured',
+  qboSecret&&/^\d{1,40}$/.test(realm)?probe('/api/webhooks/quickbooks','intuit-signature',qbo,createHmac('sha256',qboSecret).update(qbo).digest('base64')):'not_configured'
+ ]);
+ return {stripe_webhook_transport:stripeStatus,quickbooks_webhook_transport:qboStatus};
 }
