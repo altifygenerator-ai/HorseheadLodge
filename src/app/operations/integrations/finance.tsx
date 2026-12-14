@@ -11,14 +11,15 @@ export async function Finance(){
  {rows.filter(r=>r.key!=='worker').map(({key,data:d,failure,checked_at})=><div key={key}>
  <h3>{d.label??'Test record'}</h3>
  <p>{failure?'Read failed. Last known result shown. ':''}{d.status} · {checked_at?.toISOString()}</p>
- {d.gross!=null&&<p>Gross {usd(d.gross)} · Refunded {usd(d.refunded)} · Fees {usd(d.fee)} · Charge net after refunds {usd(d.net)}</p>}
+ {d.gross!=null&&<p>Gross {usd(d.gross)} · Refunded {usd(d.refunded)} · Fees {usd(d.fee)} · Stripe balance {d.balance} · Net before disputes {usd(d.net)}</p>}
+ {d.delivery&&<p>{d.delivery}</p>}
  {d.books&&<p>QuickBooks {d.books}</p>}
- {d.dispute&&<p>Dispute {d.dispute} · {usd(d.disputedAmount)} · Balance impact {usd(d.impact)}</p>}
+ {d.dispute&&<p>Dispute {d.dispute.replaceAll('_',' ')} {d.due&&d.dispute==='needs_response'?('· Due '+d.due):''} · {usd(d.disputedAmount)} · Balance impact {usd(d.impact)}</p>}
  {d.payout&&<p>Payout {usd(d.amount)} · {d.payout} · {d.arrival} · {d.match}</p>}
  </div>)}
  <p>All values are simulated. A payout status cannot verify a bank deposit. Disputes and differences require staff review.</p>
  <details><summary>Owner sandbox exercises</summary>
- <p>Each exercise uses a separate test payment. Repeat runs reuse the same references.</p>
- {Object.entries({setup:'Initialize sandbox reader',partial:'Test $5 paid invoice and $2 refund',payout:'Test $25 available balance and $1 payout',dispute:'Test $5 disputed charge'}).map(([kind,label])=><form key={kind} action={financeTest}><input type="hidden" name="kind" value={kind}/><button className="button">{label}</button></form>)}
+ <p>Use only in the Stripe and QuickBooks sandboxes. Each test starts once. Retries within an hour reuse its references. The dispute simulation uses the existing test charge.</p>
+ {Object.entries({partial:'Test $5 paid invoice and $2 refund',payout:'Test $25 available balance and $1 payout',dispute:'Test $5 disputed charge',win:'Simulate winning the test dispute'}).map(([kind,label])=><form key={kind} action={financeTest}><input type="hidden" name="kind" value={kind}/><button className="button">{label}</button></form>)}
  </details></section>;
 }

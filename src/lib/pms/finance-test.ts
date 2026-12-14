@@ -13,10 +13,22 @@ export async function runFinanceTest(kind:string,email:string){
  if(!b)return 'finance_review';
  const customer=await bridgeRequest(realm,'Customer',b.customer_id);
  if(customer.DisplayName!=='Horsehead QA '+b.run_id)return 'finance_review';
- if(kind==='setup'){
-  const cfg={account,realm,key:c.key,clientId:q.clientId,clientSecret:q.clientSecret,cipher:q.key};
-  await sql`select pms_private.install_sandbox_reader(${sql.json(cfg)})`;
-  return 'reader_ready';
+ if(kind==='win'){
+  // Stripe's fixed simulator marker, limited to the single locally-created QA dispute.
+  const [fixture]=await sql`select t.intent,t.run,i.entity_id from pms_private.finance_test t
+   join pms_private.finance_check f on f.key='charge-'||t.run::text
+   join pms_private.webhook_inbox i on i.account_id=t.account and i.provider='stripe' and i.event_type='charge.dispute.created'
+   where t.kind='dispute' and t.account=${account} and t.realm=${realm} and t.customer=${customer.Id}
+    and f.data->>'dispute'='needs_response' and t.started>now()-interval '1 hour'
+    and i.received_at>=t.started order by i.received_at limit 1`;
+  if(!fixture||!/^du_\w+$/.test(fixture.entity_id)||!/^pi_\w+$/.test(fixture.intent))return 'finance_review';
+  const path='disputes/'+fixture.entity_id;
+  const d=await stripeRequest(c,path,'GET',fetch,undefined,undefined);
+  const pi=await stripeRequest(c,'payment_intents/'+fixture.intent+'?expand[]=latest_charge','GET',fetch,undefined,undefined);
+  if(d.livemode!==false||d.id!==fixture.entity_id||d.payment_intent!==pi.id||d.charge!==pi.latest_charge?.id||d.currency!=='usd'||d.amount!==500||
+   d.status!=='needs_response'||pi.id!==fixture.intent||pi.metadata?.horsehead_test_run!==fixture.run||!stripePaymentSnapshot(pi).disputed)return 'finance_review';
+  const result=await stripeRequest(c,path,'POST',fetch,new URLSearchParams({'evidence[uncategorized_text]':'winning_evidence',submit:'true'}),'hh-dispute-win-'+fixture.run);
+  return result.id===d.id&&result.livemode===false?'test_submitted':'finance_review';
  }
  if(!['partial','dispute','payout'].includes(kind))return 'disabled';
  await sql`insert into pms_private.finance_test(kind,account,realm,customer) values(${kind},${account},${realm},${customer.Id}) on conflict do nothing`;
@@ -53,12 +65,17 @@ export async function runFinanceTest(kind:string,email:string){
  const invoice=t.invoice?await bridgeRequest(realm,'Invoice',t.invoice):await bridgeRequest(realm,'Invoice','hh-partial-'+run,{...common,DocNumber:ref,Line:line(5)});
  if(invoice.TotalAmt!==5||invoice.DocNumber!==ref||invoice.CustomerRef?.value!==t.customer||invoice.CurrencyRef?.value!=='USD')return 'finance_review';
  await sql`update pms_private.finance_test set invoice=${invoice.Id} where kind=${kind}`;
+ if(!t.payment&&invoice.Balance===0&&invoice.LinkedTxn?.length===1&&invoice.LinkedTxn[0].TxnType==='Payment')t.payment=invoice.LinkedTxn[0].TxnId;
  if(!t.payment&&invoice.Balance!==5)return 'finance_review';
  const payment=t.payment?await bridgeRequest(realm,'Payment',t.payment):await bridgeRequest(realm,'Payment','hh-paid-'+run,{...common,PaymentRefNum:ref,TotalAmt:5,Line:[{Amount:5,LinkedTxn:[{TxnId:invoice.Id,TxnType:'Invoice'}]}]});
  const paid=await bridgeRequest(realm,'Invoice',invoice.Id);
  if(qboInvoiceSnapshot(paid,[payment]).netPaidCents!==500||payment.TotalAmt!==5||payment.UnappliedAmt!==0||payment.PaymentRefNum!==ref||paid.Balance!==0)return 'finance_review';
  await sql`update pms_private.finance_test set payment=${payment.Id} where kind=${kind}`;
- if(!t.refund&&snap.reversed)return 'finance_review';
+ if(!t.refund&&snap.reversed){
+  const prior=await get('refunds?payment_intent='+t.intent+'&limit=2');
+  if(prior.has_more||prior.data?.length!==1||!/^re_\w+$/.test(prior.data[0]?.id))return 'finance_review';
+  t.refund=prior.data[0].id;
+ }
  const refund=t.refund?await get('refunds/'+t.refund):await post('refunds',{amount:'200',payment_intent:t.intent});
  if(!/^re_\w+$/.test(refund.id)||refund.payment_intent!==t.intent||refund.metadata?.horsehead_test_run!==run||refund.currency!=='usd'||refund.amount!==200)return 'finance_review';
  await sql`update pms_private.finance_test set refund=${refund.id} where kind=${kind}`;

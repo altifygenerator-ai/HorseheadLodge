@@ -70,7 +70,7 @@ export async function readStripeSnapshot(event,key,account,fetcher=fetch) {
   if(session.id!==pi||session.livemode!==false)return review(null,'session_mismatch');
   pi=session.payment_intent;
  }else if(event.event_type.startsWith('charge.dispute.')){
-  if(!stripeId(pi,'dp_'))return review(null,'invalid_dispute_id');
+  if(!stripeId(pi,'du_')&&!stripeId(pi,'dp_'))return review(null,'invalid_dispute_id');
   const dispute=await get('disputes/'+pi);
   if(dispute.id!==pi||dispute.livemode!==false)return review(null,'dispute_mismatch');
   pi=dispute.payment_intent;
