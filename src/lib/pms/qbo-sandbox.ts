@@ -29,23 +29,34 @@ export async function exchangeSandboxCode(config:Config,code:string) {
   values(${config.realm},${envelope},now()+${tokens.expires_in}*interval '1 second',now()+${tokens.x_refresh_token_expires_in}*interval '1 second')
   on conflict(realm_id) do update set token_ciphertext=excluded.token_ciphertext,access_expires_at=excluded.access_expires_at,refresh_expires_at=excluded.refresh_expires_at,updated_at=now()`;
 }
+// Lock only for refreshing tokens. Commit a rotated token before making
+// subsequent reads, so an API read failure cannot roll back the refresh.
+async function getSandboxAccess(config:Config):Promise<string|null> {
+ return database().begin(async tx=>{
+   const [row]=await tx<{token_ciphertext:string;access_expires_at:Date;refresh_expires_at:Date}[]>`select token_ciphertext,access_expires_at,refresh_expires_at from pms_private.qbo_sandbox_connection where realm_id=${config.realm} for update`;
+   if(!row||+row.refresh_expires_at<=Date.now())return null;
+   let tokens=openTokens(row.token_ciphertext,config.key,config.realm);
+   if(+row.access_expires_at<=Date.now()+120000){
+      tokens=await tokenRequest(config,new URLSearchParams({grant_type:'refresh_token',refresh_token:tokens.refresh_token}));
+      await tx`update pms_private.qbo_sandbox_connection set token_ciphertext=${sealTokens(tokens,config.key,config.realm)},
+      access_expires_at=now()+${tokens.expires_in}*interval '1 second',refresh_expires_at=now()+${tokens.x_refresh_token_expires_in}*interval '1 second',updated_at=now() where realm_id=${config.realm}`;
+   }
+   return tokens.access_token;
+ });
+}
+export async function qboSandboxRead(entity:'companyinfo'|'invoice'|'payment',id:string,expectedRealm:string) {
+ const config=qboConfig();
+ if(!config||config.realm!==expectedRealm||!/^\d{1,40}$/.test(id))throw Error('sandbox_not_configured');
+ const token=await getSandboxAccess(config);if(!token)throw Error('authorization_required');
+ const response=await fetch('https://sandbox-quickbooks.api.intuit.com/v3/company/'+config.realm+'/'+entity+'/'+id,{
+   method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'});
+ if(!response.ok)throw Error('provider_read_failed');
+ return response.json();
+}
 export async function probeQboSandbox() {
-  const config=qboConfig();if(!config)return 'not_configured';
-  try {
-    // Serialize refreshes so two functions cannot rotate the same token concurrently.
-    return await database().begin(async tx=>{
-      const [row]=await tx<{token_ciphertext:string;access_expires_at:Date;refresh_expires_at:Date}[]>`select token_ciphertext,access_expires_at,refresh_expires_at from pms_private.qbo_sandbox_connection where realm_id=${config.realm} for update`;
-      if(!row)return 'authorization_required';
-      if(+row.refresh_expires_at<=Date.now())return 'authorization_expired';
-      let tokens=openTokens(row.token_ciphertext,config.key,config.realm);
-      if(+row.access_expires_at<=Date.now()+120000){
-        tokens=await tokenRequest(config,new URLSearchParams({grant_type:'refresh_token',refresh_token:tokens.refresh_token}));
-        await tx`update pms_private.qbo_sandbox_connection set token_ciphertext=${sealTokens(tokens,config.key,config.realm)},
-          access_expires_at=now()+${tokens.expires_in}*interval '1 second',refresh_expires_at=now()+${tokens.x_refresh_token_expires_in}*interval '1 second',updated_at=now() where realm_id=${config.realm}`;
-      }
-      const result=await fetch('https://sandbox-quickbooks.api.intuit.com/v3/company/'+config.realm+'/companyinfo/'+config.realm,{
-        method:'GET',headers:{Authorization:'Bearer '+tokens.access_token,Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'}).catch(()=>null);
-      return result?.ok?'verified_read_only':'unavailable';
-    });
-  }catch{return 'authorization_failed';}
+ const config=qboConfig();if(!config)return 'not_configured';
+ try{
+  const data=await qboSandboxRead('companyinfo',config.realm,config.realm);
+  return data.CompanyInfo?'verified_read_only':'unavailable';
+ }catch{return 'authorization_required_or_failed';}
 }
