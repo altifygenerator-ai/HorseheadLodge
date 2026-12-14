@@ -100,3 +100,12 @@ export async function testBridge(form:FormData){
  }catch{/* No provider response or credentials in logs. */}
  redirect('/operations/integrations?result='+result);
 }
+export async function testSplit(form:FormData){
+ const staff=await owner();
+ let result='bridge_review';
+ try{
+  const {runSplit}=await import('@/lib/pms/run-bridge');
+  result=await runSplit(staff.email,String(form.get('runId')??''));
+ }catch{/* Keep provider details private. */}
+ redirect('/operations/integrations?result='+result);
+}
