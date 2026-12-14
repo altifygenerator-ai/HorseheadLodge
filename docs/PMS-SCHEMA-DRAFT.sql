@@ -37,11 +37,49 @@ create table allocation (
   resource_id text not null references resource(id),
   start_date date not null, end_date date not null,
   state text not null check (state in ('held','confirmed','external','maintenance','released','cancelled')),
-  check (start_date < end_date),
-  -- A hold remains blocking until explicitly released transactionally. No wall-clock predicate.
-  exclude using gist (resource_id with =, daterange(start_date,end_date,'[)') with &&)
+  -- Overnight inventory remains property-local dates, checkout exclusive.
+  -- Exact times are allowed for event spaces only, with date fields covering
+  -- the local dates touched. A single exclusion protects both types.
+  occupied_from timestamptz, occupied_until timestamptz,
+  occupied_window tstzrange generated always as (
+    tstzrange(coalesce(occupied_from,start_date::timestamp at time zone 'America/Chicago'),
+      coalesce(occupied_until,end_date::timestamp at time zone 'America/Chicago'),'[)')
+  ) stored,
+  check (start_date < end_date and isfinite(start_date) and isfinite(end_date)),
+  check ((occupied_from is null and occupied_until is null) or
+    (occupied_from is not null and occupied_until is not null and
+     isfinite(occupied_from) and isfinite(occupied_until) and occupied_from < occupied_until and
+     start_date=(occupied_from at time zone 'America/Chicago')::date and
+     end_date=(occupied_until at time zone 'America/Chicago')::date +
+       case when (occupied_until at time zone 'America/Chicago')::time = time '00:00' then 0 else 1 end)),
+  -- A hold remains blocking until explicitly released transactionally.
+  exclude using gist (resource_id with =, occupied_window with &&)
     where (state in ('held','confirmed','external','maintenance'))
 );
+create function enforce_allocation_kind() returns trigger
+language plpgsql set search_path=pg_catalog,pms_private as $
+begin
+  if new.occupied_from is not null and not exists
+    (select 1 from resource where id=new.resource_id and kind='event')
+  then raise exception 'Exact times require an event resource' using errcode='23514'; end if;
+  return new;
+end;
+$;
+create trigger allocation_kind before insert or update of resource_id,occupied_from,occupied_until on allocation
+for each row execute function enforce_allocation_kind();
+revoke all on function enforce_allocation_kind() from public;
+-- Resource kinds cannot be changed while allocation history exists.
+create function prevent_allocated_kind_change() returns trigger
+language plpgsql set search_path=pg_catalog,pms_private as $
+begin
+  if new.kind is distinct from old.kind and exists(select 1 from allocation where resource_id=old.id)
+  then raise exception 'Allocated resource kind is immutable' using errcode='23514'; end if;
+  return new;
+end;
+$;
+create trigger resource_kind before update of kind on resource
+for each row execute function prevent_allocated_kind_change();
+revoke all on function prevent_allocated_kind_change() from public;
 create index allocation_reservation on allocation(reservation_id);
 create table payment_reference (
   id uuid primary key default gen_random_uuid(),
