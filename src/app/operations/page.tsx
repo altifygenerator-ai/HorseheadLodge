@@ -8,7 +8,7 @@ import { smsConfigured,smsLive } from '@/lib/venue/sms';
 import { tourAvailability,tourTime } from '@/lib/venue/operations';
 import {
   approveFact, removeTourHours, resolveLead, resolveTour, retryJob,
-  saveTourHours, staffBookTour, staffLogin, staffLogout, reconcileLegacyTour,
+  saveTourHours, staffBookTour, staffLogout, reconcileLegacyTour,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -35,8 +35,8 @@ export default async function Operations({ searchParams }: { searchParams: Promi
   const staff=await currentStaff();
   if (!staff) return <section className="content-width venue-tool">
     <h1>Horsehead operations</h1>
-    <form action={staffLogin} className="venue-form">
-      {notice.error && <p role="alert">Check your sign-in details.</p>}
+    <form action="/operations/login" method="post" className="venue-form">
+      {notice.error && <p role="alert">{notice.error==='unavailable'?'Sign-in is temporarily unavailable. Please try again.':'Check your sign-in details.'}</p>}
       <label>Email<input name="email" autoComplete="username" type="email" required={process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='true'} /></label><label>Password<input name="secret" type="password" autoComplete="current-password" required /></label>
       <button className="button button-dark">Sign in</button>
     </form>
