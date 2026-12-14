@@ -7,7 +7,7 @@ import { database } from '@/lib/venue/db';
 import { oauthState,stateHash,qboAuthorizationUrl,stripeReadOnlyProbe,openAIReadOnlyProbe,sandboxWebhookTransportProbes } from '@/lib/pms/sandbox-provider.mjs';
 import { startSandboxCheckout,verifySandboxCheckout } from '@/lib/pms/sandbox-checkout-server';
 import { reviewNextSandboxPayment } from '@/lib/pms/shadow-worker';
-import { qboConfig,probeQboSandbox } from '@/lib/pms/qbo-sandbox';
+import { qboConfig,probeInvoiceAllocation,probeQboSandbox } from '@/lib/pms/qbo-sandbox';
 
 async function owner() {
   const staff=await currentStaff();if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
@@ -36,7 +36,8 @@ export async function runIntegrationChecks() {
     sandboxWebhookTransportProbes(process.env)
   ]):['disabled','disabled','disabled',{stripe_webhook_transport:'disabled',quickbooks_webhook_transport:'disabled'}] as const;
   const settings=Object.fromEntries(previewChecks().map(s=>['config_'+s.key,s.status]));
-  const checks={...settings,database_runtime:db?.restricted?'restricted_runtime_verified':'unexpected_database_role',stripe_read_only:stripe,quickbooks_sandbox:qbo,openai_read_only:openai,...transport};
+  const sample=qbo==='verified_read_only'?await probeInvoiceAllocation():'not_tested';
+  const checks={...settings,quickbooks_sample:sample,database_runtime:db?.restricted?'restricted_runtime_verified':'unexpected_database_role',stripe_read_only:stripe,quickbooks_sandbox:qbo,openai_read_only:openai,...transport};
   await database().begin(async tx=>{
     await tx`insert into public.venue_integration_health(key,status) select * from jsonb_each_text(${JSON.stringify(checks)}::text::jsonb) on conflict(key) do update set status=excluded.status,checked_at=now()`;
   });

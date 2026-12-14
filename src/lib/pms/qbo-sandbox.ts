@@ -1,3 +1,4 @@
+import {qboInvoiceSnapshot} from './shadow-payment.mjs';
 import { database } from '@/lib/venue/db';
 import { openTokens, sealTokens, stagingOrigin, validateTokenResponse } from './sandbox-provider.mjs';
 export function qboConfig() {
@@ -60,4 +61,33 @@ export async function probeQboSandbox() {
   const data=await qboSandboxRead('companyinfo',config.realm,config.realm);
   return data.CompanyInfo?'verified_read_only':'unavailable';
  }catch{return 'authorization_required_or_failed';}
+}
+
+// Inspect a bounded sample only. Never persist names, amounts, or provider IDs.
+export async function probeInvoiceAllocation(){
+ const config=qboConfig();
+ if(!config)return 'disabled';
+ try{
+  const token=await getSandboxAccess(config);
+  if(!token)return 'authorization_required';
+  const url=new URL('https://sandbox-quickbooks.api.intuit.com/v3/company/'+config.realm+'/query');
+  url.searchParams.set('query','SELECT * FROM Invoice MAXRESULTS 25');
+  const response=await fetch(url,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},
+    cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'});
+  if(!response.ok)return 'invoice_query_failed';
+  const {QueryResponse}=await response.json();
+  if(!QueryResponse)return 'invoice_response_unavailable';
+  const rows=QueryResponse.Invoice??[];
+  if(!rows.length)return 'no_sample_invoices';
+  const invoice=rows.find((row:{LinkedTxn?:{TxnType:string;TxnId:string}[]})=>
+   row.LinkedTxn?.length===1&&row.LinkedTxn[0].TxnType==='Payment'&&/^\d{1,40}$/.test(row.LinkedTxn[0].TxnId));
+  if(!invoice)return 'no_single_payment_invoice_in_sample';
+  const id=invoice.LinkedTxn[0].TxnId;
+  const {Payment}=await qboSandboxRead('payment',id,config.realm);
+  if(Payment?.Id!==id)return 'payment_identity_review';
+  const snapshot=qboInvoiceSnapshot(invoice,[Payment]);
+  if(snapshot.reason)return snapshot.reason;
+  if(!snapshot.netPaidCents||Payment.UnappliedAmt!==0)return 'payment_balance_review';
+  return invoice.Balance===0?'one_paid_invoice_reconciled':'one_partial_invoice_reconciled';
+ }catch{return 'sample_read_failed';}
 }
