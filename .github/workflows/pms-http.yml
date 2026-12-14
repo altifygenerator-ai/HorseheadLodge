@@ -1,0 +1,49 @@
+name: PMS HTTP integration checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: horsehead_http_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres:fixture@127.0.0.1:5432/horsehead_http_fixture
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: fixture
+      PGDATABASE: horsehead_http_fixture
+      HORSEHEAD_DISPOSABLE_TEST: 'true'
+      HORSEHEAD_SEND_MODE: shadow
+      HORSEHEAD_SMS_MODE: shadow
+      NEXT_PUBLIC_SITE_LIVE: 'false'
+      NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE: 'false'
+      HORSEHEAD_WEBHOOK_INGEST_MODE: sandbox
+      STRIPE_WEBHOOK_SECRET: whsec_http_fixture_only
+      STRIPE_SANDBOX_ACCOUNT_ID: acct_fixture
+      QUICKBOOKS_WEBHOOK_VERIFIER: qbo_http_fixture_only
+      QUICKBOOKS_SANDBOX_REALM_ID: '12345'
+      HORSEHEAD_STAFF_SECRET: http_fixture_session_signing_secret_not_live
+      HORSEHEAD_SANDBOX_CHECKOUT: 'false'
+      HORSEHEAD_QBO_MODE: disabled
+      HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run venue:migrate
+      - run: |
+          psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f docs/PMS-WEBHOOK-INBOX-DRAFT.sql -f docs/PMS-QBO-SANDBOX-DRAFT.sql -f docs/PMS-SHADOW-REVIEW-DRAFT.sql -f docs/PMS-SANDBOX-CHECKOUT-DRAFT.sql
+      - run: npm run build
+      - run: node tests/pms-http-smoke.mjs
