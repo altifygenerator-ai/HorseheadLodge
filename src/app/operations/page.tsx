@@ -41,6 +41,23 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       <button className="button button-dark">Sign in</button>
     </form>
   </section>;
+  // A stalled query must not strand an authenticated owner on a blank page.
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([dashboard(staff,notice),new Promise<never>((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error('dashboard_timeout')),12000);
+    })]);
+  }catch(error){
+    console.error('Operations data unavailable',error instanceof Error&&error.message==='dashboard_timeout'?'timeout':'query_or_render');
+    return <section className="content-width venue-tool"><h1>Venue operations</h1>
+      <p>Signed in as {staff.name} ({staff.role}).</p>
+      <p role="alert">We could not load the calendar and inbox. Your sign-in worked. No records have been changed.</p>
+      <p><a href="/operations">Retry dashboard</a></p>
+      {staff.role==='owner'&&staff.email!=='bootstrap'&&<a href="/operations/integrations">Integration diagnostics</a>}
+      <form action={staffLogout}><button>Sign out</button></form></section>;
+  }finally{clearTimeout(timer);}
+}
+async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaff>>>,notice:{error?:string;saved?:string;q?:string;page?:string}){
   const sql = database();
   const query=(notice.q??'').trim().slice(0,120);
   const page=Math.max(1,Math.min(200,Math.trunc(Number(notice.page)||1)));

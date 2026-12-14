@@ -21,10 +21,10 @@ jobs:
       HORSEHEAD_SEND_MODE: shadow
       HORSEHEAD_SMS_MODE: shadow
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run venue:migrate
       - run: npm exec --yes --package=tsx@4.20.6 -- tsx scripts/venue-parity-check.ts

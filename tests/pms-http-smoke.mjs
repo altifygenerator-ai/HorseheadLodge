@@ -70,7 +70,7 @@ async function main(){
  const cookie=login.headers.get('set-cookie')??'';assert.match(cookie,/horsehead-operations=/);assert.match(cookie,/HttpOnly/i);assert.match(cookie,/Secure/i);assert.match(cookie,/Path=\/operations/i);
  assert.match(cookie,/SameSite=Strict/i);assert.doesNotMatch(cookie,/Domain=/i);
  const actualCookie=cookie.match(/horsehead-operations=[^;]+/)?.[0];assert.ok(actualCookie);
- const landing=await request('/operations',{headers:{cookie:actualCookie}});assert.equal(landing.status,200);assert.match(await landing.text(),/Signed in as Fixture Owner/);
+ const landing=await request('/operations',{headers:{cookie:actualCookie}});assert.equal(landing.status,200);const dashboardHtml=await landing.text();assert.ok(dashboardHtml.includes('id="tours"'));assert.ok(dashboardHtml.replaceAll('<!-- -->','').includes('Signed in as Fixture Owner'),'Dashboard must render the signed-in owner');
  const diagnostics=await request('/operations/integrations',{headers:{cookie:actualCookie}});assert.equal(diagnostics.status,200);
  console.log('PASS HTTP: actual password form POST, cross-origin rejection, issued cookie, full dashboard navigation and diagnostics');
  if(process.env.CI){
