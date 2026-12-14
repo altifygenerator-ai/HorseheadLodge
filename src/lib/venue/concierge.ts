@@ -1,5 +1,5 @@
 import { database } from './db';
-import { eventAvailability, makeOffer, tourAvailability, tourTime } from './operations';
+import { makeOffer, tourAvailability, tourTime } from './operations';
 
 const topics = ['general','tours','availability','pricing','lodging','capacity','policies','escalate'] as const;
 type Topic = (typeof topics)[number];
@@ -75,18 +75,9 @@ export async function composeReply(email: string, body: string, channel: 'email'
   const facts = await database()<{ id: string; topic: string; answer: string; revision: number }[]>`
     select id,topic,answer,revision from venue_facts where enabled and topic=any(${intent.topics}::text[])
     order by topic`;
-  response.push(...facts.filter(f => f.topic !== 'pricing' || !intent.day).map(f => f.answer));
-  const windows = intent.day && intent.topics.some(t => t === 'availability' || t === 'pricing')
-    ? await eventAvailability(intent.day, 3) : [];
-  if (windows.length) {
-    const options = windows.map(w => w.label + ' begins ' + tourTime(w.starts_at) + ', ends ' +
-      tourTime(w.ends_at) + ' and is listed at ' + formatMoney(w.price_cents) + '.');
-    response.push(options.join('\n') + '\nAvailability can change. A date is held once you receive a hold confirmation from the venue.');
-  } else if (intent.topics.includes('availability') || intent.topics.includes('pricing')) {
-    response.push(intent.day
-      ? 'I couldn’t confirm an opening for that date. You can reply with another date or see current openings at ' + publicBase() + '/event-availability.'
-      : 'Which date and type of event are you considering? Current openings and listed rates are at ' + publicBase() + '/event-availability.');
-  }
+  response.push(...facts.filter(f => f.topic !== 'availability' && (f.topic !== 'pricing' || !intent.day)).map(f => f.answer));
+  const availabilityReview=intent.topics.includes('availability') || (intent.topics.includes('pricing') && Boolean(intent.day));
+  if (availabilityReview) response.push('The venue team will confirm current availability and date-specific pricing directly.');
   if (intent.topics.includes('tours')) {
     const slots = await tourAvailability(14);
     const offers = slots.slice(0, 2).flatMap(s => {
@@ -99,6 +90,6 @@ export async function composeReply(email: string, body: string, channel: 'email'
   const unanswered = intent.topics.filter(t => ['lodging','capacity','policies'].includes(t) && !facts.some(f => f.topic === t));
   if (unanswered.length) response.push('I’ve asked the venue team to help with the rest of your questions.');
   if (!response.length) response.push('Could you share the event date you have in mind, what kind of event it is and about how many guests you expect?');
-  return { text: response.join('\n\n'), review: unanswered.length > 0,
-    facts: facts.filter(f => f.topic !== 'pricing' || !intent.day).map(f => ({ id: f.id, revision: f.revision })), windows: windows.map(w => w.id) };
+  return { text: response.join('\n\n'), review: availabilityReview || unanswered.length > 0,
+    facts: facts.filter(f => f.topic !== 'availability' && (f.topic !== 'pricing' || !intent.day)).map(f => ({ id: f.id, revision: f.revision })), windows: [] };
 }
