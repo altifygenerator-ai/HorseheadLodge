@@ -118,3 +118,14 @@ export async function recoverRun(form:FormData){
  }catch{/* Keep raw provider errors private. */}
  redirect('/operations/integrations?result='+result);
 }
+export async function financeTest(form:FormData){
+ const staff=await owner();
+ let result='finance_review';
+ try{
+  const {runFinanceTest}=await import('@/lib/pms/finance-test');
+  result=await runFinanceTest(String(form.get('kind')??''),staff.email);
+ }catch(e){
+  if(e instanceof Error&&/^(qbo_[a-z]+_\d+|stripe_(session|read)_\d+(_[a-z_]+)?)$/.test(e.message))result='finance_review&stage='+e.message;
+ }
+ redirect('/operations/integrations?result='+result);
+}

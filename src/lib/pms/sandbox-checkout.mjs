@@ -9,7 +9,7 @@ export function checkoutConfig(env) {
  if(!/^(sk|rk)_test_/.test(key)||!/^acct_[A-Za-z0-9]+$/.test(account))return null;
  try{return {key,account,origin:stagingOrigin(env.HORSEHEAD_PUBLIC_URL??'')};}catch{return null;}
 }
-async function stripeRequest(config,path,method,fetcher,body,idem) {
+export async function stripeRequest(config,path,method,fetcher,body,idem) {
  if(!/^(sk|rk)_test_/.test(config.key)||!/^acct_[A-Za-z0-9]+$/.test(config.account))throw Error('sandbox_only');
  const headers={Authorization:'Bearer '+config.key,'Stripe-Version':'2022-11-15'};
  if(method==='POST'){headers['Content-Type']='application/x-www-form-urlencoded';headers['Idempotency-Key']=idem;}
@@ -23,7 +23,7 @@ async function stripeRequest(config,path,method,fetcher,body,idem) {
  }
  return response.json();
 }
-async function verifyAccount(config,fetcher){
+export async function verifyAccount(config,fetcher){
  const account=await stripeRequest(config,'account','GET',fetcher);
  if(account.id!==config.account)throw Error('account_mismatch');
 }

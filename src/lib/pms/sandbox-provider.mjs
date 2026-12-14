@@ -1,3 +1,4 @@
+import {Buffer} from "node:buffer";
 import {createCipheriv,createDecipheriv,randomBytes,createHash,timingSafeEqual,createHmac} from 'node:crypto';
 export const oauthState=()=>randomBytes(32).toString('base64url');
 export const stateHash=value=>createHash('sha256').update(value).digest('hex');

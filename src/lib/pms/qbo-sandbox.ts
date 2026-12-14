@@ -94,22 +94,22 @@ export async function probeInvoiceAllocation(){
 
 // Internal request helper, never exposed as a server action. Only the three
 // sandbox entity types below support writes. No email or send endpoints.
-export async function bridgeRequest(realm:string,kind:'Customer'|'Invoice'|'Payment'|'Item',key:string,body?:object){
+export async function bridgeRequest(realm:string,kind:'Customer'|'Invoice'|'Payment'|'Item'|'RefundReceipt'|'Account',key:string,body?:object){
  const cfg=qboConfig();
  if(!cfg||cfg.realm!==realm||process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration'||process.env.HORSEHEAD_SANDBOX_CHECKOUT!=='true')throw Error('disabled');
  const token=await getSandboxAccess(cfg);
  if(!token)throw Error('authorization_required');
  const base='https://sandbox-quickbooks.api.intuit.com/v3/company/'+realm+'/';
  const path=kind.toLowerCase();
- if(body?(kind==='Item'||!/^hh-[a-z]+-[a-f0-9-]{36}$/.test(key)):!/^\d{1,40}$/.test(key))throw Error('invalid_reference');
- const url=kind==='Item'?base+'query?query='+encodeURIComponent("select * from Item where Type = 'Service' and Active = true maxresults 1"):
+ if(body?(kind==='Item'||kind==='Account'||!/^hh-[a-z]+-[a-f0-9-]{36}$/.test(key)):!/^\d{1,40}$/.test(key))throw Error('invalid_reference');
+ const url=kind==='Account'?base+'query?query='+encodeURIComponent("select * from Account where AccountType = 'Bank' and Active = true maxresults 1"):kind==='Item'?base+'query?query='+encodeURIComponent("select * from Item where Type = 'Service' and Active = true maxresults 1"):
   base+path+(body?'?requestid='+key:'/'+key);
  const r=await fetch(url,{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
   headers:{Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'},
   redirect:'error',cache:'no-store',signal:AbortSignal.timeout(7500)});
  const result=await r.json();
  if(!r.ok)throw Error('qbo_'+path+'_'+r.status);
- const entity=kind==='Item'?result.QueryResponse?.Item?.[0]:result[kind];
- if(!entity||!/^\d{1,40}$/.test(entity.Id)||(!body&&kind!=='Item'&&entity.Id!==key))throw Error('identity_review');
+ const entity=kind==='Account'?result.QueryResponse?.Account?.[0]:kind==='Item'?result.QueryResponse?.Item?.[0]:result[kind];
+ if(!entity||!/^\d{1,40}$/.test(entity.Id)||(!body&&kind!=='Item'&&kind!=='Account'&&entity.Id!==key))throw Error('identity_review');
  return entity;
 }
