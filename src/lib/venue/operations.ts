@@ -51,20 +51,10 @@ export async function recordInquiry(input: {
 }
 
 type Window = { id: string; label: string; starts_at: Date; ends_at: Date; price_cents: number };
-export async function eventAvailability(day: string | null = null, limit = 100) {
-  return database()<Window[]>`
-    select w.id,w.label,w.starts_at,w.ends_at,w.price_cents from venue_event_windows w
-    where w.public_listing and (w.state='open' or (w.state='held' and w.expires_at<=now())) and w.starts_at>now()
-      and (${day}::date is null or
-        (w.starts_at at time zone ${zone})::date <= ${day}::date
-        and (w.ends_at at time zone ${zone})::date >= ${day}::date)
-      and not exists (
-        select 1 from venue_event_windows reserved where
-          (reserved.state = 'booked' or (reserved.state = 'held' and reserved.expires_at > now()))
-          and reserved.resources && w.resources
-          and tstzrange(reserved.starts_at,reserved.ends_at,'[)') && tstzrange(w.starts_at,w.ends_at,'[)')
-      )
-    order by w.starts_at,w.price_cents limit ${limit}`;
+// The old published-window table is an archive, not authoritative inventory.
+// Fail closed until approved mappings and the shared allocation ledger are wired.
+export async function eventAvailability(_day: string | null = null, _limit = 100): Promise<Window[]> {
+  throw new BookingConflict('Event availability needs staff confirmation.');
 }
 
 type Slot = { starts_at: Date; ends_at: Date; capacity: number };
