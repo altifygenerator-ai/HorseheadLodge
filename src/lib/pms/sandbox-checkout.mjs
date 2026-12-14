@@ -111,3 +111,58 @@ export async function readTestFee(config,piId,runId,fetcher=fetch){
  if(!id(bt.id,'txn_')||bt.source!==ch.id||bt.currency!=='usd'||bt.amount!==100||!Number.isSafeInteger(bt.fee)||bt.fee<0||bt.fee>100||bt.net!==100-bt.fee)throw Error('fee_review');
  return bt.fee;
 }
+
+// Historical Stripe API evidence has no webhook signature. Never enqueue it as a receipt.
+export async function findTestEvent(config,run,session,pi,created,fetcher=fetch){
+ const current=await readTestCheckout(config,run,session,fetcher);
+ if(!id(pi,'pi_')||current.paymentIntentId!==pi||!Number.isSafeInteger(created))throw Error('unmatched_payment');
+ const params=new URLSearchParams({type:'payment_intent.succeeded',limit:'100','created[gte]':String(Math.floor(created/1000)-60)});
+ for(let page=0;page<3;page++){
+  const list=await stripeRequest(config,'events?'+params,'GET',fetcher);
+  if(!Array.isArray(list.data))throw Error('event_history_invalid');
+  const event=list.data.find(e=>e.object==='event'&&id(e.id,'evt_')&&e.type==='payment_intent.succeeded'&&e.livemode===false&&
+   (!e.account||e.account===config.account)&&e.data?.object?.id===pi);
+  if(event){
+   const p=event.data.object;
+   if(p.livemode!==false||p.metadata?.horsehead_test_run!==run||p.amount_received!==100||p.currency!=='usd'||p.status!=='succeeded')throw Error('historic_identity_review');
+   return event.id;
+  }
+  if(!list.has_more)break;
+  const last=list.data.at(-1)?.id;
+  if(!id(last,'evt_'))throw Error('invalid_cursor');
+  params.set('starting_after',last);
+ }
+ throw Error('event_missing');
+}
+
+export async function refundTestPayment(config,run,session,pi,existing,fetcher=fetch){
+ if(!validRunId(run)||!id(pi,'pi_')||!id(session,'cs_test_'))throw Error('invalid_test_run');
+ // Recover a successful POST whose response was lost before saving its ID.
+ if(!existing){
+  await verifyAccount(config,fetcher);
+  const list=await stripeRequest(config,'refunds?payment_intent='+pi+'&limit=2','GET',fetcher);
+  if(!Array.isArray(list.data)||list.has_more||list.data.length>1)throw Error('refund_list_review');
+  if(list.data.length){
+   existing=list.data[0]?.id;
+   if(!id(existing,'re_'))throw Error('refund_list_review');
+  }
+ }
+ let refund;
+ if(existing){
+  if(!id(existing,'re_'))throw Error('invalid_refund');
+  await verifyAccount(config,fetcher);
+  refund=await stripeRequest(config,'refunds/'+existing,'GET',fetcher);
+ }else{
+  const before=await readTestCheckout(config,run,session,fetcher);
+  if(before.paymentIntentId!==pi||before.outcome!=='paid_waiting_webhook')throw Error('refund_blocked');
+  const body=new URLSearchParams({payment_intent:pi,amount:'100','metadata[horsehead_test_run]':run});
+  refund=await stripeRequest(config,'refunds','POST',fetcher,body,'hh-test-refund-'+run);
+ }
+ if(!id(refund.id,'re_')||(existing&&refund.id!==existing)||refund.payment_intent!==pi||refund.metadata?.horsehead_test_run!==run||
+   refund.amount!==100||refund.currency!=='usd'||!id(refund.charge,'ch_'))throw Error('refund_identity_review');
+ const after=await stripeRequest(config,'payment_intents/'+pi+'?expand%5B%5D=latest_charge','GET',fetcher);
+ const snap=stripePaymentSnapshot(after);
+ const verified=refund.status==='succeeded'&&after.metadata?.horsehead_test_run===run&&snap.reference===pi&&after.latest_charge?.id===refund.charge&&
+   after.amount===100&&!snap.reason&&!snap.disputed&&snap.reversed&&snap.netPaidCents===0;
+ return {id:refund.id,verified};
+}

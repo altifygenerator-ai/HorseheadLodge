@@ -32,6 +32,6 @@ export async function verifySandboxCheckout(staffEmail:string,runId:string) {
     and ((event_type='checkout.session.completed' and entity_id=${run.session_id}) or (event_type='payment_intent.succeeded' and entity_id=${result.paymentIntentId})) limit 1`:[];
   const final=reconcileTestDelivery(result,Boolean(receipt));
   await tx`update pms_private.sandbox_checkout_run set outcome=${final.outcome},reason=${final.reason},payment_intent_id=coalesce(${final.paymentIntentId},payment_intent_id),checked_at=now()
-   where id=${run.id} and staff_email=${staffEmail} and session_id=${run.session_id}`;
+   where id=${run.id} and staff_email=${staffEmail} and session_id=${run.session_id} and refund_started_at is null`;
  });
 }

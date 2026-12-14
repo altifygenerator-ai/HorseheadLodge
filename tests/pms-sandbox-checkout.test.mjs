@@ -73,3 +73,35 @@ test('sandbox fee requires the matching charge and accurate gross to net',async(
  bt.source='ch_other';await assert.rejects(()=>readTestFee(cfg,pi.id,run,fake));
  bt.source=pi.latest_charge.id;bt.net=100;await assert.rejects(()=>readTestFee(cfg,pi.id,run,fake));
 });
+import {findTestEvent,refundTestPayment} from '../src/lib/pms/sandbox-checkout.mjs';
+const historic={object:'event',id:'evt_fixture',livemode:false,type:'payment_intent.succeeded',data:{object:pi}};
+function fixtureApi(events,posts,refunded=false){
+ return async (url,opts)=>{
+  const refund={id:'re_fixture',payment_intent:pi.id,charge:pi.latest_charge.id,amount:100,currency:'usd',metadata:pi.metadata,status:'succeeded'};
+  if(url.endsWith('/account'))return Response.json({id:account});
+  if(url.includes('/checkout/sessions/'))return Response.json(paid);
+  if(url.includes('/payment_intents/'))return Response.json(refunded?{...pi,latest_charge:{...pi.latest_charge,amount_refunded:100}}:pi);
+  if(url.includes('/events?'))return Response.json({data:events,has_more:false});
+  if(url.includes('/refunds?'))return Response.json({data:refunded?[refund]:[],has_more:false});
+  if(url.endsWith('/refunds')){
+   assert.equal(opts.method,'POST');assert.equal(opts.body.get('amount'),'100');
+   assert.equal(opts.headers['Idempotency-Key'],'hh-test-refund-'+run);
+   posts.push(url);refunded=true;return Response.json(refund);
+  }
+  assert.ok(url.endsWith('/refunds/re_fixture'));assert.equal(opts.method,'GET');return Response.json(refund);
+ };
+}
+test('history recovery requires canonical matching test event and never marks a signed receipt',async()=>{
+ const check=e=>findTestEvent(cfg,run,paid.id,pi.id,1700000000000,fixtureApi([e],[]));
+ assert.equal(await check(historic),'evt_fixture');
+ for(const e of [{...historic,livemode:true},{...historic,account:'acct_other'},{...historic,data:{object:{...pi,amount_received:50}}}])await assert.rejects(check(e));
+});
+test('refund fixed test amount once then recheck by ID without a second POST',async()=>{
+ const posts=[],api=fixtureApi([],posts);
+ const result=await refundTestPayment(cfg,run,paid.id,pi.id,null,api);
+ assert.deepEqual(result,{id:'re_fixture',verified:true});
+ assert.deepEqual(await refundTestPayment(cfg,run,paid.id,pi.id,result.id,api),result);
+ assert.deepEqual(await refundTestPayment(cfg,run,paid.id,pi.id,null,api),result);
+ await assert.rejects(refundTestPayment(cfg,run,paid.id,'pi_wrong',null,fixtureApi([],posts)));
+ assert.equal(posts.length,1);
+});

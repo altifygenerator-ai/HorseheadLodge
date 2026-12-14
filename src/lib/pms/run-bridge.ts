@@ -10,12 +10,14 @@ export async function runBridge(email:string,run:string){
  if(!cfg||!qbo||!validRunId(run)||process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')return 'disabled';
  const sql=database(),realm=qbo.realm;
  await verifySandboxCheckout(email,run);
- const [r]=await sql`select payment_intent_id as pi from pms_private.sandbox_checkout_run
-  where id=${run} and staff_email=${email} and account_id=${cfg.account} and outcome='verified' and amount_cents=100`;
+ const r=await sql.begin(async tx=>{
+ const [row]=await tx`select payment_intent_id as pi from pms_private.sandbox_checkout_run
+  where id=${run} and staff_email=${email} and account_id=${cfg.account} and outcome='verified' and amount_cents=100 and refund_started_at is null for update`;
+ if(row?.pi)await tx`insert into pms_private.sandbox_bridge(run_id,account_id,intent_id,realm_id) values(${run},${cfg.account},${row.pi},${realm}) on conflict do nothing`;
+ return row;
+ });
  if(!r?.pi)return 'receipt_required';
  const fee=await readTestFee(cfg,r.pi,run);
- await sql`insert into pms_private.sandbox_bridge(run_id,account_id,intent_id,realm_id,fee_cents)
-   values(${run},${cfg.account},${r.pi},${realm},${fee}) on conflict do nothing`;
  const [b]=await sql`update pms_private.sandbox_bridge set lease_until=now()+interval '3 minutes'
   where run_id=${run} and account_id=${cfg.account} and intent_id=${r.pi} and realm_id=${realm}
   and (lease_until is null or lease_until<now()) returning *`;

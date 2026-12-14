@@ -109,3 +109,12 @@ export async function testSplit(form:FormData){
  }catch{/* Keep provider details private. */}
  redirect('/operations/integrations?result='+result);
 }
+export async function recoverRun(form:FormData){
+ const staff=await owner();
+ let result='recovery_review';
+ try{
+  const {recoverSandbox}=await import('@/lib/pms/recover-sandbox');
+  result=await recoverSandbox(staff.email,String(form.get('runId')??''),form.get('operation')==='refund');
+ }catch{/* Keep raw provider errors private. */}
+ redirect('/operations/integrations?result='+result);
+}
