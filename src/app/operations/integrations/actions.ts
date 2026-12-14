@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { currentStaff } from '@/lib/venue/access';
 import { database } from '@/lib/venue/db';
 import { oauthState,stateHash,qboAuthorizationUrl,stripeReadOnlyProbe } from '@/lib/pms/sandbox-provider.mjs';
+import { startSandboxCheckout,verifySandboxCheckout } from '@/lib/pms/sandbox-checkout-server';
 import { reviewNextSandboxPayment } from '@/lib/pms/shadow-worker';
 import { qboConfig,probeQboSandbox } from '@/lib/pms/qbo-sandbox';
 
@@ -42,4 +43,18 @@ export async function reviewSandboxEvent(){
  let result:string;
  try{result=await reviewNextSandboxPayment();}catch{result='review_failed';}
  redirect('/operations/integrations?result='+result);
+}
+
+export async function createSandboxCheckout(form:FormData){
+ const staff=await owner();
+ let url:string;
+ try{url=await startSandboxCheckout(staff.email,String(form.get('runId')??''));}
+ catch{redirect('/operations/integrations?result=checkout_start_failed');}
+ redirect(url);
+}
+export async function checkSandboxCheckout(form:FormData){
+ const staff=await owner();
+ try{await verifySandboxCheckout(staff.email,String(form.get('runId')??''));}
+ catch{redirect('/operations/integrations?result=checkout_check_failed');}
+ redirect('/operations/integrations?result=checkout_checked');
 }
