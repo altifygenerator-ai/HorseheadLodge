@@ -43,8 +43,11 @@ test('checkout error isolates stage without returning raw provider details',asyn
  const fake=async url=>url.endsWith('/account')?Response.json({id:account}):Response.json({error:{message:'private',code:'parameter_missing',param:'line_items[0]'}},{status:400});
  await assert.rejects(()=>createTestCheckout(cfg,run,fake),{message:'stripe_session_400_parameter_missing_line_items'});
 });
-test('redacted diagnostic never includes session, fragment or query',async()=>{
- const {checkoutShape}=await import('../src/lib/pms/sandbox-checkout.mjs');
- assert.equal(checkoutShape(session.url+'?key=secret#token',session.id),'checkout_stripe_com_path_c_pay_session');
- assert.equal(checkoutShape('https://example.org/'+session.id,session.id),'custom_path_session');
+test('Stripe hosted sandbox links must match the authenticated checkout ID',async()=>{
+ const url=session.url.replace('/c/pay/','/g/pay/')+'#fixture';
+ for(const link of [session.url,url])assert.equal(validCheckoutUrl(link,session.id),true);
+ for(const link of [url.replace('cs_test','cs_live'),url.replace('fixture','other'),url.replace('/g/','/z/'),url.replace('stripe.com','stripe.com.example'),url.replace('https:','http:'),url.replace('#','/more#')])
+  assert.equal(validCheckoutUrl(link,session.id),false);
+ const fake=async path=>Response.json(path.endsWith('/account')?{id:account}:{...session,url});
+ assert.equal((await createTestCheckout(cfg,run,fake)).url,url);
 });

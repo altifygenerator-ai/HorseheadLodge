@@ -27,17 +27,15 @@ async function verifyAccount(config,fetcher){
  const account=await stripeRequest(config,'account','GET',fetcher);
  if(account.id!==config.account)throw Error('account_mismatch');
 }
-export function checkoutShape(value,sessionId){
+// Stripe returns /g/pay/ on this sandbox and /c/pay/ on older fixtures.
+// Require the exact test session as well as the canonical hosted origin.
+export function validCheckoutUrl(value,sessionId=null) {
  try{
   const u=new URL(value);
-  if(u.protocol!=='https:'||u.port||u.username||u.password)return 'unsafe';
-  const host=u.hostname.endsWith('.stripe.com')&&/^[a-z.-]{1,55}$/.test(u.hostname)?u.hostname.replaceAll('.','_'):'custom';
-  const shape=u.pathname.split('/').filter(Boolean).map(x=>x===sessionId?'session':/^[a-z]{1,8}$/.test(x)?x:'opaque').slice(0,4).join('_');
-  return host+'_path_'+shape;
- }catch{return 'missing';}
-}
-export function validCheckoutUrl(value) {
- try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='checkout.stripe.com'&&!u.port&&!u.username&&!u.password&&u.pathname.startsWith('/c/pay/');}catch{return false;}
+  const match=/^\/(?:c|g)\/pay\/(cs_test_[A-Za-z0-9_]{1,160})$/.exec(u.pathname);
+  return u.protocol==='https:'&&u.hostname==='checkout.stripe.com'&&!u.port&&!u.username&&!u.password&&
+    !!match&&(!sessionId||match[1]===sessionId);
+ }catch{return false;}
 }
 export function validateCheckoutSession(session,runId,sessionId=null){
  return validRunId(runId)&&session?.livemode===false&&id(session.id,'cs_test_')&&(!sessionId||session.id===sessionId)&&session.mode==='payment'&&session.client_reference_id===runId&&session.metadata?.horsehead_test_run===runId&&session.currency==='usd'&&session.amount_total===TEST_AMOUNT;
@@ -59,7 +57,7 @@ export async function createTestCheckout(config,runId,fetcher=fetch){
  const session=await stripeRequest(config,'checkout/sessions','POST',fetcher,body,'horsehead-sandbox-'+runId);
  if(!validateCheckoutSession(session,runId))throw Error('checkout_identity_review');
  if(session.status!=='open')throw Error('checkout_not_open');
- if(!validCheckoutUrl(session.url))throw Error('checkout_url_review_'+checkoutShape(session.url,session.id));
+ if(!validCheckoutUrl(session.url,session.id))throw Error('checkout_url_review');
  return {sessionId:session.id,url:session.url};
 }
 export async function readTestCheckout(config,runId,sessionId,fetcher=fetch){
