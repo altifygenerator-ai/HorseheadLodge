@@ -1,0 +1,75 @@
+{
+  "timezone": "America/Chicago",
+  "business": {
+    "name": "Horsehead Lake Lodge & Event Center",
+    "owner": "Scott Bass",
+    "ownerEmail": "scott@horseheadlakelodge.com",
+    "contactEmail": "contact@horseheadlakelodge.com",
+    "existingInquiryAddress": "info@horseheadlakelodge.com",
+    "proposedStaffEmail": "cassie@horseheadlakelodge.com"
+  },
+  "resources": [
+    {
+      "id": "main-lodge",
+      "kind": "lodging",
+      "airbnbRoomId": "22246525",
+      "maxGuests": 12
+    },
+    {
+      "id": "waterfall-cabin-1",
+      "kind": "lodging",
+      "airbnbRoomId": "45281089",
+      "maxGuests": 2
+    },
+    {
+      "id": "waterfall-cabin-2",
+      "kind": "lodging",
+      "airbnbRoomId": "879535773986067585",
+      "maxGuests": 4
+    },
+    {
+      "id": "waterfall-cabin-3",
+      "kind": "lodging",
+      "airbnbRoomId": "907810186496081029",
+      "hostawayListingId": "178233",
+      "maxGuests": 4,
+      "bedrooms": 1,
+      "bathrooms": 1,
+      "beds": 2,
+      "cleaningFeeCents": 5000,
+      "minimumStayNights": 1,
+      "checkIn": "16:00",
+      "checkOut": "11:00",
+      "petsAllowed": true,
+      "nightlyRateCents": null,
+      "petFeeCents": null,
+      "cancellationPolicy": {
+        "source": "Hostaway Vrbo configuration",
+        "fullRefundDays": 30,
+        "halfRefundDays": 14,
+        "directPolicyApproved": false
+      }
+    },
+    {
+      "id": "glamping-cabin-1",
+      "kind": "lodging",
+      "airbnbRoomId": "23291812",
+      "maxGuests": 5
+    },
+    {
+      "id": "glamping-cabin-2",
+      "kind": "lodging",
+      "airbnbRoomId": "815701483202479525",
+      "maxGuests": 4
+    },
+    {
+      "id": "event-venue",
+      "kind": "event",
+      "conflictRulesApproved": false
+    }
+  ],
+  "liveCheckoutEnabled": false,
+  "mailSendingEnabled": false,
+  "externalCalendarWritesEnabled": false,
+  "source": "Existing website content and owner-provided Hostaway listing information; reconcile all values before enabling bookings."
+}
