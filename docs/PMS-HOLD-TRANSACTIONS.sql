@@ -79,7 +79,14 @@ begin
     or (booking.kind,ref.provider) not in (('wedding','quickbooks'),('cabin','stripe'))
     or booking.currency !~ '^[A-Z]{3}$' or snap.currency <> booking.currency
     or booking.required_cents is null or snap.disputed or snap.reversed
-    or snap.verified_at > clock_timestamp() then outcome := 'review';
+    or snap.verified_at > clock_timestamp()
+    or snap.verified_at < clock_timestamp() - interval '5 minutes'
+    or exists (
+      select 1 from payment_snapshot newer join integration_event ne on ne.id=newer.integration_event_id
+      where newer.payment_reference_id=ref.id and newer.id<>snap.id
+        and ne.provider=ref.provider and ne.account_id=ref.provider_account_id
+        and newer.verified_at >= snap.verified_at
+    ) then outcome := 'review';
   elsif booking.state='confirmed' then
     outcome := case when snap.net_paid_cents >= booking.required_cents then 'processed' else 'review' end;
   elsif booking.state <> 'held' or booking.hold_expires_at <= clock_timestamp()
