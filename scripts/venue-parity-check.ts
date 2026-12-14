@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
 import {database} from '../src/lib/venue/db';
-import {bookTour,changeTourStatus,recordInquiry,tourAvailability} from '../src/lib/venue/operations';
+import {bookTour,changeTourStatus,recordInquiry,tourAvailability,eventAvailability} from '../src/lib/venue/operations';
+import {composeReply} from '../src/lib/venue/concierge';
 import {identifyMail} from '../src/lib/venue/intake';
 import {followUpDays} from '../src/lib/venue/followups';
 import {deliverSms,normalizePhone,receiveSms,smsStatus,validateTwilioSignature} from '../src/lib/venue/sms';
@@ -17,6 +18,14 @@ globalThis.fetch=async()=>{throw Error('Unexpected network call in integration t
 async function main(){
  const [count]=await sql`select (select count(*) from venue_leads)+(select count(*) from venue_legacy_leads)+(select count(*) from venue_tours) as n`;
  assert.equal(Number(count.n),0,'Test database must be empty');
+ // Legacy event windows are archival, even if they look like open dates.
+ await sql`insert into venue_event_windows(label,starts_at,ends_at,resources,price_cents,state)
+ values('Synthetic legacy offer','2031-06-01 08:00-05','2031-06-01 18:00-05',array['ceremony'],123456,'open')`;
+ await assert.rejects(()=>eventAvailability('2031-06-01'),/staff confirmation/);
+ const draft=await composeReply('guest@example.test','Is 2031-06-01 available and what is the price?');
+ assert.equal(draft.review,true);assert.deepEqual(draft.windows,[]);
+ assert.ok(!draft.text.includes('Synthetic legacy offer')&&!draft.text.includes('1,234.56'));
+ console.log('PASS unreconciled event dates are not offered or quoted by the concierge');
  const slots=await tourAvailability();assert.ok(slots.length>2);
  const make=(name:string)=>bookTour({email:name+'@example.test',name,at:slots[0].starts_at,requestId:randomUUID(),source:'direct',method:'website'});
  const claims=await Promise.allSettled([make('one'),make('two'),make('three')]);
