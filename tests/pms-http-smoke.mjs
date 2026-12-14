@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHmac} from 'node:crypto';
+import {createHmac,scryptSync} from 'node:crypto';
 import postgres from 'postgres';
 import {spawn} from 'node:child_process';
 const dbUrl=new URL(process.env.DATABASE_URL??'http://invalid');
@@ -55,6 +55,20 @@ async function main(){
  const unauth=await request('/operations/integrations');assert.equal(unauth.status,307);assert.ok(unauth.headers.get('location')?.endsWith('/operations'));
  assert.equal((await request('/api/quickbooks/callback?code=fixture&state=fixture')).status,503);
  await sql`insert into public.venue_staff_users(email,name,role,password_hash) values('owner@example.test','Fixture Owner','owner','disabled'),('staff@example.test','Fixture Staff','staff','disabled')`;
+ const fixturePassword='Fixture-password-only-123';
+ const salt=Buffer.alloc(16,7);
+ const passwordHash='scrypt:'+salt.toString('hex')+':'+scryptSync(fixturePassword,salt,64).toString('hex');
+ await sql`update public.venue_staff_users set password_hash=${passwordHash} where email='owner@example.test'`;
+ const postLogin=(password,requestOrigin=origin,site='same-origin')=>request('/operations/login',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','origin':requestOrigin,'sec-fetch-site':site},body:new URLSearchParams({email:'owner@example.test',secret:password}).toString()});
+ assert.equal((await postLogin(fixturePassword,'https://other.example','cross-site')).status,403);
+ const wrong=await postLogin('incorrect-password');assert.equal(wrong.status,303);assert.ok(wrong.headers.get('location')?.endsWith('/operations?error=login'));
+ assert.ok(!wrong.headers.get('set-cookie')?.includes('horsehead-operations='));
+ const login=await postLogin(fixturePassword,'null');assert.equal(login.status,303);assert.equal(new URL(login.headers.get('location'),origin).pathname,'/operations');
+ const cookie=login.headers.get('set-cookie')??'';assert.match(cookie,/horsehead-operations=/);assert.match(cookie,/HttpOnly/i);assert.match(cookie,/Secure/i);assert.match(cookie,/Path=\/operations/i);
+ const actualCookie=cookie.match(/horsehead-operations=[^;]+/)?.[0];assert.ok(actualCookie);
+ const landing=await request('/operations',{headers:{cookie:actualCookie}});assert.equal(landing.status,200);assert.match(await landing.text(),/Signed in as Fixture Owner/);
+ const diagnostics=await request('/operations/integrations',{headers:{cookie:actualCookie}});assert.equal(diagnostics.status,200);
+ console.log('PASS HTTP: actual password form POST, cross-origin rejection, issued cookie, full dashboard navigation and diagnostics');
  const staff=await request('/operations/integrations',{headers:{cookie:session('staff@example.test')}});assert.equal(staff.status,307);
  const owner=await request('/operations/integrations',{headers:{cookie:session('owner@example.test')}});
  assert.equal(owner.status,200);
