@@ -4,8 +4,6 @@ import { redirect } from 'next/navigation';
 import { currentStaff, signIn, signOut } from '@/lib/venue/access';
 import { activity, database, inventoryLock } from '@/lib/venue/db';
 import { adoptLegacyTour } from '@/lib/venue/calendar-review';
-import { setEvent } from '@/lib/venue/inventory';
-import { publishedCalendar } from '@/lib/venue/published-calendar';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, uuidValid } from '@/lib/venue/operations';
 
 const read = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
@@ -30,25 +28,10 @@ async function apply(action: () => Promise<unknown>, operation='update', ownerOn
   redirect('/operations?saved=1');
 }
 
-export async function saveEventWindow(form: FormData) {
-  await apply(async () => {
-    const candidateKey = read(form,'publishedWindow');
-    const candidate = candidateKey ? publishedCalendar.windows.find(w => w.start + '/' + w.end === candidateKey) : undefined;
-    if (candidateKey && !candidate) throw new Error('Unknown published window.');
-    const startsAt = candidate ? candidate.start + 'T' + read(form,'startTime') : read(form,'start');
-    const endsAt = candidate ? candidate.end + 'T' + read(form,'endTime') : read(form,'end');
-    const expiresAt = read(form,'expiration') || null;
-    const id = read(form,'id') || null;
-    const cents = (value: string) => /^(?:0|[1-9]\d{0,6})(?:\.\d{1,2})?$/.test(value)
-      ? Math.round(Number(value) * 100) : NaN;
-    const priceCents = cents(read(form,'price'));
-    const deposit = read(form,'deposit');
-    if (!localDate(startsAt) || !localDate(endsAt) || (expiresAt && !localDate(expiresAt)) ||
-        (id && !uuidValid(id))) throw new Error('Invalid date or id.');
-    const state = read(form,'state') as 'open' | 'held' | 'booked' | 'closed';
-    return setEvent({ id, startsAt, endsAt, expiresAt, state, label: read(form,'label'), priceCents, depositCents: deposit ? cents(deposit) : null, published: read(form,'published') === 'yes',
-      resources: form.getAll('resource').map(String), email: read(form,'email').toLowerCase() });
-  },'saveEventWindow',true);
+export async function saveEventWindow(_form: FormData) {
+  const staff=await currentStaff();
+  if(!staff) redirect('/operations');
+  redirect('/operations?error=calendar_read_only');
 }
 
 export async function saveTourHours(form: FormData) {
