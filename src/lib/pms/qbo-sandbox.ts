@@ -1,0 +1,51 @@
+import { database } from '@/lib/venue/db';
+import { openTokens, sealTokens, stagingOrigin, validateTokenResponse } from './sandbox-provider.mjs';
+export function qboConfig() {
+  if(process.env.HORSEHEAD_QBO_MODE!=='sandbox'||process.env.NEXT_PUBLIC_SITE_LIVE==='true'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='true')return null;
+  const clientId=process.env.QUICKBOOKS_CLIENT_ID??'',clientSecret=process.env.QUICKBOOKS_CLIENT_SECRET??'';
+  const realm=process.env.QUICKBOOKS_SANDBOX_REALM_ID??'',key=process.env.QUICKBOOKS_TOKEN_ENCRYPTION_KEY??'';
+  if(!clientId||!clientSecret||!/^\d{1,40}$/.test(realm)||!/^[a-fA-F0-9]{64}$/.test(key))return null;
+  try{return {clientId,clientSecret,realm,key,origin:stagingOrigin(process.env.HORSEHEAD_PUBLIC_URL??'')};}catch{return null;}
+}
+type Config=NonNullable<ReturnType<typeof qboConfig>>;
+async function tokenRequest(config:Config,body:URLSearchParams) {
+  const response=await fetch('https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer',{
+    method:'POST',headers:{Authorization:'Basic '+Buffer.from(config.clientId+':'+config.clientSecret).toString('base64'),
+      Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},
+    body,cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'});
+  if(!response.ok)throw Error('Token authorization failed');
+  return validateTokenResponse(await response.json());
+}
+export async function exchangeSandboxCode(config:Config,code:string) {
+  const tokens=await tokenRequest(config,new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:config.origin+'/api/quickbooks/callback'}));
+  // Verify the expected sandbox company before storing any credentials.
+  const response=await fetch('https://sandbox-quickbooks.api.intuit.com/v3/company/'+config.realm+'/companyinfo/'+config.realm,{
+    method:'GET',headers:{Authorization:'Bearer '+tokens.access_token,Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'});
+  if(!response.ok)throw Error('Sandbox verification failed');
+  const company=await response.json();
+  if(!company.CompanyInfo)throw Error('Missing sandbox company');
+  const envelope=sealTokens(tokens,config.key,config.realm);
+  await database()`insert into pms_private.qbo_sandbox_connection(realm_id,token_ciphertext,access_expires_at,refresh_expires_at)
+  values(${config.realm},${envelope},now()+${tokens.expires_in}*interval '1 second',now()+${tokens.x_refresh_token_expires_in}*interval '1 second')
+  on conflict(realm_id) do update set token_ciphertext=excluded.token_ciphertext,access_expires_at=excluded.access_expires_at,refresh_expires_at=excluded.refresh_expires_at,updated_at=now()`;
+}
+export async function probeQboSandbox() {
+  const config=qboConfig();if(!config)return 'not_configured';
+  try {
+    // Serialize refreshes so two functions cannot rotate the same token concurrently.
+    return await database().begin(async tx=>{
+      const [row]=await tx<{token_ciphertext:string;access_expires_at:Date;refresh_expires_at:Date}[]>`select token_ciphertext,access_expires_at,refresh_expires_at from pms_private.qbo_sandbox_connection where realm_id=${config.realm} for update`;
+      if(!row)return 'authorization_required';
+      if(+row.refresh_expires_at<=Date.now())return 'authorization_expired';
+      let tokens=openTokens(row.token_ciphertext,config.key,config.realm);
+      if(+row.access_expires_at<=Date.now()+120000){
+        tokens=await tokenRequest(config,new URLSearchParams({grant_type:'refresh_token',refresh_token:tokens.refresh_token}));
+        await tx`update pms_private.qbo_sandbox_connection set token_ciphertext=${sealTokens(tokens,config.key,config.realm)},
+          access_expires_at=now()+${tokens.expires_in}*interval '1 second',refresh_expires_at=now()+${tokens.x_refresh_token_expires_in}*interval '1 second',updated_at=now() where realm_id=${config.realm}`;
+      }
+      const result=await fetch('https://sandbox-quickbooks.api.intuit.com/v3/company/'+config.realm+'/companyinfo/'+config.realm,{
+        method:'GET',headers:{Authorization:'Bearer '+tokens.access_token,Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'}).catch(()=>null);
+      return result?.ok?'verified_read_only':'unavailable';
+    });
+  }catch{return 'authorization_failed';}
+}
