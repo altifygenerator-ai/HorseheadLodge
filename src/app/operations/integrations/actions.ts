@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { currentStaff } from '@/lib/venue/access';
 import { database } from '@/lib/venue/db';
-import { oauthState,stateHash,qboAuthorizationUrl,stripeReadOnlyProbe } from '@/lib/pms/sandbox-provider.mjs';
+import { oauthState,stateHash,qboAuthorizationUrl,stripeReadOnlyProbe,openAIReadOnlyProbe,sandboxWebhookTransportProbes } from '@/lib/pms/sandbox-provider.mjs';
 import { startSandboxCheckout,verifySandboxCheckout } from '@/lib/pms/sandbox-checkout-server';
 import { reviewNextSandboxPayment } from '@/lib/pms/shadow-worker';
 import { qboConfig,probeQboSandbox } from '@/lib/pms/qbo-sandbox';
@@ -26,14 +26,17 @@ export async function connectQboSandbox() {
 }
 export async function runIntegrationChecks() {
   await owner();
-  if(process.env.NEXT_PUBLIC_SITE_LIVE==='true'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='true')redirect('/operations/integrations?result=disabled');
-  const mode=process.env.HORSEHEAD_STRIPE_PROBE_MODE;
-  const stripe=mode==='sandbox'||mode==='shadow'
-    ?await stripeReadOnlyProbe(mode==='sandbox'?process.env.STRIPE_SECRET_KEY??'':process.env.STRIPE_SHADOW_READ_KEY??'',
-      mode==='sandbox'?process.env.STRIPE_SANDBOX_ACCOUNT_ID??'':process.env.STRIPE_SHADOW_ACCOUNT_ID??'',mode):'disabled';
-  const qbo=await probeQboSandbox();
+  if(process.env.NEXT_PUBLIC_SITE_LIVE!=='false'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE!=='false'||process.env.HORSEHEAD_SEND_MODE!=='shadow'||process.env.HORSEHEAD_SMS_MODE!=='shadow')redirect('/operations/integrations?result=disabled');
+  const [db]=await database()`select current_user='horsehead_app' and pg_has_role(current_user,'horsehead_runtime','USAGE') and row_security_active('pms_private.webhook_inbox'::regclass) and row_security_active('public.venue_staff_users'::regclass) as restricted`;
+  const [stripe,qbo,openai,transport]=await Promise.all([
+    process.env.HORSEHEAD_STRIPE_PROBE_MODE==='sandbox'?stripeReadOnlyProbe(process.env.STRIPE_SECRET_KEY??'',process.env.STRIPE_SANDBOX_ACCOUNT_ID??'','sandbox'):'disabled',
+    probeQboSandbox(),
+    openAIReadOnlyProbe(process.env.OPENAI_API_KEY??''),
+    sandboxWebhookTransportProbes(process.env)
+  ]);
+  const checks={database_runtime:db?.restricted?'restricted_runtime_verified':'unexpected_database_role',stripe_read_only:stripe,quickbooks_sandbox:qbo,openai_read_only:openai,...transport};
   await database().begin(async tx=>{
-    for(const [key,status] of [['stripe_read_only',stripe],['quickbooks_sandbox',qbo]])await tx`insert into public.venue_integration_health(key,status) values(${key},${status}) on conflict(key) do update set status=excluded.status,checked_at=now()`;
+    for(const [key,status] of Object.entries(checks))await tx`insert into public.venue_integration_health(key,status) values(${key},${status}) on conflict(key) do update set status=excluded.status,checked_at=now()`;
   });
   redirect('/operations/integrations?result=checks_completed');
 }
