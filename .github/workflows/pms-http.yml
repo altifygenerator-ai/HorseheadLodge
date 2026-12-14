@@ -37,11 +37,11 @@ jobs:
       HORSEHEAD_QBO_MODE: disabled
       HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - run: npm install --no-audit --no-fund
+      - run: npm install --no-audit --no-fund --no-save playwright-core@1.56.1
       - run: npm run venue:migrate
       - run: |
           psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f docs/PMS-WEBHOOK-INBOX-DRAFT.sql -f docs/PMS-QBO-SANDBOX-DRAFT.sql -f docs/PMS-SHADOW-REVIEW-DRAFT.sql -f docs/PMS-SANDBOX-CHECKOUT-DRAFT.sql

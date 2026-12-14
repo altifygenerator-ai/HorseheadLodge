@@ -1,18 +1,13 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { currentStaff, signIn, signOut } from '@/lib/venue/access';
+import { currentStaff, signOut } from '@/lib/venue/access';
 import { activity, database, inventoryLock } from '@/lib/venue/db';
 import { adoptLegacyTour } from '@/lib/venue/calendar-review';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, uuidValid } from '@/lib/venue/operations';
 
 const read = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 const localDate = (s: string) => /^20\d\d-\d\d-\d\dT\d\d:\d\d(?::\d\d)?$/.test(s);
-
-export async function staffLogin(form: FormData) {
-  if (!await signIn(String(form.get('secret')??''),read(form,'email'))) redirect('/operations?error=login');
-  redirect('/operations');
-}
 
 export async function staffLogout(){await signOut();redirect('/operations');}
 async function apply(action: () => Promise<unknown>, operation='update', ownerOnly=false) {

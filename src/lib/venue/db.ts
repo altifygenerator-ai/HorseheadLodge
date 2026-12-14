@@ -8,7 +8,8 @@ export function database() {
   if (!process.env.DATABASE_URL) throw new Error('Venue database is not configured.');
   connection ??= postgres(process.env.DATABASE_URL, {
     max: 4,
-    idle_timeout: 20,
+    idle_timeout: 10,
+    connect_timeout: 6,
     prepare: false,
   });
   return connection;

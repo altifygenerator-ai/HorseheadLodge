@@ -23,8 +23,8 @@ const qboPost=async(body,sign=true)=>{
  const raw=JSON.stringify(body);
  return request('/api/webhooks/quickbooks',{method:'POST',headers:{'content-type':'application/json','intuit-signature':sign?mac(process.env.QUICKBOOKS_WEBHOOK_VERIFIER,raw,'base64'):'invalid'},body:raw});
 };
-const session=(email,version=1)=>{
- const payload=Buffer.from(JSON.stringify({email,version,until:Date.now()+600000})).toString('base64url');
+const session=(email,version=1,until=Date.now()+600000)=>{
+ const payload=Buffer.from(JSON.stringify({email,version,until})).toString('base64url');
  return 'horsehead-operations='+payload+'.'+mac(process.env.HORSEHEAD_STAFF_SECRET,payload,'base64url');
 };
 const stripe={object:'event',id:'evt_http_fixture',type:'payment_intent.succeeded',livemode:false,account:'acct_fixture',data:{object:{id:'pi_fixture',customer_email:'notstored@example.test'}}};
@@ -61,14 +61,46 @@ async function main(){
  await sql`update public.venue_staff_users set password_hash=${passwordHash} where email='owner@example.test'`;
  const postLogin=(password,requestOrigin=origin,site='same-origin')=>request('/operations/login',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','origin':requestOrigin,'sec-fetch-site':site},body:new URLSearchParams({email:'owner@example.test',secret:password}).toString()});
  assert.equal((await postLogin(fixturePassword,'https://other.example','cross-site')).status,403);
+ assert.equal((await postLogin(fixturePassword,'https://other.example','same-origin')).status,403);
+ assert.equal((await postLogin(fixturePassword,'null','cross-site')).status,403);
+ assert.equal((await request('/operations/integrations',{headers:{cookie:session('owner@example.test',1,Date.now()-1000)}})).status,307);
  const wrong=await postLogin('incorrect-password');assert.equal(wrong.status,303);assert.ok(wrong.headers.get('location')?.endsWith('/operations?error=login'));
  assert.ok(!wrong.headers.get('set-cookie')?.includes('horsehead-operations='));
  const login=await postLogin(fixturePassword,'null');assert.equal(login.status,303);assert.equal(new URL(login.headers.get('location'),origin).pathname,'/operations');
  const cookie=login.headers.get('set-cookie')??'';assert.match(cookie,/horsehead-operations=/);assert.match(cookie,/HttpOnly/i);assert.match(cookie,/Secure/i);assert.match(cookie,/Path=\/operations/i);
+ assert.match(cookie,/SameSite=Strict/i);assert.doesNotMatch(cookie,/Domain=/i);
  const actualCookie=cookie.match(/horsehead-operations=[^;]+/)?.[0];assert.ok(actualCookie);
  const landing=await request('/operations',{headers:{cookie:actualCookie}});assert.equal(landing.status,200);assert.match(await landing.text(),/Signed in as Fixture Owner/);
  const diagnostics=await request('/operations/integrations',{headers:{cookie:actualCookie}});assert.equal(diagnostics.status,200);
  console.log('PASS HTTP: actual password form POST, cross-origin rejection, issued cookie, full dashboard navigation and diagnostics');
+ if(process.env.CI){
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  try{
+   const page=await browser.newPage();
+   await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+   page.setDefaultTimeout(12000);
+   for(const width of [390,1440]){
+    await page.setViewportSize({width,height:900});
+    await page.goto(origin+'/operations');
+    const submit=async password=>{
+     await page.fill('input[name=email]','owner@example.test');
+     await page.fill('input[name=secret]',password);
+     await page.getByRole('button',{name:'Sign in',exact:true}).click();
+    };
+    await submit('wrong');await page.getByText('Check your sign-in details.').waitFor();
+    await submit(fixturePassword);await page.getByText(/Signed in as Fixture Owner/).waitFor();
+    await page.reload();await page.getByText(/Signed in as Fixture Owner/).waitFor();
+    await page.locator('nav[aria-label=Operations] a[href="/operations/integrations"]').click();
+    await page.getByRole('heading',{name:'Integration diagnostics'}).waitFor();
+    await page.goto(origin+'/operations');
+    await page.getByRole('button',{name:'Sign out'}).click();
+    await page.locator('input[name=secret]').waitFor();
+    await page.goto(origin+'/operations/integrations');await page.locator('input[name=secret]').waitFor();
+    console.log('PASS Chrome login, refresh, diagnostics, logout',width);
+   }
+  }finally{await browser.close();}
+ }
  const staff=await request('/operations/integrations',{headers:{cookie:session('staff@example.test')}});assert.equal(staff.status,307);
  const owner=await request('/operations/integrations',{headers:{cookie:session('owner@example.test')}});
  assert.equal(owner.status,200);
