@@ -7,7 +7,7 @@ import { graphConfigured,calendarConfigured } from '@/lib/venue/graph';
 import { smsConfigured,smsLive } from '@/lib/venue/sms';
 import { tourAvailability,tourTime } from '@/lib/venue/operations';
 import {
-  approveFact, removeTourHours, resolveLead, resolveTour, retryJob, saveEventWindow,
+  approveFact, removeTourHours, resolveLead, resolveTour, retryJob,
   saveTourHours, staffBookTour, staffLogin, staffLogout, reconcileLegacyTour,
 } from './actions';
 
@@ -29,39 +29,6 @@ type EventWindow = {
   id:string; label:string; start:string; finish:string; expiration:string | null; state:string;
   price_cents:number; deposit_cents:number | null; public_listing:boolean; resources:string[]; email:string | null;
 };
-
-type PublishedWindow = ReturnType<typeof upcomingPublishedWindows>[number];
-
-function EventForm({ resources, item, candidate }: { resources: Resource[]; item?: EventWindow; candidate?: PublishedWindow }) {
-  return <form action={saveEventWindow} className="venue-form">
-    <input type="hidden" name="id" value={item?.id ?? ''} />
-    <div className="venue-form-row">
-      <label>Package or block<input name="label" defaultValue={item?.label} maxLength={120} required /></label>
-      <label>State<select name="state" defaultValue={item?.state ?? 'open'}>
-        <option value="open">Open</option><option value="held">Held</option>
-        <option value="booked">Booked</option><option value="closed">Closed</option>
-      </select></label>
-      <label>Price in USD<input name="price" type="number" min="0" step=".01" defaultValue={item ? item.price_cents/100 : candidate ? candidate.priceCents/100 : undefined} required /></label>
-      <label>Required deposit in USD<input name="deposit" type="number" min=".01" step=".01" defaultValue={item?.deposit_cents ? item.deposit_cents/100 : undefined} /></label>
-      {candidate ? <>
-        <input name="publishedWindow" type="hidden" value={candidate.start + '/' + candidate.end} />
-        <label>Start time · {candidate.start} (Central)<input name="startTime" type="time" required /></label>
-        <label>End time · {candidate.end} (Central)<input name="endTime" type="time" required /></label>
-      </> : <>
-        <label>Start (Central)<input name="start" type="datetime-local" defaultValue={item?.start} required /></label>
-        <label>End (Central)<input name="end" type="datetime-local" defaultValue={item?.finish} required /></label>
-      </>}
-      <label>Hold expires (Central)<input name="expiration" type="datetime-local" defaultValue={item?.expiration ?? undefined} /></label>
-      <label>Lead email<input name="email" type="email" defaultValue={item?.email ?? undefined} /></label>
-    </div>
-    <label className="venue-inline"><span><input type="checkbox" name="published" value="yes" defaultChecked={item?.public_listing ?? true} /> Show this package when the dates are open</span></label>
-    <fieldset className="venue-checks"><legend>Rooms, cabins and tour access</legend>
-      {resources.map(r => <label key={r.id}><input type="checkbox" name="resource" value={r.id}
-        defaultChecked={item?.resources.includes(r.id)} /> {r.label}</label>)}
-    </fieldset>
-    <button className="button button-dark">Save event window</button>
-  </form>;
-}
 
 export default async function Operations({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; q?:string; page?:string }> }) {
   const notice = await searchParams;
@@ -190,9 +157,9 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       {!legacyTours.length&&!calendarReview.length&&<p>No imported tours or calendar discrepancies to review.</p>}
     </section>
     <section id="events"><h2>Event dates</h2>
-      <details><summary>Add an event window</summary><EventForm resources={resources} /></details>
+      <p>Historical event windows are read-only while the wedding and cabin calendars are reconciled. Confirm dates against the existing reservation records.</p>
       {windows.map(w => <details key={w.id}><summary>{w.label} · {w.start.replace('T',' ')} · {w.state} · {money.format(w.price_cents/100)}</summary>
-        <EventForm resources={resources} item={w} /></details>)}
+        <p>{w.finish.replace("T"," ")} · {w.resources.map(id=>resources.find(r=>r.id===id)?.label??id).join(", ")}</p></details>)}
       {!windows.length && <p>No event windows entered yet.</p>}
       <details>
         <summary>Published windows to reconcile ({publishedWindows.length})</summary>
@@ -203,7 +170,7 @@ export default async function Operations({ searchParams }: { searchParams: Promi
           {publishedWindows.filter(w => w.start.startsWith(year)).map(w => <details key={w.start + w.end}>
             <summary>{w.start} to {w.end} · {money.format(w.priceCents/100)}</summary>
             {'otherVenueXDayTagCents' in w && <p>The VenueX snapshot has different price tags on at least one day in this window. The price above is from Horsehead’s website.</p>}
-            <EventForm resources={resources} candidate={w} />
+            <p>Reference only; verify against signed bookings and holds.</p>
           </details>)}
         </details>)}
       </details>
