@@ -7,6 +7,17 @@ const nextConfig:NextConfig={
       {key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},
       {key:'X-Frame-Options',value:'SAMEORIGIN'},
     ]},
+    {source:'/operations/:path*',headers:[
+      {key:'Cache-Control',value:'private, no-store, max-age=0'},
+      {key:'X-Robots-Tag',value:'noindex, nofollow, noarchive'},
+      {key:'Referrer-Policy',value:'no-referrer'},
+      {key:'X-Frame-Options',value:'DENY'},
+    ]},
+    {source:'/api/quickbooks/callback',headers:[
+      {key:'Cache-Control',value:'no-store'},
+      {key:'Referrer-Policy',value:'no-referrer'},
+      {key:'X-Robots-Tag',value:'noindex, nofollow'},
+    ]},
     // Synthetic preview must never be cached or indexed. Future private routes
     // need equivalent response controls AND verified server-side authorization.
     {source:'/pms-preview/:path*',headers:[
