@@ -31,7 +31,7 @@ export function OperationsPreview(){
     <aside className={styles.sidebar}>
       <div className={styles.brand}><strong>Horsehead</strong><span>LAKE LODGE · OPERATIONS</span></div>
       <nav aria-label="Workspace sections">{available.map(s=><button key={s.name} type="button" aria-current={section.name===s.name?'page':undefined} onClick={()=>setActive(s.name)}>{s.name}</button>)}</nav>
-      <div className={styles.foot}>Preview only · no live access</div>
+      <div className={styles.foot}>Sample data · no live access</div>
     </aside>
     <section className={styles.content} aria-label="Operations workspace preview">
       <header className={styles.top}><div><p className={styles.eyebrow}>Management workspace</p><h1>{section.name}</h1></div><label className={styles.role}>Preview role<select value={role} onChange={e=>{setRole(e.target.value as Role);setActive('Today')}}><option>Owner</option><option>Technical administrator</option><option>Staff</option></select></label></header>
