@@ -14,7 +14,13 @@ async function stripeRequest(config,path,method,fetcher,body,idem) {
  const headers={Authorization:'Bearer '+config.key,'Stripe-Version':'2022-11-15'};
  if(method==='POST'){headers['Content-Type']='application/x-www-form-urlencoded';headers['Idempotency-Key']=idem;}
  const response=await fetcher('https://api.stripe.com/v1/'+path,{method,headers,body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});
- if(!response.ok)throw Error('provider_request_failed');
+ if(!response.ok){
+  const error=await response.json().then(r=>r?.error).catch(()=>null);
+  const stage=method==='POST'?'session':'read';
+  const code=['parameter_missing','parameter_unknown','parameter_invalid_integer','invalid_request_error','account_invalid','payment_method_unactivated','resource_missing','idempotency_error','api_key_expired'].find(c=>c===error?.code||c===error?.type);
+  const field=['mode','currency','line_items','success_url','cancel_url','payment_method_types','automatic_tax','payment_intent_data'].find(k=>error?.param===k||error?.param?.startsWith?.(k+'['));
+  throw Error(['stripe',stage,response.status,code,field].filter(Boolean).join('_'));
+ }
  return response.json();
 }
 async function verifyAccount(config,fetcher){
@@ -42,7 +48,9 @@ export async function createTestCheckout(config,runId,fetcher=fetch){
   'automatic_tax[enabled]':'false'
  });
  const session=await stripeRequest(config,'checkout/sessions','POST',fetcher,body,'horsehead-sandbox-'+runId);
- if(!validateCheckoutSession(session,runId)||session.status!=='open'||!validCheckoutUrl(session.url))throw Error('checkout_identity_review');
+ if(!validateCheckoutSession(session,runId))throw Error('checkout_identity_review');
+ if(session.status!=='open')throw Error('checkout_not_open');
+ if(!validCheckoutUrl(session.url))throw Error('checkout_url_review');
  return {sessionId:session.id,url:session.url};
 }
 export async function readTestCheckout(config,runId,sessionId,fetcher=fetch){

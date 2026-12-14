@@ -12,10 +12,10 @@ export const dynamic='force-dynamic';
 export const metadata:Metadata={title:'Integration diagnostics',robots:{index:false,follow:false}};
 const labels:Record<string,string>={database_runtime:'Restricted database runtime connection',openai_read_only:'OpenAI read-only authentication',stripe_webhook_transport:'Stripe signed synthetic transport',quickbooks_webhook_transport:'QuickBooks signed synthetic transport',stripe_read_only:'Stripe read-only authentication',quickbooks_sandbox:'QuickBooks sandbox authorization',outlook_intake:'Outlook intake',calendar_review:'Outlook calendar comparison'};
 const results:Record<string,string>={already_handled:'Another request already reviewed this event.',sandbox_connected:'Sandbox company authorized.',authorization_rejected:'Authorization rejected. Start a new connection.',authorization_failed:'Authorization failed. Review sandbox settings.',not_configured:'Sandbox configuration is incomplete.',checks_completed:'Read-only checks finished.',disabled:'Checks are disabled unless the required test mode is active.',shadow_reviewed:'Sandbox event evaluated. No reservation changed.',empty:'No pending events.',provider_read_failed:'Provider read failed. Event remains queued for review.',review_failed:'Unable to save the shadow review.',checkout_returned:'Returned from Stripe. Verify the payment and signed event below.',checkout_canceled:'Test checkout was canceled. No booking was made.',checkout_checked:'Test result updated from Stripe and the signed event inbox.',checkout_start_failed:'Test checkout could not start. Check configuration or retry the same run.',checkout_check_failed:'Could not verify this checkout. Check the sandbox connection.'};
-export default async function Integrations({searchParams}:{searchParams:Promise<{result?:string}>}) {
+export default async function Integrations({searchParams}:{searchParams:Promise<{result?:string;stage?:string}>}) {
  const staff=await currentStaff();if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
  const settings=previewChecks();
- const {result}=await searchParams;
+ const {result,stage}=await searchParams;
  let health:{key:string;status:string;checked_at:Date}[]=[];let counts:{stripe:number;quickbooks:number}|undefined;let reviews:{provider:string;outcome:string;reason:string;verified_at:Date}[]=[];
  let runs:{id:string;session_id:string|null;outcome:string;reason:string;created_at:Date;checked_at:Date|null}[]=[];
  const checkoutReady=process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false'&&Boolean(checkoutConfig(process.env));
@@ -28,6 +28,7 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  return <section className="content-width venue-tool"><Link href="/operations">Back to operations</Link><h1>Integration diagnostics</h1>
  <p>Shadow checks do not charge customers, create invoices, send messages or confirm reservations. Signed synthetic transport probes use unsupported event types and must not create inbox records. They test endpoint reachability and signature rejection, not actual provider delivery or payment reconciliation.</p>
  {result&&Object.hasOwn(results,result)&&<p role="status">{results[result]}</p>}
+ {result==='checkout_start_failed'&&typeof stage==='string'&&/^[a-z0-9_]{1,100}$/.test(stage)&&<p>Checkout diagnostic · {stage.replaceAll('_',' ')}</p>}
  <form action={runIntegrationChecks}><button className="button button-dark">Run connection and signed transport checks</button></form>
  <form action={connectQboSandbox}><button className="button" disabled={!qboConfig()}>Connect QuickBooks sandbox</button></form>
  <h2>Stripe test checkout</h2>

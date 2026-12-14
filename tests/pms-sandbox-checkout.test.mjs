@@ -39,3 +39,7 @@ test('unpaid, expired, mismatched, refunded, wrong-run events never verify',asyn
  const result=await read(s,p);assert.equal(reconcileTestDelivery(result,true).outcome,expected);
  }
 });
+test('checkout error isolates stage without returning raw provider details',async()=>{
+ const fake=async url=>url.endsWith('/account')?Response.json({id:account}):Response.json({error:{message:'private',code:'parameter_missing',param:'line_items[0]'}},{status:400});
+ await assert.rejects(()=>createTestCheckout(cfg,run,fake),{message:'stripe_session_400_parameter_missing_line_items'});
+});
