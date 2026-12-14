@@ -25,6 +25,19 @@ export async function connectQboSandbox() {
   (await cookies()).set('horsehead-qbo-state',state,{path:'/api/quickbooks/callback',httpOnly:true,secure:true,sameSite:'lax',maxAge:600});
   redirect(qboAuthorizationUrl(cfg.clientId,cfg.origin,state));
 }
+async function probeTransport(){
+ if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration'||process.env.HORSEHEAD_WEBHOOK_INGEST_MODE!=='sandbox'||!qboConfig()||process.env.HORSEHEAD_STRIPE_PROBE_MODE!=='sandbox')
+  return {stripe_webhook_transport:'disabled',quickbooks_webhook_transport:'disabled'};
+ try{
+  const cfg={stripe:process.env.STRIPE_WEBHOOK_SECRET,account:process.env.STRIPE_SANDBOX_ACCOUNT_ID,quickbooks:process.env.QUICKBOOKS_WEBHOOK_VERIFIER,realm:process.env.QUICKBOOKS_SANDBOX_REALM_ID};
+  await database()`select pms_private.initialize_test_hooks(${JSON.stringify(cfg)}::text::jsonb)`;
+ }catch{return {stripe_webhook_transport:'initialization_failed',quickbooks_webhook_transport:'initialization_failed'};}
+ return sandboxWebhookTransportProbes(process.env,async(url,init)=>{
+  const path=new URL(String(url)).pathname;
+  if(!['/api/webhooks/stripe','/api/webhooks/quickbooks'].includes(path))throw Error('unrecognized_provider');
+  return fetch('https://jfvogwrrvvgzllnrxkgn.supabase.co/functions/v1/horsehead-sandbox'+path.slice('/api/webhooks'.length),init);
+ });
+}
 export async function runIntegrationChecks() {
   await owner();
   if(process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='false'||process.env.NEXT_PUBLIC_SITE_LIVE!=='false'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE!=='false'||process.env.HORSEHEAD_SEND_MODE!=='shadow'||process.env.HORSEHEAD_SMS_MODE!=='shadow')redirect('/operations/integrations?result=disabled');
@@ -33,7 +46,7 @@ export async function runIntegrationChecks() {
     process.env.HORSEHEAD_STRIPE_PROBE_MODE==='sandbox'?stripeReadOnlyProbe(process.env.STRIPE_SECRET_KEY??'',process.env.STRIPE_SANDBOX_ACCOUNT_ID??'','sandbox'):'disabled',
     probeQboSandbox(),
     openAIReadOnlyProbe(process.env.OPENAI_API_KEY??'',fetch,process.env.HORSEHEAD_OPENAI_MODEL??''),
-    sandboxWebhookTransportProbes(process.env)
+    probeTransport()
   ]):['disabled','disabled','disabled',{stripe_webhook_transport:'disabled',quickbooks_webhook_transport:'disabled'}] as const;
   const settings=Object.fromEntries(previewChecks().map(s=>['config_'+s.key,s.status]));
   const sample=qbo==='verified_read_only'?await probeInvoiceAllocation():'not_tested';
