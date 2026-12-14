@@ -26,3 +26,17 @@ test('QuickBooks rejects tampered signatures and missing entity identifiers',()=
  const raw=qboBody([event]);assert.throws(()=>quickbooksSandboxEnvelope(qboBody([{...event,intuitentityid:'43'}]),signQbo(raw),qboSecret,realm),status(401));
  const bad=qboBody([{...event,intuitentityid:null}]);assert.throws(()=>quickbooksSandboxEnvelope(bad,signQbo(bad),qboSecret,realm),status(400));
 });
+test('Intuit grouped changes enforce signature and realm and keep stable keys on retry',()=>{
+ const entity={name:'Invoice',operation:'Create',id:'23',lastUpdated:'2026-12-14T11:57:00-0600'};
+ const group={realmId:realm,dataChangeEvent:{entities:[entity]}};
+ const body=(...eventNotifications)=>qboBody({eventNotifications});
+ const receive=raw=>quickbooksSandboxEnvelope(raw,signQbo(raw),qboSecret,realm);
+ const raw=body(group);
+ const events=receive(raw);
+ assert.equal(events.length,1);
+ assert.equal(events[0].entityId,'23');
+ assert.equal(events[0].eventType,'qbo.invoice.create.v1');
+ assert.deepEqual(receive(body({...group,realmId:'999'},group)),events);
+ assert.throws(()=>quickbooksSandboxEnvelope(raw,signQbo(body()),qboSecret,realm),status(401));
+ assert.throws(()=>receive(body({...group,dataChangeEvent:{entities:[{...entity,id:null}]}})),status(400));
+});

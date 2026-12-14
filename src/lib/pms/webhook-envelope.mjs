@@ -1,5 +1,5 @@
 import {Buffer} from 'node:buffer';
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 
 // Verification is intentionally independent of payment decisions.
 // Notifications are untrusted as evidence of a settled payment, even when signed.
@@ -36,12 +36,39 @@ export function stripeSandboxEnvelope(raw,signature,secret,account,now=Date.now(
   return [{provider:'stripe',account,eventId:e.id,eventType:e.type,entityId:obj.id}];
 }
 
+// Older Intuit subscriptions send grouped changes without a notification ID.
+// Use immutable change fields so a regrouped retry has the same inbox key.
+function legacyChanges(groups,realm) {
+  const changes=[];
+  if (!Array.isArray(groups) || groups.length>2000) reject(400);
+  let count=0;
+  for(const group of groups) {
+    if(typeof group?.realmId!=='string') reject(400);
+    if(group.realmId!==realm) continue;
+    const entities=group.dataChangeEvent?.entities;
+    if(!Array.isArray(entities) || (count+=entities.length)>2000) reject(400);
+    for (const e of entities) {
+      if(typeof e?.name!=='string') reject(400);
+      const name=e.name.toLowerCase();
+      if(!qboEntities.has(name)) continue;
+      if(!id(e.id) || typeof e.operation!=='string' || !/^[a-z]{1,32}$/i.test(e.operation)
+        || typeof e.lastUpdated!=='string' || e.lastUpdated.length>64 || !Number.isFinite(Date.parse(e.lastUpdated))) reject(400);
+      const operation=e.operation.toLowerCase();
+      const key=JSON.stringify([realm,name,e.id,operation,e.lastUpdated]);
+      changes.push({provider:'quickbooks',account:realm,eventId:'legacy_'+createHash('sha256').update(key).digest('hex'),
+        eventType:'qbo.'+name+'.'+operation+'.v1',entityId:e.id});
+    }
+  }
+  return changes;
+}
+
 /** @param {Buffer} raw @param {string} signature @param {string} secret @param {string} realm */
 export function quickbooksSandboxEnvelope(raw,signature,secret,realm) {
   if (!secret || !/^\d{1,40}$/.test(realm)) reject(503);
   const expected = createHmac('sha256',secret).update(raw).digest();
   if (!/^[A-Za-z0-9+/]{43}=$/.test(signature) || !eq(Buffer.from(signature,'base64'),expected)) reject(401);
   const events = parse(raw);
+  if (events?.eventNotifications!==undefined) return legacyChanges(events.eventNotifications,realm);
   if (!Array.isArray(events) || events.length>2000) reject(400);
   const result=[];
   for (const e of events) {

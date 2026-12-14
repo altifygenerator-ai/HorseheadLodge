@@ -29,12 +29,22 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
 
  let health:{key:string;status:string;checked_at:Date}[]=[];let counts:{stripe:number;quickbooks:number}|undefined;let reviews:{provider:string;outcome:string;reason:string;verified_at:Date}[]=[];
  let runs:{id:string;session_id:string|null;outcome:string;reason:string;created_at:Date;checked_at:Date|null}[]=[];
+ let bridges:{run_id:string;state:string;gross_cents:number;fee_cents:number|null;invoice_seen:boolean;payment_seen:boolean;checked_at:Date|null}[]=[];
  const checkoutReady=process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false'&&Boolean(checkoutConfig(process.env));
  try{
   health=await database()<typeof health>`select key,status,checked_at from public.venue_integration_health order by key`;
   [counts]=await database()<NonNullable<typeof counts>[]>`select count(*) filter(where provider='stripe')::int as stripe,count(*) filter(where provider='quickbooks')::int as quickbooks from pms_private.webhook_inbox`;
   reviews=await database()<typeof reviews>`select provider,outcome,reason,verified_at from pms_private.shadow_payment_review order by verified_at desc limit 20`;
   runs=await database()<typeof runs>`select id,session_id,outcome,reason,created_at,checked_at from pms_private.sandbox_checkout_run where staff_email=${staff.email} order by created_at desc limit 10`;
+  if(runs.length)bridges=await database()<typeof bridges>`
+   select b.run_id,b.state,b.gross_cents,b.fee_cents,b.checked_at,
+    exists(select 1 from pms_private.webhook_inbox i where i.provider='quickbooks' and i.account_id=b.realm_id
+      and i.entity_id=b.invoice_id and lower(i.event_type) like 'qbo.invoice.%') invoice_seen,
+    exists(select 1 from pms_private.webhook_inbox i where i.provider='quickbooks' and i.account_id=b.realm_id
+      and i.entity_id=b.payment_id and lower(i.event_type) like 'qbo.payment.%') payment_seen
+   from pms_private.sandbox_bridge b join pms_private.sandbox_checkout_run r on r.id=b.run_id
+   where r.staff_email=${staff.email} and r.account_id=b.account_id and r.payment_intent_id=b.intent_id
+   order by r.created_at desc limit 10`;
  }catch{/* Show unavailable rather than fabricated success. */}
  return <section className="content-width venue-tool"><Link href="/operations">Back to operations</Link><h1>Integration diagnostics</h1>
  <p>Read-only connection checks do not charge customers, create invoices, send messages or confirm reservations. Signed synthetic transport probes use unsupported event types and must not create inbox records. They test endpoint reachability and signature rejection, not actual provider delivery or payment reconciliation.</p>
@@ -48,13 +58,20 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  <form action={createSandboxCheckout}><input type="hidden" name="runId" value={randomUUID()}/><button className="button button-dark" disabled={!checkoutReady}>Start $1 sandbox checkout</button></form>
  {!checkoutReady&&<p>Sandbox checkout is disabled until the test account, webhook and staging safety switches are configured.</p>}
  {runs.length>0&&<ul className="venue-windows">{runs.map(run=><li key={run.id}><strong>{run.outcome.replaceAll('_',' ')}</strong><span>{run.reason.replaceAll('_',' ')}</span><span>{run.created_at.toISOString()}</span>{run.checked_at&&<span>Checked {run.checked_at.toISOString()}</span>}
+ {bridges.filter(b=>b.run_id===run.id).map(b=><div key={b.run_id}>
+ <strong>{b.state==='bridge_reconciled'?'QuickBooks sandbox invoice paid in full':'Accounting test needs review'}</strong>
+ {b.checked_at&&<span>Last checked {b.checked_at.toISOString()}</span>}
+ <p>Stripe gross ${(b.gross_cents/100).toFixed(2)}{b.fee_cents===null?' · Fee unavailable':<> · Fee ${(b.fee_cents/100).toFixed(2)} · Net ${((b.gross_cents-b.fee_cents)/100).toFixed(2)}</>}</p>
+ <p>QuickBooks webhooks · Invoice {b.invoice_seen?'received':'pending'} · Payment {b.payment_seen?'received':'pending'}</p>
+ <p>Bank settlement is unverified. The fee has no separate expense entry.</p>
+ </div>)}
  {run.outcome==='verified'&&<form action={testBridge}><input type="hidden" name="runId" value={run.id}/><p>Creates a synthetic QuickBooks sandbox customer, $1 invoice and payment once. Repeats check the same records. No email or booking.</p><button className="button">Test $1 accounting bridge</button></form>}
  {run.session_id?<form action={checkSandboxCheckout}><input type="hidden" name="runId" value={run.id}/><button className="button" disabled={!checkoutReady}>Verify payment and webhook</button></form>:<form action={createSandboxCheckout}><input type="hidden" name="runId" value={run.id}/><button className="button" disabled={!checkoutReady||Date.now()-+run.created_at>3600000}>Retry same test run</button></form>}</li>)}</ul>}
  <details><summary>Preview configuration · {settings.filter(s=>s.status!=='Configured').length} to review</summary>
  <p>These checks cover presence, format and deployment settings. Only a provider response verifies access. Model generation is off on previews.</p>
  <ul style={{overflowWrap:'anywhere'}}>{settings.map(s=><li key={s.key}>{s.key} — {s.status}</li>)}</ul></details>
  <h2>Connection results</h2>
- <p>Authentication and delivery are checked separately. A signed delivery still needs a matching transaction. Settlement and accounting are unverified.</p>
+ <p>Authentication and delivery are checked separately. A signed delivery still needs a matching transaction. Check the individual sandbox run for accounting results. Bank settlement remains unverified.</p>
  <ul className="venue-windows">{Object.entries(labels).map(([key,label])=>{const check=health.find(h=>h.key===key);return <li key={key}><strong>{label}</strong><span>{check?check.status.replaceAll('_',' '):'Not tested'}</span>{check&&<span>{check.checked_at.toISOString()}</span>}</li>})}</ul>
  <h2>Signed webhook inbox</h2><p>{counts? 'Stripe: '+counts.stripe+' · QuickBooks: '+counts.quickbooks:'Database unavailable'}</p>
  <p>Webhook counts are receipts, not verified payments. Automatic confirmation is disabled.</p><form action={reviewSandboxEvent}><button className="button" disabled={process.env.HORSEHEAD_WEBHOOK_INGEST_MODE!=='sandbox'}>Review next sandbox event</button></form><h2>Shadow payment reviews</h2>{reviews.length?<ul className="venue-windows">{reviews.map((r,i)=><li key={i}><strong>{r.provider}: {r.outcome.replaceAll('_',' ')}</strong><span>{r.reason.replaceAll('_',' ')}</span><span>{r.verified_at.toISOString()}</span></li>)}</ul>:<p>No shadow payment reviews recorded.</p>}
