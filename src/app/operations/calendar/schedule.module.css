@@ -1,0 +1,20 @@
+.wrap{max-width:1240px;margin:40px auto;padding:0 4vw 60px;font-size:14px;color:#282724}
+.wrap h1{margin:22px 0;font-size:clamp(28px,4vw,44px)}
+.wrap h2{font-size:23px;margin:32px 0 10px}
+.note{padding:14px 18px;border-left:3px solid #87603d;background:#f6f2eb}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0}
+.bar a,.wrap button,.wrap input[type=date]{display:inline-block;padding:10px 14px;color:inherit;background:#fff;border:1px solid #ccc5ba;text-decoration:none;font:inherit;cursor:pointer;text-transform:capitalize}
+.bar a[aria-current],.wrap button{background:#302b25;color:white}
+.bar strong{font-size:17px;padding:0 8px}
+.scroll{max-height:57vh;overflow:auto;border:1px solid #dad7d1}
+.scroll table{width:100%;border-spacing:0;font-size:13px;text-align:center}
+.scroll th,.scroll td{border-bottom:1px solid #e6e4df;padding:10px 8px;min-width:108px}
+.scroll th{background:#f6f5f2;position:sticky;z-index:1}
+.scroll thead th{top:0}
+.scroll th:first-child{left:0;white-space:nowrap}
+.scroll thead th:first-child{z-index:2}
+.scroll tr[aria-current] th,.scroll td[data-used=true]{background:#e9d5b1;color:#38270e;font-weight:700}
+.wrap fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:5px;padding:14px;border:1px solid #dad7d1;margin:12px 0}
+.wrap label{padding:7px 0;cursor:pointer}
+.wrap details{margin:28px 0;border-top:1px solid #dad7d1;padding:20px 0}
+.wrap summary{cursor:pointer;font-weight:bold}

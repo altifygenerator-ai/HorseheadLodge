@@ -22,6 +22,8 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: fixture
       PGDATABASE: horsehead_http_fixture
+      VERCEL_ENV: preview
+      VERCEL_GIT_COMMIT_REF: feature/horsehead-staging-integration
       HORSEHEAD_DISPOSABLE_TEST: 'true'
       HORSEHEAD_SEND_MODE: shadow
       HORSEHEAD_SMS_MODE: shadow
@@ -46,5 +48,7 @@ jobs:
       - run: npm run venue:migrate
       - run: |
           psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f docs/PMS-WEBHOOK-INBOX-DRAFT.sql -f docs/PMS-QBO-SANDBOX-DRAFT.sql -f docs/PMS-SHADOW-REVIEW-DRAFT.sql -f docs/PMS-SANDBOX-CHECKOUT-DRAFT.sql -f docs/PMS-SANDBOX-RECOVERY.sql
+      - run: |
+          psql -X -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role; create role horsehead_runtime;" -f docs/PMS-REHEARSAL.sql
       - run: npm run build
       - run: node tests/pms-http-smoke.mjs

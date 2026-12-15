@@ -107,6 +107,29 @@ async function main(){
     const [config]=await sql`select count(*)::int as n from venue_integration_health where key like 'config_%'`;
     assert.equal(config.n,27);
     await page.goto(origin+'/operations');
+    await page.getByRole('link',{name:'Inventory calendar',exact:true}).click();
+    await page.getByRole('heading',{name:'Inventory calendar'}).waitFor();
+    for(const name of ['week','day','month']){
+     await page.locator('a[aria-current="page"]').first().waitFor();
+     await page.getByRole('link',{name:new RegExp('^'+name+'$','i')}).click();
+     await page.locator('a[href*="view='+name+'"][aria-current="page"]').waitFor();
+    }
+    const block=async labels=>{
+     for(const label of labels)await page.getByRole('checkbox',{name:label}).check();
+     await page.getByRole('button',{name:'Add test block'}).click();
+    };
+    await block(['Main Lodge','Event venue']);
+    await page.getByText(/Test block added/).waitFor();
+    await block(['Main Lodge','Waterfall Cabin One']);
+    await page.getByText(/Dates overlap/).waitFor();
+    const [active]=await sql`select count(*)::int n from pms_private.rehearsal_block where released_at is null`;
+    assert.equal(active.n,2);
+    await page.getByRole('button',{name:'Release group'}).click();
+    await page.getByText(/Test block released/).waitFor();
+    const [released]=await sql`select count(*)::int n from pms_private.rehearsal_block where released_at is null`;
+    assert.equal(released.n,0);
+    console.log('PASS rehearsal calendar navigation, atomic overlap, release',width);
+    await page.goto(origin+'/operations');
     await page.getByRole('button',{name:'Sign out'}).click();
     await page.locator('input[name=secret]').waitFor();
     await page.goto(origin+'/operations/integrations');await page.locator('input[name=secret]').waitFor();
@@ -114,6 +137,7 @@ async function main(){
    }
   }finally{await browser.close();}
  }
+ assert.equal((await request('/operations/calendar',{headers:{cookie:session('staff@example.test')}})).status,307);
  const staff=await request('/operations/integrations',{headers:{cookie:session('staff@example.test')}});assert.equal(staff.status,307);
  const owner=await request('/operations/integrations',{headers:{cookie:session('owner@example.test')}});
  assert.equal(owner.status,200);
