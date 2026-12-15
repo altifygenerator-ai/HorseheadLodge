@@ -61,3 +61,14 @@ test('a won dispute with a retained fee still needs attention',()=>{
 test('failed payout remains an exception even when detail is incomplete',()=>{
  assert.match(payoutCheck({...payout,status:'failed'},null,[]).status,/requires review/);
 });
+test('exclude only the verified balancing debit and retain earlier manual payouts',()=>{
+ const p={...payout,amount:2297,balance_transaction:'txn_self'};
+ const debit={type:'payout',id:'txn_self',source:p.id,net:-2297,currency:'usd'};
+ const manual={...debit,id:'txn_manual',source:'po_manual',net:-100};
+ const sale={type:'charge',id:'txn_sale',source:'ch_sale',net:2397,currency:'usd'};
+ const batch=payoutCheck(p,list(debit,manual,sale),[{transaction:sale.id}]);
+ assert.equal(batch.batch,2297);assert.match(batch.match,/1 tracked/);
+ assert.throws(()=>payoutCheck(p,list({...debit,net:-2000},sale),[]));
+ assert.throws(()=>payoutCheck(p,list({...debit,source:'po_other'},sale),[]));
+ assert.match(payoutCheck(p,list(debit,sale),[]).match,/differs/);
+});

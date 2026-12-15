@@ -58,8 +58,17 @@ export function payoutCheck(po,items,charges){
  const ids=new Set();let sum=0;
  for(const tx of items.data){
   requireMatch(/^txn_\w+$/.test(tx.id)&&!ids.has(tx.id)&&tx.currency==='usd'&&cents(tx.net));
-  ids.add(tx.id);sum+=tx.net;
+  ids.add(tx.id);
+  // A payout may include its own balancing debit. Other payouts remain in the batch.
+  if(tx.id===po.balance_transaction||tx.source===po.id){
+   requireMatch(tx.id===po.balance_transaction&&tx.source===po.id&&tx.type==='payout'&&tx.net===-po.amount);
+   continue;
+  }
+  sum+=tx.net;
+  requireMatch(cents(sum));
  }
+ result.batch=sum;
+ result.breakdown=items.data.filter(t=>t.id!==po.balance_transaction).map(t=>({type:t.type??'entry',net:t.net}));
  const linked=charges.filter(r=>ids.has(r.transaction)).length;
  result.match=sum===po.amount?'Batch total agrees · '+linked+' tracked charge(s)':'Payout total differs';
  if(sum!==po.amount)result.status='Payout requires review';

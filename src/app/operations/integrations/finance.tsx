@@ -15,6 +15,7 @@ export async function Finance(){
  {d.delivery&&<p>{d.delivery}</p>}
  {d.books&&<p>QuickBooks {d.books}</p>}
  {d.dispute&&<p>Dispute {d.dispute.replaceAll('_',' ')} {d.due&&d.dispute==='needs_response'?('· Due '+d.due):''} · {usd(d.disputedAmount)} · Balance impact {usd(d.impact)}</p>}
+ {d.breakdown&&<p>Batch entries · {d.breakdown.map((v:{type:string,net:number})=>v.type+' '+usd(v.net)).join(' · ')} · Total {usd(d.batch)}</p>}
  {d.payout&&<p>Payout {usd(d.amount)} · {d.payout} · Expected arrival {d.arrival} · {d.match}</p>}
  </div>)}
  <p>All values are simulated. A payout status cannot verify a bank deposit. Disputes and differences require staff review.</p>

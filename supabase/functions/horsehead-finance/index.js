@@ -46,7 +46,7 @@ async function scan(c){
   const v=await request('https://sandbox-quickbooks.api.intuit.com/v3/company/'+c.realm+'/'+type.toLowerCase()+'/'+id,{Authorization:'Bearer '+auth,Accept:'application/json'});
   if(v[type]?.Id!==id)throw Error('invalid');return v[type];
  };
- const rows=await sql`select r.id as run, r.payment_intent_id intent,r.amount_cents amount,r.refund_id refund,b.customer_id customer,b.invoice_id invoice,b.payment_id payment,
+ const rows=await sql`select r.id as run, r.payment_intent_id intent,r.amount_cents amount,r.refund_id refund,r.session_id,r.refund_verified_at,b.customer_id customer,b.invoice_id invoice,b.payment_id payment,
  b.split_invoice,b.split_deposit,b.split_final from pms_private.sandbox_checkout_run r left join pms_private.sandbox_bridge b on b.run_id=r.id and b.realm_id=${c.realm}
  where r.account_id=${c.account} and r.payment_intent_id is not null order by r.created_at desc limit 21`;
  if(rows.length>20)throw Error('limit');
@@ -82,6 +82,18 @@ async function scan(c){
     where exists(select 1 from pms_private.webhook_inbox i where i.provider=e->>0 and i.account_id=e->>1
      and replace(lower(i.event_type),'.created.v1','.create.v1')=e->>2 and i.entity_id=e->>3)`;
    data.delivery='Signed notifications matched '+receipt.n+' of '+expected.length+(receipt.n<expected.length?' · Review missing deliveries':'');
+   // A late success for a fully refunded QA checkout never reinstates a paid state.
+   if(r.session_id&&r.refund_verified_at&&data.refunded===data.gross&&data.status==='Full refund verified'){
+    await sql`with delayed as (
+     update pms_private.webhook_inbox set state='review'
+     where provider='stripe' and account_id=${c.account} and state='pending'
+      and ((event_type='checkout.session.completed' and entity_id=${r.session_id})
+        or (event_type='payment_intent.succeeded' and entity_id=${r.intent}))
+      and not exists(select 1 from pms_private.payment_reference where provider='stripe' and provider_account_id=${c.account} and reference=${r.intent})
+     returning provider,account_id,event_id)
+     insert into pms_private.shadow_payment_review(provider,account_id,event_id,payment_reference,currency,verified_cents,outcome,reason)
+     select provider,account_id,event_id,${r.intent},'USD',0,'review','late_success_after_full_refund' from delayed`;
+   }
    return data;
   });
   if(r.split_invoice)await check('split-'+r.run,async()=>{
