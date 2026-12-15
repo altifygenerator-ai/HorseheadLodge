@@ -44,7 +44,7 @@ export function ExperienceGallery(){
   </div>
   <div className="experience-gallery-grid">
    {photos.slice(0,visibleCount).map((photo,index)=><button key={photo.id} type="button" className={`experience-gallery-tile ${index%9===0?'is-wide':''}`} onClick={e=>open(index,e.currentTarget)} aria-label={`Enlarge: ${photo.caption}`}>
-    <span className="experience-gallery-photo"><Image src={photo.src} alt={photo.alt} fill sizes={index%9===0?'(max-width: 800px) 100vw, 65vw':'(max-width: 680px) 50vw, 33vw'} loading="lazy" quality={80}/></span>
+    <span className="experience-gallery-photo"><Image src={photo.src} alt={photo.alt} fill sizes={index%9===0?'(max-width: 800px) 100vw, 65vw':'(max-width: 680px) 50vw, 33vw'} loading="lazy" quality={87}/></span>
     <span className="experience-gallery-tile-label">{photo.caption}</span>
    </button>)}
   </div>
@@ -52,7 +52,7 @@ export function ExperienceGallery(){
   {selected&&<div className="experience-lightbox-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)close()}}>
     <div data-experience-dialog className="experience-lightbox" role="dialog" aria-modal="true" aria-label="Full-size Horsehead Lake Lodge photograph">
       <button ref={closeButton} type="button" className="experience-lightbox-close" onClick={close} aria-label="Close full-size photograph">×</button>
-      <div className="experience-lightbox-image"><Image key={selected.id} src={selected.src} alt={selected.alt} fill sizes="100vw" quality={90}/></div>
+      <div className="experience-lightbox-image"><Image key={selected.id} src={selected.src} alt={selected.alt} fill sizes="100vw" unoptimized/></div>
       <div className="experience-lightbox-controls">
        <button type="button" onClick={()=>move(-1)} aria-label="Previous photograph">‹</button>
        <div><strong>{selected.caption}</strong><span>{active!==null?active+1:0} of {photos.length}</span></div>

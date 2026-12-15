@@ -1165,3 +1165,39 @@ html{scroll-padding-top:110px}
 .ceremony-panorama button[aria-pressed=true] { background: #292520; color: #fff; }
 .venue-video-archive > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.25rem; }
 .venue-video-archive video { display: block; width: 100%; aspect-ratio: 4 / 3; background: #24211d; }
+
+/* Horsehead's original lake mark, paired with the full venue name. */
+.site-header .wordmark{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:6px;line-height:1.15}
+.site-header .wordmark img{grid-row:span 2;width:58px;height:auto}
+.site-header .wordmark-main{align-self:end}
+.site-header .wordmark-small{align-self:start;margin-top:4px}
+.venue-video-archive > div{grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,38px)}
+.venue-video-archive video{height:auto;aspect-ratio:16 / 9;object-fit:contain}
+.experience-carousel-navigation .rotation-toggle span{display:block;font:600 15px/1 Arial,sans-serif}
+.experience-carousel-navigation button:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(max-width:1190px){
+ .site-header .wordmark img{width:45px}
+ .site-header .wordmark-main{font-size:15px}
+ .site-header .wordmark-small{font-size:9px}
+}
+@media(max-width:740px){
+ .venue-video-archive > div{grid-template-columns:1fr}
+ .site-header .wordmark img{width:42px}
+ .site-header .wordmark-small{font-size:8px}
+ .home-hero .experience-carousel-hero .experience-carousel-navigation button{width:44px;height:44px}
+ .hero-location-note{max-width:calc(100% - 183px)}
+}
+@media(max-width:370px){
+ .site-header .header-inner{padding-inline:12px;gap:6px}
+ .site-header .wordmark-main{font-size:13px}
+ .site-header .wordmark-small{font-size:7px}
+ .mobile-menu-toggle{padding-inline:9px;gap:8px}
+}
+@media(prefers-reduced-motion:reduce){
+ .desktop-nav .nav-dropdown .nav-chevron{transform:rotate(45deg)!important}
+ .desktop-nav .nav-dropdown.is-open .nav-chevron{transform:rotate(225deg)!important}
+}
+.experience-carousel:not(.experience-carousel-hero) .rotation-toggle{position:absolute;right:0;bottom:0}
+.experience-carousel-navigation .rotation-toggle{align-self:center}
+.home-hero .experience-carousel-hero .rotation-toggle{align-self:flex-end}
+.home-hero .hero-slideshow .experience-carousel-navigation button{color:#fff;background-color:#171412b8}

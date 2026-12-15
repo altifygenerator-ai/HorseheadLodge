@@ -6,7 +6,7 @@ import {SITE} from '@/lib/content';
 import {originalVenueVideos} from '@/lib/original-videos';
 export const metadata:Metadata={title:'Wedding Films & Lake Experiences | Horsehead Lake Lodge',description:'Watch real wedding films and a waterfall-cabin visit filmed at Horsehead Lake Lodge in Clarksville, Arkansas.',alternates:{canonical:'/video-gallery'}};
 export default function VideoGallery(){return <>
-<header className="experience-gallery-header"><div className="content-width"><p className="section-label">Films from Horsehead</p><h1>See the place in motion.</h1><p>A photo can show you the view. These films give you a closer look at celebrations, the lake and the kind of weekend you can spend here.</p></div></header>
+<header className="experience-gallery-header"><div className="content-width"><p className="section-label">Films from Horsehead</p><h1>Weddings and cabin stays on Horsehead Lake</h1><p>Watch two couples walk down the aisle, visit the waterfall cabins and browse short clips from the lodge.</p></div></header>
 <section className="content-width section-spacing video-collection">
  <div className="video-collection-feature"><div><p className="section-label">Wedding films</p><h2>Real celebrations at Horsehead.</h2><p>See how the ceremony spaces, lake and reception come together. These films were independently published by the credited filmmakers.</p></div>
  <VideoFeature videoId="dcqyySknUgg" title="Rose & Daniel — A wedding at Horsehead Lake Lodge" credit="Film by Wild Bloom Films" /></div>
@@ -14,8 +14,8 @@ export default function VideoGallery(){return <>
  <div className="video-feature-link"><p><strong>More from a real celebration:</strong> <a href="https://vimeo.com/1151683961" target="_blank" rel="noopener noreferrer">Madison &amp; Garren’s wedding film by Topher Films</a>.</p><p>Visit the <a href="https://www.youtube.com/channel/UCb8g5lrxpIb41_nVb3DWXdQ" target="_blank" rel="noopener noreferrer">Horsehead Lake Lodge YouTube channel</a> for videos published by the property.</p></div>
 </section>
 <section className="content-width section-spacing venue-video-archive">
-  <h2>From the lodge’s video gallery</h2>
-  <div>{originalVenueVideos.map((video, index) => <video key={video.id} aria-label={'Horsehead gallery video ' + (index + 1)}
+  <h2>Around the lodge</h2>
+  <div>{originalVenueVideos.map((video, index) => <video width="1280" height="720" key={video.id} aria-label={'Horsehead gallery video ' + (index + 1)}
     poster={video.poster} controls playsInline preload="none">
     <source src={video.source} type="video/mp4" />
     <a href={video.source}>Open the lodge video</a>
