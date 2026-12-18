@@ -58,21 +58,23 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
       try{
         await archiveFolder(f.id,f.key,false);
         await health('history_recent_'+f.key,'checked');
-        await archiveFolder(f.id,f.key,true);
+        try{await archiveFolder(f.id,f.key,true);}
+        catch{await archiveFolder(f.id,f.key,true,7);}
         await health('history_range_'+f.key,'checked');
       }catch(err){
         const e=err as {code?:string;status?:number;message?:string};
         const code=String(e?.status??e?.code??'');
-        const reason=/^[A-Z0-9]{3,5}$/.test(code)?code:e?.message==='History interval mismatch'?'interval':'unknown';
+        const reason=/^[A-Z0-9]{3,5}$/.test(code)?code:e?.message==='History interval mismatch'?'interval':e?.message?.includes('Graph result')?'limit':e?.message?.includes('continuation')?'pagination':String((err as Error)?.name??'unknown').replace(/[^a-zA-Z]/g,'').slice(0,25);
         await health('history_range_'+f.key,'review '+reason);
         throw Error('History unavailable');
       }
     }));
     await health('outlook_history_last',archived.some(r=>r.status==='rejected')?'review':'checked');
     await database()`update pms_private.outlook_run set finished_at=now(),outcome='checked',imported=${imported},busy=${busy} where id=${run.id}`;
+    if(archived.some(r=>r.status==='rejected'))throw Error('History review');
     return imported;
     }catch(error){
-      await database()`update pms_private.outlook_run set finished_at=now(),outcome=case when imported is null then 'mail review' else 'calendar review' end where id=${run.id}`;
+      await database()`update pms_private.outlook_run set finished_at=now(),outcome=case when outcome='checked' then 'history review' when imported is null then 'mail review' else 'calendar review' end where id=${run.id}`;
       throw error;
     }
   }
@@ -366,12 +368,12 @@ export async function runJobs(budgetMs = 40_000) {
   return count;
 }
 
-async function archiveFolder(folder:string,key:LeadFolderKey,backfill:boolean){
+async function archiveFolder(folder:string,key:LeadFolderKey,backfill:boolean,days=30){
  const sql=database();
  const [cursor]=await sql<{before_at:Date}[]>`select before_at from pms_private.outlook_history_cursor where folder=${folder}`;
  const now=new Date();
  const end=backfill&&cursor?cursor.before_at:now;
- const start=new Date(Math.max(Date.UTC(2025,4,1),+end-(backfill?30:2)*86400000));
+ const start=new Date(Math.max(Date.UTC(2025,4,1),+end-(backfill?days:2)*86400000));
  if(+start>=+end)return;
  const rows=(await inbox(start,folder,backfill?end:undefined)).filter(m=>!m.isDraft&&!(Date.parse(m.receivedDateTime)>=+end)).map(m=>{
    const received=Date.parse(m.receivedDateTime);
