@@ -81,6 +81,12 @@ async function main(){
  const actualCookie=cookie.match(/horsehead-operations=[^;]+/)?.[0];assert.ok(actualCookie);
  const landing=await request('/operations',{headers:{cookie:actualCookie}});assert.equal(landing.status,200);const dashboardHtml=await landing.text();assert.ok(dashboardHtml.includes('id="tours"'));assert.ok(dashboardHtml.replaceAll('<!-- -->','').includes('Signed in as Fixture Owner'),'Dashboard must render the signed-in owner');
  const diagnostics=await request('/operations/integrations',{headers:{cookie:actualCookie}});assert.equal(diagnostics.status,200);
+ const outlookPath='/operations/integrations/outlook';
+ assert.equal((await request(outlookPath)).status,307);
+ assert.equal((await request(outlookPath,{headers:{cookie:session('staff@example.test')}})).status,307);
+ const outlook=await request(outlookPath,{headers:{cookie:actualCookie}});
+ assert.equal(outlook.status,200);assert.match(await outlook.text(),/Discovery is disabled/);
+ console.log('PASS HTTP: Outlook discovery requires a named owner and fails closed without Graph staging settings');
  console.log('PASS HTTP: actual password form POST, cross-origin rejection, issued cookie, full dashboard navigation and diagnostics');
  if(process.env.CI){
   const {chromium}=await import('playwright-core');
@@ -105,7 +111,9 @@ async function main(){
     await page.getByRole('button',{name:'Run connection and signed transport checks'}).click();
     await page.getByText('Read-only checks finished.').waitFor();
     const [config]=await sql`select count(*)::int as n from venue_integration_health where key like 'config_%'`;
-    assert.equal(config.n,27);
+    assert.equal(config.n,33);
+    const graphConfig=await sql`select key,status from venue_integration_health where key like 'config_HORSEHEAD_GRAPH_%' order by key`;
+    assert.equal(graphConfig.length,6);assert.ok(graphConfig.every(row=>row.status==='Missing'));
     await page.goto(origin+'/operations');
     await page.getByRole('link',{name:'Inventory calendar',exact:true}).click();
     await page.getByRole('heading',{name:'Inventory calendar'}).waitFor();
