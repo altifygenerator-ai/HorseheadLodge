@@ -1,0 +1,13 @@
+.sheet{max-width:1100px;overflow-wrap:anywhere;color:#263e35}
+.totals,.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;margin:24px 0}
+.totals div{background:#f3f1e8;padding:16px;border-top:3px solid #557665}
+.totals strong{display:block;font:2.2rem Georgia,serif;margin-bottom:6px}
+.filters{align-items:end}
+.filters label{display:grid;gap:6px;font-weight:600;min-width:0}
+.filters select,.filters input,.filters button{min-width:0;width:100%;font:inherit;padding:10px;border:1px solid #9ba99f;background:white;color:inherit;min-height:46px;box-sizing:border-box}
+.filters button{color:white;background:#284939;cursor:pointer}
+.line{border-left:4px solid #557665;padding-left:14px;margin-bottom:6px}
+.line[data-type=other]{border-color:#999}
+.line[data-type=airbnbOfficial]{border-color:#406881}
+.line[data-type=conflict]{border-color:#9e4428;background:#fff6ed}
+.line summary{line-height:1.65}

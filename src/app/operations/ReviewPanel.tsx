@@ -25,7 +25,7 @@ export default async function ReviewPanel({search}:{search:string}){
  const stale=!recent||Date.now()-Number(new Date(recent.finished_at))>25*60000;
  return <section id="owner-review" style={{background:'#f5f3eb',padding:'clamp(14px,3vw,32px)',borderTop:'4px solid #344f43',marginBlock:24,overflowWrap:'anywhere'}}>
  <p className="section-label">Owner review · Central time</p>
- <h2>Mail, dates & payments</h2>
+ <h2>Mail, dates & payments</h2><a className="button button-dark" href="/operations/stays">Review Hostaway stays</a>
  <p><strong>{stale?'Scheduled check overdue or unverified':'Recent scheduler check'}</strong> · <a href="/operations/integrations/outlook">Check Outlook</a></p>
  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,275px),1fr))',gap:20}}>
  <div><h3>Inquiry review</h3><p>Latest 50 · No delivery or follow-ups</p>
