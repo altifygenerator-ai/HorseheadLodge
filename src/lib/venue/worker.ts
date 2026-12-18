@@ -60,7 +60,11 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
         await archiveFolder(f.id,f.key,false);
         await health('history_recent_'+f.key,'checked');
         for(let page=0;page<22&&Date.now()<deadline;page++){
-          if(!await archiveFolder(f.id,f.key,true,14))break;
+          try{if(!await archiveFolder(f.id,f.key,true,14))break;}
+          catch(error){
+            if(!(error instanceof Error)||!error.message.includes('continuation'))throw error;
+            if(!await archiveFolder(f.id,f.key,true,3))break;
+          }
         }
         await health('history_range_'+f.key,'checked');
       }catch(err){
