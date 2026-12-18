@@ -52,6 +52,7 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  {result&&Object.hasOwn(results,result)&&<p role="status">{results[result]}</p>}
  {(result==='checkout_start_failed'||result==='finance_review')&&typeof stage==='string'&&/^[a-z0-9_]{1,100}$/.test(stage)&&<p>Checkout diagnostic · {stage.replaceAll('_',' ')}</p>}
  <form action={runIntegrationChecks}><button className="button button-dark">Run connection and signed transport checks</button></form>
+ <p><a href="/operations/integrations/outlook">Discover Outlook folders, calendars and verify mailbox scope</a></p>
  <form action={connectQboSandbox}><button className="button" disabled={!qboConfig()}>Connect QuickBooks sandbox</button></form>
  <form action={routeStripe}><button className="button">Route existing Stripe sandbox webhook</button></form>
  <Finance/><h2>Stripe test checkout</h2>

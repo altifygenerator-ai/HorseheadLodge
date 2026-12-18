@@ -19,8 +19,10 @@ type Busy = {
 };
 
 export class GraphError extends Error {
-  constructor(public status: number) {
+  status:number;
+  constructor(status:number) {
     super('Microsoft Graph response ' + status);
+    this.status=status;
   }
 }
 
@@ -171,4 +173,83 @@ export async function findTourEvents(start:Date,end:Date) {
   const items=await list<Busy&{subject?:string}>(calendar()+'/calendarView?'+params,1000);
   const utc=(s:string)=>new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(s)?s:s+'Z');
   return items.filter(e=>!e.isCancelled).map(e=>({id:e.id,subject:e.subject??'',start:utc(e.start.dateTime),end:utc(e.end.dateTime)}));
+}
+
+/** Explicit owner diagnostics; never fetch messages or event bodies. */
+type DiscoveryEnv = Record<string,string|undefined>;
+type MetadataRow = { id:string; name:string; path:string; isDefault?:boolean; children?:number };
+type MetadataCheck = {status:string; entries:MetadataRow[]; truncated:boolean};
+type DiscoveryReader = (url:string)=>Promise<unknown>;
+export const outlookDiscoveryEnabled = (env:DiscoveryEnv=process.env) =>
+  env.VERCEL_ENV==='preview' && env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration' &&
+  env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false' && env.NEXT_PUBLIC_SITE_LIVE==='false' &&
+  env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false' && env.HORSEHEAD_SEND_MODE==='shadow' &&
+  env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()==='contact@horseheadlakelodge.com' &&
+  env.HORSEHEAD_GRAPH_TENANT_ID==='bd4a9c8b-6d3f-4fd7-ae85-6ab54fed4cda' &&
+  env.HORSEHEAD_GRAPH_CLIENT_ID==='2c5f7215-d79c-4c86-abfb-e8aac43333d5' &&
+  Boolean(env.HORSEHEAD_GRAPH_CLIENT_SECRET);
+const metaStatus = (error:unknown) => error instanceof GraphError ? 'graph_http_'+error.status : 'read_unavailable';
+
+export async function discoverOutlookMetadata(
+  read:DiscoveryReader=(url)=>graph<unknown>(url), env:DiscoveryEnv=process.env,
+) {
+  if(!outlookDiscoveryEnabled(env)) throw new Error('Outlook discovery disabled.');
+  const email='contact@horseheadlakelodge.com';
+  const target=base+'/users/'+encodeURIComponent(email);
+  const outside=base+'/users/'+encodeURIComponent('scott@horseheadlakelodge.com');
+  const deadline=Date.now()+25000;
+  async function enumerate(kind:'mailFolders'|'calendars'):Promise<MetadataCheck>{
+    const entries:MetadataRow[]=[];
+    const seen=new Set<string>();
+    const pages=new Set<string>();
+    const queue=[{url:target+'/'+kind,parent:'',depth:0}];
+    const select=kind==='mailFolders'?'id,displayName,childFolderCount':'id,name,isDefaultCalendar';
+    let requests=0,truncated=false;
+    try{
+      while(queue.length){
+        const {url,parent,depth}=queue.shift()!;
+        const collection=new URL(url);
+        let next:string|undefined=url+'?$select='+select+'&$top=50';
+        while(next){
+          if(requests>=24 || entries.length>=200 || Date.now()>deadline){truncated=true;break;}
+          const current=new URL(next);
+          if(current.origin!==collection.origin || current.pathname!==collection.pathname ||
+             pages.has(current.href)) throw new Error('Invalid metadata continuation.');
+          pages.add(current.href); requests++;
+          const raw=await read(current.href) as {value?:unknown;'@odata.nextLink'?:unknown};
+          if(!Array.isArray(raw.value))throw new Error('Invalid metadata response.');
+          for(const item of raw.value){
+            if(entries.length>=200){truncated=true;break;}
+            const id=item?.id, name=kind==='mailFolders'?item?.displayName:item?.name;
+            if(typeof id!=='string'||!id||typeof name!=='string'||seen.has(id))continue;
+            seen.add(id);
+            const path=parent?parent+' / '+name:name;
+            const children=kind==='mailFolders'&&Number.isSafeInteger(item.childFolderCount)?item.childFolderCount:0;
+            entries.push({id,name,path,...(kind==='calendars'?{isDefault:item.isDefaultCalendar===true}:{children})});
+            if(children>0){
+              if(depth>=4)truncated=true;
+              else queue.push({url:target+'/mailFolders/'+encodeURIComponent(id)+'/childFolders',parent:path,depth:depth+1});
+            }
+          }
+          next=typeof raw['@odata.nextLink']==='string'?raw['@odata.nextLink']:undefined;
+        }
+        if(requests>=24||entries.length>=200||Date.now()>deadline){if(queue.length)truncated=true;break;}
+      }
+      return {status:requests>0?'verified_read_only':'not_tested',entries,truncated};
+    }catch(error){return {status:metaStatus(error),entries:[],truncated:false};}
+  }
+  // Only ask for an opaque identifier and discard the response. A 403 is the expected result;
+  // a 404, token failure or timeout does not prove the scope is restricted.
+  async function outsideScope(kind:'mailFolders'|'calendars',positive:MetadataCheck){
+    if(positive.status!=='verified_read_only')return 'not_tested';
+    try{
+      await read(outside+'/'+kind+'?$select=id&$top=1');
+      return 'unexpected_access';
+    }catch(error){return error instanceof GraphError&&error.status===403?'access_denied':metaStatus(error);}
+  }
+  const [mail,calendars]=await Promise.all([enumerate('mailFolders'),enumerate('calendars')]);
+  const [mailOutside,calendarOutside]=await Promise.all([
+    outsideScope('mailFolders',mail),outsideScope('calendars',calendars),
+  ]);
+  return {mail,calendars,mailOutside,calendarOutside};
 }

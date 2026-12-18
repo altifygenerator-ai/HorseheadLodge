@@ -1,0 +1,42 @@
+# Horsehead Outlook and lead-channel discovery
+
+Staging only. The Exchange service principal and recipient scope were configured on December 17, 2026. The scoped Mail.Read and Calendars.Read tests passed for contact@horseheadlakelodge.com. This alone does not establish API access or exclude separately consented tenant-wide Graph roles. Do not turn on outbound email, automatic booking, or import the live inbox.
+
+## Setup and verification
+
+1. In Enterprise Applications > Horsehead application > Permissions > Admin consent, review the granted permissions. Remove redundant unscoped Graph mailbox/calendar application grants only after verifying the exact app and approving the change. The scoped Exchange Application RBAC grants are additive with Entra grants.
+2. In the project branch Preview environment only, set HORSEHEAD_GRAPH_TENANT_ID, HORSEHEAD_GRAPH_CLIENT_ID, HORSEHEAD_GRAPH_CLIENT_SECRET, HORSEHEAD_GRAPH_MAILBOX. Use the authorized app's secret VALUE, not its secret ID. Never commit the secret or paste it into logs.
+3. Keep NEXT_PUBLIC_SITE_LIVE=false, NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE=false, HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS=false, HORSEHEAD_SEND_MODE=shadow and HORSEHEAD_SMS_MODE=shadow.
+4. Redeploy Preview and open /operations/integrations as the named owner. Follow the Outlook discovery link. It retrieves folder/calendar metadata and explicitly checks mail and calendar denial against Scott's out-of-scope mailbox using an opaque ID-only request. Only 403 counts as denied; 200, 404, token errors and timeouts require review. This is not a tenant-wide proof.
+5. Select a dedicated Horsehead inquiry folder and the authoritative venue calendar. Set HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID and HORSEHEAD_GRAPH_CALENDAR_ID to the exact returned IDs. Do not use the whole Inbox for automated ingestion. Configure HORSEHEAD_INBOX_START_AT only after a fresh test fixture is ready and owner agrees. Dedicated folder rules should use observed sender addresses and appropriate authentication evidence, not domain guesses.
+6. Test a real, owner-approved example for each active lead source: source, sender, actual Reply-To, verified provider relay, thread linking, duplicate delivery, opt-out, human escalation, and whether provider permits replies by email. Keep staff review for ambiguous contacts. Never infer the person from a relay or email subject. Do not message historic leads.
+7. Write/send are deliberately unavailable on Preview. Require separate scoped application permissions and owner approval before production email sending/calendar changes. Keep Hostaway and VenueX active until a controlled single-responder cutover.
+
+## Existing evidence and channel decisions
+
+December 4 VenueX historical export: website form 713, The Knot 689, WeddingWire 598, Eventective 72, public calendar 75, other 1 (2,148 total). These are historical CRM rows, not unique leads or channel revenue. Zola, Here Comes The Guide and Tripleseat had source flags but no corresponding exported rows; I Do Society notification is an observed subject rule, not a verified active account. Current staging contains no imported leads, so no actual provider sender addresses can be asserted.
+
+| Channel | Recommended bridge | Pending manual input / provider proof |
+|---|---|---|
+| Website form | Native PMS, plus exact-sender old form routing | Verify delivery and fresh dedupe against existing live form |
+| The Knot / WeddingWire | WeddingPro notification intake; keep provider inbox as reply authority unless supported email reply is verified. WeddingWire documents direct email reply mirrored into its inbox. | Confirm active storefronts, recipients, real headers/Reply-To and supported reply route. Avoid duplicate responders. |
+| Eventective | Capture direct referrals and notification metadata; staff replies in provider inbox pending verification | Confirm account and subscription; distinguish direct referrals from competitive lead market. Do not auto-purchase or contact paid/locked leads. |
+| Zola | Notification-to-staff review only; reply in approved marketplace flow | Check storefront and allowed integration; no automated off-platform reply. |
+| Here Comes The Guide | Direct-venue inquiry intake where actual authenticated notification is verified | Check active listing, recipient and sender headers. |
+| The I Do Society | Request provider-supported CRM delivery to an authenticated PMS intake endpoint; exact email notification as interim review | Ask Scott/agency if active and confirm supported CRM delivery contract, signature or auth, sample payload, retry and opt-out fields. Do not invent a webhook format. |
+| Tripleseat | Only if active; provider documents OAuth API and lead-form submission endpoint, which does not establish inbound webhook support | Confirm current account and authorized read API. Prior audit indicated disconnected. No duplicate writes into a replacement CRM. |
+
+Domain hints in intake.ts now route unverified marketplace-shaped emails to manual review rather than the generic responder. These hints are not allowlists. Zola remains staff review even for an allowlisted sender; vendor terms prohibit circumventing its platform.
+
+Official references:
+- https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac
+- https://learn.microsoft.com/en-us/graph/api/user-list-mailfolders
+- https://learn.microsoft.com/en-us/graph/api/mailfolder-list-childfolders
+- https://learn.microsoft.com/en-us/graph/api/user-list-calendars
+- https://weddingpro.zendesk.com/hc/en-us/articles/48647058078484-Managing-User-Permissions-on-WeddingPro
+- https://vendorsupport.weddingwire.com/hc/en-us/articles/115003720143-Responding-to-a-Lead-from-your-WeddingWire-Email-Inbox
+- https://support.eventective.com/hc/en-us/articles/40055753665812-Step-2-Understand-Referrals-vs-Leads
+- https://www.zola.com/mobile/terms
+- https://www.herecomestheguide.com/help/faq
+- https://theidosociety.com/faq/
+- https://support.tripleseat.com/hc/en-us/articles/41942861771543-API-Overview-Resources

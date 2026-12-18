@@ -15,3 +15,5 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/pms-bridge.test.mjs tests/pms-domain.test.mjs tests/pms-operations.test.mjs tests/pms-webhook.test.mjs tests/pms-sandbox-provider.test.mjs tests/pms-shadow-payment.test.mjs tests/pms-sandbox-checkout.test.mjs
+
+      - run: node --experimental-strip-types --test tests/outlook-discovery.test.mjs

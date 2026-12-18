@@ -31,12 +31,24 @@ export function identifyMail(item: Mail, env: Record<string,string|undefined> = 
   const eligible = matched.filter(s => s==='website' ? websiteSubject : s==='i-do-society' ? societySubject : true);
   const source = eligible.length===1 ? eligible[0] : null;
   if (source) {
+    // Zola's vendor terms require keeping marketplace interactions on its
+    // approved channels. Create a staff review, never an external reply.
+    if (source==='zola') return {source,email:'',name:''};
     if (!valid(reply) || reply===address || reply===mailbox) return {source,email:'',name:''};
     return {source,email:reply,name:item.replyTo?.[0]?.emailAddress?.name?.slice(0,120) ?? ''};
   }
   // Unknown marketplace traffic or a known notice without a verified sender must go to review, not the generic AI responder.
-  const relay = address.endsWith('@member.theknot.com') ? 'the-knot' : address.endsWith('@reply.weddingwire.com') ? 'weddingwire' : null;
-  const hinted = societySubject ? 'i-do-society' : websiteSubject ? 'website' : relay;
+  // Domain matches are review hints only, never a sender authorization.
+  const domain=address.split('@').pop()??'';
+  const knownDomains:ReadonlyArray<readonly [Source,string]>=[
+    ['the-knot','theknot.com'],['weddingwire','weddingwire.com'],
+    ['eventective','eventective.com'],['zola','zola.com'],
+    ['here-comes-the-guide','herecomestheguide.com'],['tripleseat','tripleseat.com'],
+    ['i-do-society','theidosociety.com'],
+    ['outlook','weddingpro.com'], // shared platform; attribution needs review
+  ];
+  const marketplaceHint=knownDomains.find(([,suffix])=>domain===suffix||domain.endsWith('.'+suffix))?.[0]??null;
+  const hinted = societySubject ? 'i-do-society' : websiteSubject ? 'website' : marketplaceHint;
   if (hinted || matched.length) return {source:hinted ?? matched[0],email:'',name:''};
   if (address===mailbox || automatic || /^(?:no[-_.]?reply|mailer-daemon|postmaster|bounce)@/i.test(address)) return null;
   return {source:'outlook',email:address,name:item.from?.emailAddress?.name?.slice(0,120) ?? ''};
