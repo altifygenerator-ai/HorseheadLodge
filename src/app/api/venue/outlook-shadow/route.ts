@@ -20,7 +20,7 @@ export async function GET(request:Request){
       await schedulerHealth('paused');
       return Response.json({status:'paused'});
     }
-    const ingested=await pollMailbox();
+    const ingested=await pollMailbox('scheduler');
     await schedulerHealth('checked; imported='+ingested);
     return Response.json({status:'checked',ingested});
   }catch{

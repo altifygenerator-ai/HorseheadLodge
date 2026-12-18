@@ -20,7 +20,10 @@ type Tour = { id: string; starts_at: Date; ends_at: Date; status: string; outloo
 const base = () => (process.env.HORSEHEAD_PUBLIC_URL || 'https://horseheadlakelodge.com').replace(/\/$/, '');
 const workerMode = () => process.env.VERCEL_ENV !== 'preview' && process.env.HORSEHEAD_SEND_MODE === 'live' ? 'live' : 'shadow';
 
-export async function pollMailbox() {
+import {review as reviewShadow} from './shadow-review';
+import {syncWindows} from './shadow-calendar';
+
+export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
   if (!graphConfigured()) return 0;
   if(process.env.VERCEL_ENV==='preview'){
     if(!previewShadowAllowed())throw Error('Preview Outlook intake disabled.');
@@ -34,6 +37,8 @@ export async function pollMailbox() {
     let folders:Awaited<ReturnType<typeof previewLeadFolders>>;
     try{folders=await previewLeadFolders();}
     catch{await health('outlook_poll_last','scope_or_folder_review');throw Error('Outlook scope or folder review required.');}
+    const [run]=await database()`insert into pms_private.outlook_run(origin) values(${origin}) returning id`;
+    try{
     const results=await Promise.allSettled(folders.map(async f=>{
       try{
         const stats=await pollFolder(initial,f.id,f.key);
@@ -44,7 +49,14 @@ export async function pollMailbox() {
     const failed=results.some(r=>r.status==='rejected');
     await health('outlook_poll_last',failed?'partial_error':'checked');
     if(failed)throw Error('One or more Outlook folders need review.');
-    return results.reduce((n,r)=>n+(r.status==='fulfilled'?r.value:0),0);
+    const imported=results.reduce((n,r)=>n+(r.status==='fulfilled'?r.value:0),0);
+    const busy=await syncWindows();
+    await database()`update pms_private.outlook_run set finished_at=now(),outcome='checked',imported=${imported},busy=${busy} where id=${run.id}`;
+    return imported;
+    }catch(error){
+      await database()`update pms_private.outlook_run set finished_at=now(),outcome='review' where id=${run.id}`;
+      throw error;
+    }
   }
   // Existing single-folder non-preview behavior is unchanged pending production approval.
   if(!process.env.HORSEHEAD_INBOX_START_AT||!process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID)return 0;
@@ -67,6 +79,17 @@ async function pollFolder(initial:Date,folder:string,key?:LeadFolderKey) {
     if(Date.parse(item.receivedDateTime)<+initial)continue;
     const from = key?identifyFolderMail(item,key):identifyMail(item);
     if (!from) {ignored++;continue;}
+    if(key){
+      const subject=(item.subject??'').slice(0,180);
+      const automatic=!!item.internetMessageHeaders?.some(h=>/^(auto-submitted|precedence)$/i.test(h.name));
+      const advice=reviewShadow(subject,item.body?.content??'',from.email,item.replyTo?.length??0,automatic);
+      const added=await database()`insert into pms_private.outlook_capture
+        (external_id,folder,source,received_at,subject,reply_address,decision,draft)
+        values(${item.id},${key},${from.source},${new Date(item.receivedDateTime)},${subject},${from.email||null},${advice.decision},${advice.draft})
+        on conflict do nothing returning external_id`;
+      if(added.length){ count++; if(!advice.draft)review++; }
+      continue;
+    }
     if (!from.email) {
       const queued=await database().begin(async tx => {
         const [existing] = await tx`select id from venue_messages where external_id=${'outlook:'+item.id}`;
