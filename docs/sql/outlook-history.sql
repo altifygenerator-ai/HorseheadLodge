@@ -9,3 +9,8 @@ create index if not exists outlook_history_threads on pms_private.outlook_histor
 create table if not exists pms_private.outlook_history_cursor(folder text primary key, before_at timestamptz not null);
 alter table pms_private.outlook_history_cursor enable row level security;
 revoke all on pms_private.outlook_history_cursor from public,anon,authenticated;
+grant insert,select(message_id) on pms_private.outlook_history to horsehead_runtime;
+grant select,insert,update(before_at) on pms_private.outlook_history_cursor to horsehead_runtime;
+create policy archive_insert on pms_private.outlook_history for insert to horsehead_runtime with check (not outbound_allowed);
+create policy archive_keys on pms_private.outlook_history for select to horsehead_runtime using(true);
+create policy archive_cursor on pms_private.outlook_history_cursor to horsehead_runtime using(true) with check(true);
