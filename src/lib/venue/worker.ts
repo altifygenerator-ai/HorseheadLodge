@@ -72,7 +72,10 @@ async function pollFolder(initial:Date,folder:string,key?:LeadFolderKey) {
   const [cursor] = await database()<{ value: string }[]>`select value from venue_state where key=${cursorKey}`;
   const previous=cursor?Date.parse(cursor.value):+initial;
   if(!Number.isFinite(previous))throw Error('Invalid inbox cursor.');
-  const since = new Date(Math.max(+initial, previous - 15 * 60 * 1000));
+  // Graph preserves receivedDateTime when rules or staff move older mail.
+  // Replay only the pinned preview folders. Unique capture IDs absorb repeats.
+  const replayMinutes = key ? 48 * 60 : 15;
+  const since = new Date(Math.max(+initial, previous - replayMinutes * 60 * 1000));
   const cursorEnd = new Date();
   const messages = (await inbox(since,folder)).sort((a,b) => Date.parse(a.receivedDateTime) - Date.parse(b.receivedDateTime));
   let count = 0, review = 0, ignored = 0;
