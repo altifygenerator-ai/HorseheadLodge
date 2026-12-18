@@ -1,5 +1,6 @@
 type Address = { emailAddress?: { address?: string; name?: string } };
 export type Mail = {
+  hasAttachments?: boolean;
   conversationId?: string; internetMessageId?: string;
   id: string;
   subject?: string;
@@ -104,11 +105,11 @@ async function list<T>(url: string, limit: number) {
   return results;
 }
 
-export async function inbox(since: Date, folder=process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID) {
+export async function inbox(since: Date, folder=process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID, until?:Date) {
   if (!folder) throw new Error('An Outlook inquiry folder is required.');
   const params = new URLSearchParams({
-    '$filter': 'receivedDateTime ge ' + since.toISOString(),
-    '$select': 'id,conversationId,internetMessageId,subject,body,receivedDateTime,from,replyTo,isDraft,internetMessageHeaders',
+    '$filter': 'receivedDateTime ge ' + since.toISOString() + (until?' and receivedDateTime lt '+until.toISOString():''),
+    '$select': 'id,conversationId,internetMessageId,hasAttachments,subject,body,receivedDateTime,from,replyTo,isDraft,internetMessageHeaders',
     '$top': '50',
   });
   return list<Mail>(mailbox() + '/mailFolders/' + encodeURIComponent(folder) + '/messages?' + params, 1000);

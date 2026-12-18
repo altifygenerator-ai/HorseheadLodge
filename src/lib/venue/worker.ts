@@ -53,6 +53,9 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
     await database()`update pms_private.outlook_run set imported=${imported},outcome='checking calendar' where id=${run.id}`;
     const busy=await syncWindows();
     await checkThreads();
+    // Only the verified preview selection can enter the history path.
+    const archived=await Promise.allSettled(folders.map(f=>archiveFolder(f.id,f.key,origin==='manual')));
+    await health('outlook_history_last',archived.some(r=>r.status==='rejected')?'review':'checked');
     await database()`update pms_private.outlook_run set finished_at=now(),outcome='checked',imported=${imported},busy=${busy} where id=${run.id}`;
     return imported;
     }catch(error){
@@ -348,4 +351,30 @@ export async function runJobs(budgetMs = 40_000) {
     count++;
   }
   return count;
+}
+
+async function archiveFolder(folder:string,key:LeadFolderKey,backfill:boolean){
+ const sql=database();
+ const [cursor]=await sql<{before_at:Date}[]>`select before_at from pms_private.outlook_history_cursor where folder=${folder}`;
+ const now=new Date();
+ const end=backfill&&cursor?cursor.before_at:now;
+ const start=new Date(Math.max(Date.UTC(2025,4,1),+end-(backfill?30:2)*86400000));
+ if(+start>=+end)return;
+ const rows=(await inbox(start,folder,end)).filter(m=>!m.isDraft).map(m=>{
+   const received=Date.parse(m.receivedDateTime);
+   if(!m.id||!Number.isFinite(received)||received<+start||received>=+end)throw Error('History interval mismatch');
+   return {id:m.id,t:m.conversationId,mid:m.internetMessageId,r:m.receivedDateTime,
+     sender:m.from?.emailAddress?.address,subject:m.subject,body:m.body?.content,attachments:m.hasAttachments};
+ });
+ await sql.begin(async tx=>{
+   for(let i=0;i<rows.length;i+=25){
+     const chunk=JSON.stringify(rows.slice(i,i+25));
+     await tx`insert into pms_private.outlook_history(message_id,folder,thread_id,internet_id,received_at,sender,subject,body_text,has_attachments)
+       select id,${key},t,mid,r,sender,subject,body,attachments from jsonb_to_recordset(${chunk}::text::jsonb)
+       as h(id text,t text,mid text,r timestamptz,sender text,subject text,body text,attachments boolean)
+       on conflict(message_id) do nothing`;
+   }
+   if(backfill)await tx`insert into pms_private.outlook_history_cursor(folder,before_at) values(${folder},${start})
+      on conflict(folder) do update set before_at=least(outlook_history_cursor.before_at,excluded.before_at)`;
+ });
 }
