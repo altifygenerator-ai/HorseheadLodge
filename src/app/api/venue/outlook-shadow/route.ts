@@ -1,16 +1,30 @@
 import {sameSecret} from '@/lib/venue/access';
 import {previewShadowAllowed,previewShadowStart} from '@/lib/venue/outlook-shadow';
 import {pollMailbox} from '@/lib/venue/worker';
+import {database} from '@/lib/venue/db';
 
 export const dynamic='force-dynamic';
 export const maxDuration=60;
+async function schedulerHealth(status:string){
+  await database()`insert into public.venue_integration_health(key,status)
+    values('outlook_scheduler_last',${status})
+    on conflict(key) do update set status=excluded.status,checked_at=now()`;
+}
 // Dedicated staging scheduler target. Never runs messaging/AI jobs or calendar writes.
 export async function GET(request:Request){
   if(!previewShadowAllowed())return new Response(null,{status:404});
   const bearer=request.headers.get('authorization')?.replace(/^Bearer /i,'')??'';
   if(!sameSecret(bearer,process.env.CRON_SECRET))return new Response(null,{status:401});
   try{
-    if(!await previewShadowStart())return Response.json({status:'paused'});
-    return Response.json({status:'checked',ingested:await pollMailbox()});
-  }catch{return Response.json({status:'review'},{status:503});}
+    if(!await previewShadowStart()){
+      await schedulerHealth('paused');
+      return Response.json({status:'paused'});
+    }
+    const ingested=await pollMailbox();
+    await schedulerHealth('checked; imported='+ingested);
+    return Response.json({status:'checked',ingested});
+  }catch{
+    try{await schedulerHealth('review');}catch{/* Keep the endpoint failed if diagnostics storage is unavailable. */}
+    return Response.json({status:'review'},{status:503});
+  }
 }

@@ -62,7 +62,7 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
  let captureStorage=true, historyStorage=true;
  if(previewShadowAllowed())try{start=await previewShadowStart();}catch{captureStorage=false;}
  if(previewShadowAllowed())try{
-  pollHealth=await database()<typeof pollHealth>`select key,status,checked_at from public.venue_integration_health where key like 'outlook_poll_%' order by key`;
+  pollHealth=await database()<typeof pollHealth>`select key,status,checked_at from public.venue_integration_health where key like 'outlook_poll_%' or key='outlook_scheduler_last' order by key`;
   reviews=await database()<typeof reviews>`select payload->>'source' as source,payload->>'folder' as folder,payload->>'subject' as subject,
     payload->>'receivedAt' as received_at from venue_activity where kind='marketplace_needs_recipient' and payload ? 'folder' order by created_at desc limit 20`;
  }catch{historyStorage=false;}
@@ -90,12 +90,12 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
    {!captureStorage&&<p role="status">Capture state could not be read from the database.</p>}
    {!historyStorage&&<p role="status">Poll history or review records could not be loaded.</p>}
    {start?<>
-    <p>Capture starts {start} (UTC). It is not a scheduled import until a scheduler is configured.</p>
+    <p>Capture starts {start} (UTC). The manual poll and scheduled endpoint have separate timestamps below. Recurring execution must be verified in Vercel.</p>
     <form action={pollCapture}><button className="button button-dark" disabled={!probes?.ready||!saved||!previewShadowAllowed()||!captureStorage}>Poll all three folders now</button></form>
     <form action={pauseCapture}><button className="button" disabled={!previewShadowAllowed()||!captureStorage}>Pause new capture</button></form>
     <p>Pausing prevents future polls; an in-flight poll may finish. Restarting begins at the new start time.</p>
    </>:<form action={startCapture}><button className="button button-dark" disabled={!probes?.ready||!saved||!previewShadowAllowed()||!captureStorage}>Enable shadow capture from now</button></form>}
-   {pollHealth.length>0&&<ul className="venue-windows">{pollHealth.map(row=><li key={row.key}><strong>{row.key.replace('outlook_poll_','').replaceAll('_',' ')}</strong><span>{row.status.replaceAll('_',' ')} · {row.checked_at.toISOString()}</span></li>)}</ul>}
+   {pollHealth.length>0&&<ul className="venue-windows">{pollHealth.map(row=><li key={row.key}><strong>{row.key==='outlook_scheduler_last'?'Scheduled endpoint (last run)':row.key.replace('outlook_poll_','').replaceAll('_',' ')}</strong><span>{row.status.replaceAll('_',' ')} · {row.checked_at.toISOString()}</span></li>)}</ul>}
    {reviews.length>0&&<><h3>Recent leads requiring recipient review</h3><p>Open the matching message in Outlook and verify its actual guest recipient. No automated reply is authorized.</p><ul className="venue-windows">{reviews.map((r,i)=><li key={i}><strong>{r.subject||'Inquiry without subject'}</strong><span>{r.folder} · {r.source} · {r.received_at}</span></li>)}</ul></>}
 
   {!result?<p role="status">{enabled?'No Outlook result returned.':'Discovery is disabled. Check the configuration above.'}</p>:<>

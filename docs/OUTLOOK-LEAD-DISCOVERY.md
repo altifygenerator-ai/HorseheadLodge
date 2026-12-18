@@ -49,3 +49,18 @@ After all read-only probes pass, the named owner can click **Enable shadow captu
 
 ### Exact ID selection in staging
 The named owner already approved the three exact Inbox paths and the unique default business calendar. On an authenticated discovery page load, when no stored selection exists, the approved staging environment checks both out-of-scope denials, unique complete folder paths, the unique default contact calendar, three bounded header reads and the calendar view. Only if all pass does it pin their exact Graph IDs in `venue_state.outlook_preview_selection_v1`. This avoids screenshot transcription. The pin never activates intake, never overrides production variables, and is never silently replaced. Shadow polling rechecks all three pinned folder IDs, the calendar and both isolation controls; a rename/replacement or changed default requires review. Existing staging env IDs remain compatible when no verified pin exists. The general staging calendar reads use the pinned calendar once present. No Graph writes or live send modes are enabled.
+
+
+## Preview-only schedule trial (Vercel Schedules Beta)
+The hosted owner-enabled capture successfully polled all three folders on Dec 17 at 11:42 p.m. Central. The authorized CLI confirmed the Preview branch schedule listing works. The static schedule `horsehead-outlook-shadow` in `vercel.json` targets GET /api/venue/outlook-shadow every 15 minutes. Preview schedules start inactive; the endpoint verifies the existing CRON_SECRET bearer and requires the exact approved Preview branch and shadow configuration. The scheduler endpoint records `outlook_scheduler_last` only after authentication; manual polls do not write that key. This is evidence of endpoint invocation, not proof of recurring cadence. No additional secret, Graph write scope, production job or generic worker is needed.
+
+After the staging deployment is ready, run these commands from the existing linked PowerShell directory:
+
+```powershell
+$branch = "feature/horsehead-staging-integration"
+vercel schedules list --git-branch $branch --scope hometown-webs-projects
+vercel schedules invoke horsehead-outlook-shadow --git-branch $branch --scope hometown-webs-projects
+vercel schedules executions list horsehead-outlook-shadow --git-branch $branch --scope hometown-webs-projects
+```
+
+Only after the first invocation succeeds and its database health confirms all three folder checks, start a bounded test using `vercel schedules enable horsehead-outlook-shadow --git-branch $branch --for 2h --scope hometown-webs-projects`. Check executions and independent timestamps; disable with `vercel schedules disable horsehead-outlook-shadow --git-branch $branch --scope hometown-webs-projects`. Pause capture in the app also prevents future polling. If the Beta schedule is unavailable, invocation is blocked, or plan charges apply beyond existing approval, keep manual capture and investigate; do not disable Preview deployment protection. Remove the temporary static schedule from the PR before any production merge: production schedules can activate by default, and this route deliberately rejects production. A production scheduler requires a separately reviewed migration/cutover and single-responder authorization.
