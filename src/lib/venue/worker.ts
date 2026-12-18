@@ -21,7 +21,7 @@ const base = () => (process.env.HORSEHEAD_PUBLIC_URL || 'https://horseheadlakelo
 const workerMode = () => process.env.VERCEL_ENV !== 'preview' && process.env.HORSEHEAD_SEND_MODE === 'live' ? 'live' : 'shadow';
 
 import {review as reviewShadow} from './shadow-review';
-import {syncWindows} from './shadow-calendar';
+import {syncWindows,checkThreads} from './shadow-calendar';
 
 export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
   if (!graphConfigured()) return 0;
@@ -52,6 +52,7 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
     const imported=results.reduce((n,r)=>n+(r.status==='fulfilled'?r.value:0),0);
     await database()`update pms_private.outlook_run set imported=${imported},outcome='checking calendar' where id=${run.id}`;
     const busy=await syncWindows();
+    await checkThreads();
     await database()`update pms_private.outlook_run set finished_at=now(),outcome='checked',imported=${imported},busy=${busy} where id=${run.id}`;
     return imported;
     }catch(error){
@@ -85,8 +86,8 @@ async function pollFolder(initial:Date,folder:string,key?:LeadFolderKey) {
       const automatic=!!item.internetMessageHeaders?.some(h=>/^(auto-submitted|precedence)$/i.test(h.name));
       const advice=reviewShadow(subject,item.body?.content??'',from.email,item.replyTo?.length??0,automatic);
       const added=await database()`insert into pms_private.outlook_capture
-        (external_id,folder,source,received_at,subject,reply_address,decision,draft)
-        values(${item.id},${key},${from.source},${new Date(item.receivedDateTime)},${subject},${from.email||null},${advice.decision},${advice.draft})
+        (external_id,folder,source,received_at,subject,reply_address,decision,draft,thread_id,internet_id)
+        values(${item.id},${key},${from.source},${new Date(item.receivedDateTime)},${subject},${from.email||null},${advice.decision},${advice.draft},${item.conversationId??null},${item.internetMessageId??null})
         on conflict do nothing returning external_id`;
       if(added.length){ count++; if(!advice.draft)review++; }
       continue;

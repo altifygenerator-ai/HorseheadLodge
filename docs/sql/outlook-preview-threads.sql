@@ -1,0 +1,3 @@
+alter table pms_private.outlook_capture add column if not exists thread_id text,add column if not exists internet_id text,add column if not exists thread_checked timestamptz,add column if not exists thread_stop text;
+grant update(thread_id,internet_id,thread_checked,thread_stop) on pms_private.outlook_capture to horsehead_runtime;
+alter table pms_private.outlook_window add column if not exists tour_key text;

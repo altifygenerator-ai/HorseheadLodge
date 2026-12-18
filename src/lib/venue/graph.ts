@@ -1,5 +1,6 @@
 type Address = { emailAddress?: { address?: string; name?: string } };
 export type Mail = {
+  conversationId?: string; internetMessageId?: string;
   id: string;
   subject?: string;
   body?: { content?: string };
@@ -107,7 +108,7 @@ export async function inbox(since: Date, folder=process.env.HORSEHEAD_GRAPH_INQU
   if (!folder) throw new Error('An Outlook inquiry folder is required.');
   const params = new URLSearchParams({
     '$filter': 'receivedDateTime ge ' + since.toISOString(),
-    '$select': 'id,subject,body,receivedDateTime,from,replyTo,isDraft,internetMessageHeaders',
+    '$select': 'id,conversationId,internetMessageId,subject,body,receivedDateTime,from,replyTo,isDraft,internetMessageHeaders',
     '$top': '50',
   });
   return list<Mail>(mailbox() + '/mailFolders/' + encodeURIComponent(folder) + '/messages?' + params, 1000);
@@ -177,13 +178,13 @@ export async function fetchTourEvent(id: string) {
   }
 }
 
-export async function findTourEvents(start:Date,end:Date) {
+export async function findTourEvents(start:Date,end:Date,busyOnly=false) {
   if(!calendarConfigured())throw Error('Calendar is not authorized.');
   const params=new URLSearchParams({startDateTime:start.toISOString(),endDateTime:end.toISOString(),
     '$select':'id,subject,start,end,isCancelled,showAs','$top':'100'});
   const items=await list<Busy&{subject?:string}>((await calendar())+'/calendarView?'+params,1000);
   const utc=(s:string)=>new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(s)?s:s+'Z');
-  return items.filter(e=>!e.isCancelled).map(e=>({id:e.id,subject:e.subject??'',start:utc(e.start.dateTime),end:utc(e.end.dateTime)}));
+  return items.filter(e=>!e.isCancelled&&(!busyOnly||e.showAs!=='free')).map(e=>({id:e.id,subject:e.subject??'',start:utc(e.start.dateTime),end:utc(e.end.dateTime)}));
 }
 
 /** Explicit owner diagnostics; never fetch messages or event bodies. */
@@ -366,4 +367,23 @@ export async function previewLeadFolders() {
   const resolved=resolveApprovedLeadFolders(await discoverOutlookMetadata(),process.env,selection);
   if(!resolved.ready)throw Error('Approved Outlook folders or calendar did not match; review discovery.');
   return resolved.folders.map(f=>({key:f.key,id:f.id!}));
+}
+
+/** Only metadata for a message already seen in one of the pinned folders. */
+export async function threadActivity(id:string,received:Date,known?:string){
+ if(!outlookDiscoveryEnabled())throw Error('Disabled');
+ const message=known?{conversationId:known,internetMessageId:undefined}:await graph<Pick<Mail,'conversationId'|'internetMessageId'>>(
+    mailbox()+'/messages/'+encodeURIComponent(id)+'?$select=conversationId,internetMessageId');
+ const thread=message.conversationId;
+ if(!thread||thread.length>512)throw Error('No conversation');
+ const check=async(folder:'sentitems'|'inbox')=>{
+   const field=folder==='sentitems'?'sentDateTime':'receivedDateTime';
+   const params=new URLSearchParams({'$filter':"conversationId eq '"+thread.replaceAll("'","''")+"'",
+     '$select':'id,conversationId,isDraft,'+field,'$top':'50'});
+   const items=await list<{id:string;conversationId:string;isDraft:boolean;sentDateTime?:string;receivedDateTime?:string}>(
+     mailbox()+'/mailFolders/'+folder+'/messages?'+params,200);
+   return items.some(m=>m.id!==id&&m.conversationId===thread&&!m.isDraft&&Date.parse(m[field]??'')>=+received);
+ };
+ const stop=await check('sentitems')?'Staff replied':await check('inbox')?'Inbox reply':null;
+ return {thread,mid:message.internetMessageId,stop};
 }
