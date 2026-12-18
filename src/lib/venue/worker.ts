@@ -54,7 +54,20 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
     const busy=await syncWindows();
     await checkThreads();
     // Only the verified preview selection can enter the history path.
-    const archived=await Promise.allSettled(folders.map(f=>archiveFolder(f.id,f.key,origin==='manual')));
+    const archived=await Promise.allSettled(folders.map(async f=>{
+      try{
+        await archiveFolder(f.id,f.key,false);
+        await health('history_recent_'+f.key,'checked');
+        await archiveFolder(f.id,f.key,true);
+        await health('history_range_'+f.key,'checked');
+      }catch(err){
+        const e=err as {code?:string;status?:number;message?:string};
+        const code=String(e?.status??e?.code??'');
+        const reason=/^[A-Z0-9]{3,5}$/.test(code)?code:e?.message==='History interval mismatch'?'interval':'unknown';
+        await health('history_range_'+f.key,'review '+reason);
+        throw Error('History unavailable');
+      }
+    }));
     await health('outlook_history_last',archived.some(r=>r.status==='rejected')?'review':'checked');
     await database()`update pms_private.outlook_run set finished_at=now(),outcome='checked',imported=${imported},busy=${busy} where id=${run.id}`;
     return imported;
@@ -360,7 +373,7 @@ async function archiveFolder(folder:string,key:LeadFolderKey,backfill:boolean){
  const end=backfill&&cursor?cursor.before_at:now;
  const start=new Date(Math.max(Date.UTC(2025,4,1),+end-(backfill?30:2)*86400000));
  if(+start>=+end)return;
- const rows=(await inbox(start,folder,end)).filter(m=>!m.isDraft).map(m=>{
+ const rows=(await inbox(start,folder,backfill?end:undefined)).filter(m=>!m.isDraft&&!(Date.parse(m.receivedDateTime)>=+end)).map(m=>{
    const received=Date.parse(m.receivedDateTime);
    if(!m.id||!Number.isFinite(received)||received<+start||received>=+end)throw Error('History interval mismatch');
    return {id:m.id,t:m.conversationId,mid:m.internetMessageId,r:m.receivedDateTime,
