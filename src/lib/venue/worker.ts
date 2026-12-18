@@ -50,11 +50,12 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
     await health('outlook_poll_last',failed?'partial_error':'checked');
     if(failed)throw Error('One or more Outlook folders need review.');
     const imported=results.reduce((n,r)=>n+(r.status==='fulfilled'?r.value:0),0);
+    await database()`update pms_private.outlook_run set imported=${imported},outcome='checking calendar' where id=${run.id}`;
     const busy=await syncWindows();
     await database()`update pms_private.outlook_run set finished_at=now(),outcome='checked',imported=${imported},busy=${busy} where id=${run.id}`;
     return imported;
     }catch(error){
-      await database()`update pms_private.outlook_run set finished_at=now(),outcome='review' where id=${run.id}`;
+      await database()`update pms_private.outlook_run set finished_at=now(),outcome=case when imported is null then 'mail review' else 'calendar review' end where id=${run.id}`;
       throw error;
     }
   }

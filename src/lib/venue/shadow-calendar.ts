@@ -11,7 +11,7 @@ export async function syncWindows(){
    await tx`select pg_advisory_xact_lock(hashtext('outlook_preview_calendar'))`;
    if((await tx`select 1 from pms_private.outlook_run where finished_at>${start} and outcome='checked' limit 1`).length)throw Error('Overlapping scan');
    await tx`with current_rows as (
-     select * from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(ref text,s timestamptz,e timestamptz)
+     select * from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as r(ref text,s timestamptz,e timestamptz)
    ), prior as (
      update pms_private.outlook_window w set state=case when exists(select from current_rows where ref=w.external_id) then 'moved' else 'missing' end
      where w.starts_at<${end} and w.ends_at>${start} and state='busy'

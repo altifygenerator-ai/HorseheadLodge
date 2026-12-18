@@ -12,3 +12,9 @@ revoke all on pms_private.outlook_capture,pms_private.outlook_window,pms_private
 alter table pms_private.outlook_capture enable row level security;
 alter table pms_private.outlook_window enable row level security;
 alter table pms_private.outlook_run enable row level security;
+grant select,insert on pms_private.outlook_capture to horsehead_runtime;
+create policy horsehead_server_only on pms_private.outlook_capture to horsehead_runtime using(true) with check(true);
+grant select,insert,update on pms_private.outlook_window to horsehead_runtime;
+create policy horsehead_server_only on pms_private.outlook_window to horsehead_runtime using(true) with check(true);
+grant select,insert,update on pms_private.outlook_run to horsehead_runtime;
+create policy horsehead_server_only on pms_private.outlook_run to horsehead_runtime using(true) with check(true);
