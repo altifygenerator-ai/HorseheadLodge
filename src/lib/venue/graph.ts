@@ -185,14 +185,23 @@ type DiscoveryEnv = Record<string,string|undefined>;
 type MetadataRow = { id:string; name:string; path:string; isDefault?:boolean; children?:number };
 type MetadataCheck = {status:string; entries:MetadataRow[]; truncated:boolean};
 type DiscoveryReader = (url:string)=>Promise<unknown>;
-export const outlookDiscoveryEnabled = (env:DiscoveryEnv=process.env) =>
-  env.VERCEL_ENV==='preview' && env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration' &&
-  env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false' && env.NEXT_PUBLIC_SITE_LIVE==='false' &&
-  env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false' && env.HORSEHEAD_SEND_MODE==='shadow' &&
-  env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()==='contact@horseheadlakelodge.com' &&
-  env.HORSEHEAD_GRAPH_TENANT_ID==='bd4a9c8b-6d3f-4fd7-ae85-6ab54fed4cda' &&
-  env.HORSEHEAD_GRAPH_CLIENT_ID==='2c5f7215-d79c-4c86-abfb-e8aac43333d5' &&
-  Boolean(env.HORSEHEAD_GRAPH_CLIENT_SECRET);
+/** Fixed diagnostic labels: never expose credential values or token responses. */
+export function outlookDiscoveryBlockers(env:DiscoveryEnv=process.env):string[]{
+  const checks:Record<string,boolean>={
+    VERCEL_ENV:env.VERCEL_ENV==='preview',
+    VERCEL_GIT_COMMIT_REF:env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration',
+    HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false',
+    NEXT_PUBLIC_SITE_LIVE:env.NEXT_PUBLIC_SITE_LIVE==='false',
+    NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false',
+    HORSEHEAD_SEND_MODE:env.HORSEHEAD_SEND_MODE==='shadow',
+    HORSEHEAD_GRAPH_MAILBOX:env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()==='contact@horseheadlakelodge.com',
+    HORSEHEAD_GRAPH_TENANT_ID:env.HORSEHEAD_GRAPH_TENANT_ID==='bd4a9c8b-6d3f-4fd7-ae85-6ab54fed4cda',
+    HORSEHEAD_GRAPH_CLIENT_ID:env.HORSEHEAD_GRAPH_CLIENT_ID==='2c5f7215-d79c-4c86-abfb-e8aac43333d5',
+    HORSEHEAD_GRAPH_CLIENT_SECRET:Boolean(env.HORSEHEAD_GRAPH_CLIENT_SECRET),
+  };
+  return Object.keys(checks).filter(key=>!checks[key]);
+}
+export const outlookDiscoveryEnabled=(env:DiscoveryEnv=process.env)=>outlookDiscoveryBlockers(env).length===0;
 const metaStatus = (error:unknown) => error instanceof GraphError ? 'graph_http_'+error.status : 'read_unavailable';
 
 export async function discoverOutlookMetadata(

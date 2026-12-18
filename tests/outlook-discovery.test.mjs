@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {GraphError, discoverOutlookMetadata, outlookDiscoveryEnabled, resolveApprovedLeadFolders, probeOutlookLeadSources} from '../src/lib/venue/graph.ts';
+import {GraphError, discoverOutlookMetadata, outlookDiscoveryEnabled, outlookDiscoveryBlockers, resolveApprovedLeadFolders, probeOutlookLeadSources} from '../src/lib/venue/graph.ts';
 import {identifyMail,identifyFolderMail} from '../src/lib/venue/intake.ts';
 const env={
  VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/horsehead-staging-integration',
@@ -142,4 +142,11 @@ test('explicit pause overrides old env; an owner start takes precedence',()=>{
  assert.equal(shadowStartValid('invalid'),false);
  assert.equal(shadowStartValid('9999-01-01T00:00:00Z'),false);
  assert.equal(shadowStartValid('2020-01-01T00:00:00Z'),true);
+});
+
+test('blocked discovery identifies fixed configuration keys, never their values',()=>{
+ const result=outlookDiscoveryBlockers({...env,VERCEL_GIT_COMMIT_REF:'another-private-branch',HORSEHEAD_GRAPH_CLIENT_SECRET:'',HORSEHEAD_GRAPH_MAILBOX:'private@example.test'});
+ assert.deepEqual(result,['VERCEL_GIT_COMMIT_REF','HORSEHEAD_GRAPH_MAILBOX','HORSEHEAD_GRAPH_CLIENT_SECRET']);
+ assert.equal(outlookDiscoveryBlockers(env).length,0);
+ assert.equal(JSON.stringify(result).includes('private@example.test'),false);
 });
