@@ -1,4 +1,4 @@
-import type { Mail } from './graph';
+import type { LeadFolderKey, Mail } from './graph';
 
 export const sourceKeys = ['website','outlook','weddingwire','the-knot','eventective','zola','here-comes-the-guide','tripleseat','i-do-society','public-calendar','staff','legacy'] as const;
 export type Source = (typeof sourceKeys)[number];
@@ -52,4 +52,16 @@ export function identifyMail(item: Mail, env: Record<string,string|undefined> = 
   if (hinted || matched.length) return {source:hinted ?? matched[0],email:'',name:''};
   if (address===mailbox || automatic || /^(?:no[-_.]?reply|mailer-daemon|postmaster|bounce)@/i.test(address)) return null;
   return {source:'outlook',email:address,name:item.from?.emailAddress?.name?.slice(0,120) ?? ''};
+}
+
+/** Folder membership is a routing hint, not authorization to reply or contact a relay. */
+export function identifyFolderMail(item:Mail,folder:LeadFolderKey,env:Record<string,string|undefined>=process.env){
+  const identified=identifyMail(item,env);
+  if(!identified)return null;
+  const expected:Record<LeadFolderKey,readonly Source[]>={eventective:['eventective'],website:['website'],weddingpro:['the-knot','weddingwire']};
+  if(expected[folder].includes(identified.source))return identified;
+  // Any other recognized provider stays attributed but is routed to review. Generic traffic
+  // takes the folder's source hint; WeddingPro must not be misattributed to either storefront.
+  const source:Source=identified.source==='outlook'?(folder==='weddingpro'?'outlook':folder):identified.source;
+  return {source,email:'',name:''};
 }

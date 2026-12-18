@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {GraphError, discoverOutlookMetadata, outlookDiscoveryEnabled} from '../src/lib/venue/graph.ts';
-import {identifyMail} from '../src/lib/venue/intake.ts';
+import {GraphError, discoverOutlookMetadata, outlookDiscoveryEnabled, resolveApprovedLeadFolders, probeOutlookLeadSources} from '../src/lib/venue/graph.ts';
+import {identifyMail,identifyFolderMail} from '../src/lib/venue/intake.ts';
 const env={
  VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/horsehead-staging-integration',
  HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:'false',NEXT_PUBLIC_SITE_LIVE:'false',
@@ -76,4 +76,59 @@ test('unverified marketplace domains go to review instead of generic auto-reply'
  assert.deepEqual(identifyMail(item,{}),{source:'eventective',email:'',name:''});
  assert.deepEqual(identifyMail({...item,from:{emailAddress:{address:'alerts@weddingpro.com'}}},{}),{source:'outlook',email:'',name:''});
  assert.equal(identifyMail({...item,from:{emailAddress:{address:'guest@notzola.com'}}},{}).email,'guest@notzola.com');
+});
+
+const scoped={...env,HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID:'wp',HORSEHEAD_GRAPH_CALENDAR_ID:'cal'};
+const fixtureMetadata=()=>({
+ mail:{status:'verified_read_only',truncated:false,entries:[
+  {path:'Inbox',id:'root'},{path:'Inbox / Eventective',id:'ev'},
+  {path:'Inbox / WebSite Leads',id:'web'},{path:'Inbox / Wedding Pro',id:'wp'},
+  {path:'Deleted Items / Wedding Pro',id:'deleted'}]},
+ calendars:{status:'verified_read_only',truncated:false,entries:[{id:'cal',path:'Calendar'}]},
+ mailOutside:'access_denied',calendarOutside:'access_denied'
+});
+test('exact dedicated paths and pinned IDs required; no root inbox or ambiguous duplicate',()=>{
+ const metadata=fixtureMetadata();
+ assert.equal(resolveApprovedLeadFolders(metadata,scoped).ready,true);
+ assert.deepEqual(resolveApprovedLeadFolders(metadata,scoped).folders.map(f=>f.id),['ev','web','wp']);
+ assert.equal(resolveApprovedLeadFolders(metadata,{...scoped,HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID:'root'}).ready,false);
+ assert.equal(resolveApprovedLeadFolders(metadata,{...scoped,HORSEHEAD_GRAPH_CALENDAR_ID:'typo'}).ready,false);
+ metadata.mail.entries.push({path:'Inbox / Wedding Pro',id:'wp2'});
+ assert.equal(resolveApprovedLeadFolders(metadata,scoped).ready,false);
+ assert.equal(resolveApprovedLeadFolders({...fixtureMetadata(),mailOutside:'unexpected_access'},scoped).ready,false);
+});
+test('folder source hints never authorize replies and provider mismatch remains review',()=>{
+ const msg={id:'sample',subject:'Hello',receivedDateTime:'2026-12-17T00:00:00Z',from:{emailAddress:{address:'unknown@example.test'}}};
+ assert.deepEqual(identifyFolderMail(msg,'eventective',{}),{source:'eventective',email:'',name:''});
+ assert.deepEqual(identifyFolderMail(msg,'website',{}),{source:'website',email:'',name:''});
+ assert.deepEqual(identifyFolderMail(msg,'weddingpro',{}),{source:'outlook',email:'',name:''});
+ const relay={...msg,from:{emailAddress:{address:'relay@example.test'}},replyTo:[{emailAddress:{address:'guest@example.test'}}]};
+ const approved={HORSEHEAD_WEDDINGWIRE_SENDERS:'relay@example.test'};
+ assert.equal(identifyFolderMail(relay,'weddingpro',approved).source,'weddingwire');
+ assert.equal(identifyFolderMail(relay,'weddingpro',approved).email,'guest@example.test');
+ assert.equal(identifyFolderMail(relay,'eventective',approved).email,'');
+});
+test('three bounded header samples and calendar view, aggregate only; a failed folder is isolated',async()=>{
+ const calls=[];
+ const read=async url=>{
+  const u=new URL(url);calls.push(u);
+  assert.ok(!u.searchParams.get('$select').includes('body'));
+  if(u.pathname.endsWith('calendarView')){assert.equal(u.searchParams.get('$top'),'1');return {value:[]};}
+  assert.equal(u.searchParams.get('$top'),'10');assert.match(u.pathname,/mailFolders\/(ev|web|wp)\/messages$/);
+  if(u.pathname.includes('/web/'))throw new GraphError(429);
+  return {value:[{id:'opaque',subject:'Private subject',from:{emailAddress:{address:'private@example.test'}},receivedDateTime:'2026-12-17T00:00:00Z'}, {id:'draft',isDraft:true}]};
+ };
+ const r=await probeOutlookLeadSources(fixtureMetadata(),(mail,key)=>identifyFolderMail(mail,key,{}),read,scoped);
+ assert.equal(r.ready,false);assert.equal(r.calendarStatus,'verified_read_only');assert.equal(calls.length,4);
+ assert.deepEqual(r.folders.map(f=>[f.key,f.status,f.review,f.ignored]),[
+ ['eventective','verified_read_only',1,1],['website','graph_http_429',0,0],['weddingpro','verified_read_only',1,1]]);
+ assert.ok(!JSON.stringify(r).includes('private@example.test')&&!JSON.stringify(r).includes('Private subject')&&!JSON.stringify(r).includes('opaque'));
+});
+test('no message or calendar-view request when isolated scope not established',async()=>{
+ let calls=0;const r=await probeOutlookLeadSources({...fixtureMetadata(),calendarOutside:'unexpected_access'},()=>null,async()=>{calls++;},scoped);
+ assert.equal(calls,0);assert.equal(r.ready,false);
+});
+test('all three folders and calendar can verify with empty samples',async()=>{
+ const r=await probeOutlookLeadSources(fixtureMetadata(),()=>null,async()=>({value:[]}),scoped);
+ assert.equal(r.ready,true);assert.equal(r.folders.length,3);
 });

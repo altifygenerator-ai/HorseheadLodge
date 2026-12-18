@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock } from './db';
-import { calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, projectTour, removeTour, sendDraft } from './graph';
+import { calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, outlookDiscoveryEnabled, previewLeadFolders, projectTour, removeTour, sendDraft } from './graph';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, readOffer, recordInquiry, tourTime, uuidValid } from './operations';
 import { composeReply } from './concierge';
-import { identifyMail } from './intake';
+import { identifyFolderMail, identifyMail } from './intake';
+import type { LeadFolderKey } from './graph';
 import { deliverSms } from './sms';
 import { followUpDays, followUpCopy } from './followups';
 
@@ -21,20 +22,41 @@ export async function pollMailbox() {
   if (!graphConfigured() || !process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID || !process.env.HORSEHEAD_INBOX_START_AT) return 0;
   const initial = new Date(process.env.HORSEHEAD_INBOX_START_AT);
   if (!Number.isFinite(+initial)) throw new Error('Invalid inbox start date.');
-  const [cursor] = await database()<{ value: string }[]>`select value from venue_state where key='inbox_cursor'`;
-  const since = new Date(Math.max(+initial, cursor ? Date.parse(cursor.value) - 15 * 60 * 1000 : +initial));
+  if(process.env.VERCEL_ENV==='preview'){
+    if(!outlookDiscoveryEnabled()||process.env.HORSEHEAD_SMS_MODE!=='shadow')throw Error('Preview Outlook intake disabled.');
+    const folders=await previewLeadFolders();
+    // An isolated cursor for each physical folder, so failure does not advance the others.
+    const results=await Promise.allSettled(folders.map(f=>pollFolder(initial,f.id,f.key)));
+    if(results.some(r=>r.status==='rejected'))throw Error('One or more Outlook folders need review.');
+    return results.reduce((n,r)=>n+(r.status==='fulfilled'?r.value:0),0);
+  }
+  // Existing single-folder non-preview behavior is unchanged pending production approval.
+  return pollFolder(initial,process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID);
+}
+
+async function pollFolder(initial:Date,folder:string,key?:LeadFolderKey) {
+  const cursorKey=key?'inbox_cursor:'+key+':'+folder:'inbox_cursor';
+  const [cursor] = await database()<{ value: string }[]>`select value from venue_state where key=${cursorKey}`;
+  const previous=cursor?Date.parse(cursor.value):+initial;
+  if(!Number.isFinite(previous))throw Error('Invalid inbox cursor.');
+  const since = new Date(Math.max(+initial, previous - 15 * 60 * 1000));
   const cursorEnd = new Date();
-  const messages = (await inbox(since)).sort((a,b) => Date.parse(a.receivedDateTime) - Date.parse(b.receivedDateTime));
+  const messages = (await inbox(since,folder)).sort((a,b) => Date.parse(a.receivedDateTime) - Date.parse(b.receivedDateTime));
   let count = 0;
   for (const item of messages) {
-    const from = identifyMail(item);
+    if(!item.id||!Number.isFinite(Date.parse(item.receivedDateTime)))throw Error('Invalid Outlook message metadata.');
+    if(Date.parse(item.receivedDateTime)<+initial)continue;
+    const from = key?identifyFolderMail(item,key):identifyMail(item);
     if (!from) continue;
     if (!from.email) {
       await database().begin(async tx => {
-        const [receipt] = await tx`insert into venue_receipts(event_id) values (${'marketplace:' + item.id})
+        const [existing] = await tx`select id from venue_messages where external_id=${'outlook:'+item.id}`;
+        const [legacy] = await tx`select event_id from venue_receipts where event_id=${'marketplace:'+item.id}`;
+        if(existing||legacy)return;
+        const [receipt] = await tx`insert into venue_receipts(event_id) values (${'outlook:' + item.id})
           on conflict do nothing returning event_id`;
         if (!receipt) return;
-        await activity(tx, null, 'marketplace_needs_recipient', { source: from.source });
+        await activity(tx, null, 'marketplace_needs_recipient', { source: from.source, ...(key?{folder:key}:{}) });
         await enqueue(tx, 'sender-review:' + item.id, 'email', null, {
           template: 'staff', subject: 'Review a ' + from.source + ' inquiry',
           text: 'The inquiry did not provide a verified guest reply address. Check the inquiry folder in Outlook.',
@@ -46,7 +68,7 @@ export async function pollMailbox() {
     if (body && await recordInquiry({ ...from, body, id: 'outlook:' + item.id, outlookId: item.id,
       subject: (item.subject ?? 'Your Horsehead Lake Lodge inquiry').slice(0, 180), receivedAt: new Date(item.receivedDateTime) })) count++;
   }
-  await database()`insert into venue_state(key,value) values ('inbox_cursor',${cursorEnd.toISOString()})
+  await database()`insert into venue_state(key,value) values (${cursorKey},${cursorEnd.toISOString()})
     on conflict (key) do update set value=greatest(venue_state.value,excluded.value)`;
   return count;
 }

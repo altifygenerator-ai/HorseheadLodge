@@ -81,18 +81,23 @@ const calendar = () => mailbox() + '/calendars/' + encodeURIComponent(process.en
 
 async function list<T>(url: string, limit: number) {
   const results: T[] = [];
+  const collection=new URL(url), seen=new Set<string>();
   let next: string | undefined = url;
   while (next && results.length < limit) {
-    const page: { value: T[]; '@odata.nextLink'?: string } = await graph(next);
+    const pageUrl=new URL(next);
+    if(pageUrl.origin!==collection.origin||pageUrl.pathname!==collection.pathname||seen.has(pageUrl.href)||seen.size>=40)
+      throw Error('Invalid Graph continuation.');
+    seen.add(pageUrl.href);
+    const page: { value: T[]; '@odata.nextLink'?: string } = await graph(pageUrl.href);
+    if(!Array.isArray(page.value))throw Error('Invalid Graph response.');
     results.push(...page.value);
     next = page['@odata.nextLink'];
   }
-  if (next) throw new Error('The Graph result exceeded the configured limit.');
+  if (next||results.length>limit) throw new Error('The Graph result exceeded the configured limit.');
   return results;
 }
 
-export async function inbox(since: Date) {
-  const folder = process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID;
+export async function inbox(since: Date, folder=process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID) {
   if (!folder) throw new Error('An Outlook inquiry folder is required.');
   const params = new URLSearchParams({
     '$filter': 'receivedDateTime ge ' + since.toISOString(),
@@ -252,4 +257,73 @@ export async function discoverOutlookMetadata(
     outsideScope('mailFolders',mail),outsideScope('calendars',calendars),
   ]);
   return {mail,calendars,mailOutside,calendarOutside};
+}
+
+/** The owner approved these three existing Inbox children, never the whole mailbox. */
+export const approvedLeadFolders = [
+  {key:'eventective',path:'Inbox / Eventective'},
+  {key:'website',path:'Inbox / WebSite Leads'},
+  {key:'weddingpro',path:'Inbox / Wedding Pro'},
+] as const;
+export type LeadFolderKey=(typeof approvedLeadFolders)[number]['key'];
+type OutlookMetadata=Awaited<ReturnType<typeof discoverOutlookMetadata>>;
+export function resolveApprovedLeadFolders(metadata:OutlookMetadata,env:DiscoveryEnv=process.env) {
+  const isolated=metadata.mail.status==='verified_read_only'&&metadata.calendars.status==='verified_read_only'&&
+    metadata.mailOutside==='access_denied'&&metadata.calendarOutside==='access_denied';
+  const folders=approvedLeadFolders.map(folder=>{
+    const matches=metadata.mail.entries.filter(row=>row.path===folder.path);
+    return {...folder,id:matches.length===1?matches[0].id:null};
+  });
+  const complete=isolated&&!metadata.mail.truncated&&folders.every(folder=>folder.id)&&
+    new Set(folders.map(folder=>folder.id)).size===folders.length;
+  const primaryMatch=Boolean(env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID&&
+    folders.find(folder=>folder.key==='weddingpro')?.id===env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID);
+  const calendarMatch=Boolean(env.HORSEHEAD_GRAPH_CALENDAR_ID&&!metadata.calendars.truncated&&
+    metadata.calendars.entries.some(row=>row.id===env.HORSEHEAD_GRAPH_CALENDAR_ID));
+  return {isolated,folders,complete,primaryMatch,calendarMatch,ready:complete&&primaryMatch&&calendarMatch};
+}
+
+type SampleClassifier=(item:Mail,key:LeadFolderKey)=>{source:string;email:string}|null;
+type FolderProbe={key:LeadFolderKey;status:string;sampled:number;review:number;eligible:number;ignored:number;sources:Record<string,number>};
+export async function probeOutlookLeadSources(metadata:OutlookMetadata, classify:SampleClassifier,
+  read:DiscoveryReader=(url)=>graph<unknown>(url),env:DiscoveryEnv=process.env) {
+  if(!outlookDiscoveryEnabled(env)) throw Error('Outlook probe disabled.');
+  const resolved=resolveApprovedLeadFolders(metadata,env);
+  const target=base+'/users/'+encodeURIComponent(env.HORSEHEAD_GRAPH_MAILBOX!);
+  const folders=await Promise.all(resolved.folders.map(async(folder):Promise<FolderProbe>=>{
+    const check:FolderProbe={key:folder.key,status:'not_tested',sampled:0,review:0,eligible:0,ignored:0,sources:{}};
+    if(!resolved.isolated||!resolved.complete||!folder.id)return check;
+    try{
+      // Bounded header-only sample; no body, raw header, sender, subject or message ID is returned or persisted.
+      const params=new URLSearchParams({'$select':'id,subject,receivedDateTime,from,replyTo,isDraft,internetMessageHeaders',
+        '$top':'10','$orderby':'receivedDateTime desc'});
+      const raw=await read(target+'/mailFolders/'+encodeURIComponent(folder.id)+'/messages?'+params) as {value?:unknown};
+      if(!Array.isArray(raw.value)||raw.value.length>10)throw Error('Invalid sample.');
+      for(const item of raw.value){
+        const result=classify(item as Mail,folder.key);
+        check.sampled++;
+        if(!result){check.ignored++;continue;}
+        if(result.email)check.eligible++;else check.review++;
+        check.sources[result.source]=(check.sources[result.source]??0)+1;
+      }
+      check.status='verified_read_only';
+    }catch(error){check.status=metaStatus(error);check.sampled=check.review=check.eligible=check.ignored=0;check.sources={};}
+    return check;
+  }));
+  let calendarStatus='not_tested';
+  if(resolved.isolated&&resolved.calendarMatch)try{
+    const start=new Date(),end=new Date(+start+7*86400000);
+    const params=new URLSearchParams({startDateTime:start.toISOString(),endDateTime:end.toISOString(),'$select':'id,start,end,showAs,isCancelled','$top':'1'});
+    const raw=await read(target+'/calendars/'+encodeURIComponent(env.HORSEHEAD_GRAPH_CALENDAR_ID!)+'/calendarView?'+params) as {value?:unknown};
+    if(!Array.isArray(raw.value)||raw.value.length>1)throw Error('Invalid calendar sample.');
+    calendarStatus='verified_read_only';
+  }catch(error){calendarStatus=metaStatus(error);}
+  return {folders,calendarStatus,primaryMatch:resolved.primaryMatch,calendarMatch:resolved.calendarMatch,
+    ready:resolved.ready&&folders.every(f=>f.status==='verified_read_only')&&calendarStatus==='verified_read_only'};
+}
+
+export async function previewLeadFolders() {
+  const resolved=resolveApprovedLeadFolders(await discoverOutlookMetadata());
+  if(!resolved.ready)throw Error('Approved Outlook folders or calendar did not match; review discovery.');
+  return resolved.folders.map(f=>({key:f.key,id:f.id!}));
 }

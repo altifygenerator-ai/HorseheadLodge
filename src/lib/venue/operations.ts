@@ -31,6 +31,13 @@ export async function recordInquiry(input: {
   return database().begin(async tx => {
     const [seen] = await tx`select id from venue_messages where external_id = ${input.id}`;
     if (seen) return false;
+    if(input.outlookId&&input.id==='outlook:'+input.outlookId){
+      // A moved message or previously review-only notification must not trigger a second response.
+      const [legacy]=await tx`select event_id from venue_receipts where event_id=${'marketplace:'+input.outlookId}`;
+      if(legacy)return false;
+      const [receipt]=await tx`insert into venue_receipts(event_id) values(${input.id}) on conflict do nothing returning event_id`;
+      if(!receipt)return false;
+    }
     const lead = await upsertLead(tx, input.email, input.name, input.source);
     const [message] = await tx<{ id: string }[]>`
       insert into venue_messages(external_id,lead_id,source,body,subject,outlook_id,received_at)
