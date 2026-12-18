@@ -109,7 +109,7 @@ export async function inbox(since: Date, folder=process.env.HORSEHEAD_GRAPH_INQU
   if (!folder) throw new Error('An Outlook inquiry folder is required.');
   const params = new URLSearchParams({
     '$filter': 'receivedDateTime ge ' + since.toISOString() + (until?' and receivedDateTime lt '+until.toISOString():''),
-    '$select': 'id,conversationId,internetMessageId,hasAttachments,subject,body,receivedDateTime,from,replyTo,isDraft,internetMessageHeaders',
+    '$select': until?'id,conversationId,internetMessageId,hasAttachments,subject,body,receivedDateTime,from,isDraft':'id,conversationId,internetMessageId,hasAttachments,subject,body,receivedDateTime,from,replyTo,isDraft,internetMessageHeaders',
     '$top': '50',
   });
   return list<Mail>(mailbox() + '/mailFolders/' + encodeURIComponent(folder) + '/messages?' + params, 1000);
@@ -387,4 +387,13 @@ export async function threadActivity(id:string,received:Date,known?:string){
  };
  const stop=await check('sentitems')?'Staff replied':await check('inbox')?'Inbox reply':null;
  return {thread,mid:message.internetMessageId,stop};
+}
+
+export async function archivedReplies(folder:'inbox'|'sentitems',thread:string){
+ if(process.env.VERCEL_ENV!=='preview'||!thread||thread.length>512)throw Error('Invalid thread');
+ const params=new URLSearchParams({'$filter':"conversationId eq '"+thread.replaceAll("'","''")+"'",
+ '$select':'id,conversationId,internetMessageId,hasAttachments,subject,body,receivedDateTime,from,isDraft','$top':'50'});
+ const rows=await list<Mail>(mailbox()+'/mailFolders/'+folder+'/messages?'+params,200);
+ if(rows.some(m=>m.conversationId!==thread))throw Error('Unexpected conversation');
+ return rows;
 }

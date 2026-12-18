@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock } from './db';
-import { calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, previewLeadFolders, projectTour, removeTour, sendDraft } from './graph';
+import { archivedReplies, calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, previewLeadFolders, projectTour, removeTour, sendDraft } from './graph';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, readOffer, recordInquiry, tourTime, uuidValid } from './operations';
 import { composeReply, screen } from './concierge';
 import { identifyFolderMail, identifyMail } from './intake';
@@ -54,12 +54,14 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
     const busy=await syncWindows();
     await checkThreads();
     // Only the verified preview selection can enter the history path.
+    const deadline=Date.now()+24000;
     const archived=await Promise.allSettled(folders.map(async f=>{
       try{
         await archiveFolder(f.id,f.key,false);
         await health('history_recent_'+f.key,'checked');
-        try{await archiveFolder(f.id,f.key,true);}
-        catch{await archiveFolder(f.id,f.key,true,7);}
+        for(let page=0;page<22&&Date.now()<deadline;page++){
+          if(!await archiveFolder(f.id,f.key,true,14))break;
+        }
         await health('history_range_'+f.key,'checked');
       }catch(err){
         const e=err as {code?:string;status?:number;message?:string};
@@ -69,6 +71,24 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
         throw Error('History unavailable');
       }
     }));
+    if(Date.now()<deadline+4000){
+      try{
+        const recent=await database()<{thread_id:string}[]>`select distinct thread_id from pms_private.outlook_capture where thread_id is not null and received_at>now()-interval '30 days' order by thread_id limit 4`;
+        for(const {thread_id} of recent){
+          if(Date.now()>deadline+6500)throw Error('Thread budget');
+          await Promise.all((['inbox','sentitems'] as const).map(async folder=>{
+            const replies=await archivedReplies(folder,thread_id);
+            for(const m of replies){
+              if(m.isDraft)continue;
+              if(!m.id||!Number.isFinite(Date.parse(m.receivedDateTime)))throw Error('Invalid reply');
+              await database()`insert into pms_private.outlook_history(message_id,folder,thread_id,internet_id,received_at,sender,subject,body_text,has_attachments)
+              values(${m.id},${folder},${thread_id},${m.internetMessageId??null},${new Date(m.receivedDateTime)},${m.from?.emailAddress?.address??null},${m.subject??null},${m.body?.content??null},${m.hasAttachments??null}) on conflict(message_id) do nothing`;
+            }
+          }));
+        }
+        await health('history_replies','checked '+recent.length);
+      }catch{await health('history_replies','review');archived.push({status:'rejected',reason:'reply check'});}
+    }
     await health('outlook_history_last',archived.some(r=>r.status==='rejected')?'review':'checked');
     await database()`update pms_private.outlook_run set finished_at=now(),outcome='checked',imported=${imported},busy=${busy} where id=${run.id}`;
     if(archived.some(r=>r.status==='rejected'))throw Error('History review');
@@ -374,7 +394,7 @@ async function archiveFolder(folder:string,key:LeadFolderKey,backfill:boolean,da
  const now=new Date();
  const end=backfill&&cursor?cursor.before_at:now;
  const start=new Date(Math.max(Date.UTC(2025,4,1),+end-(backfill?days:2)*86400000));
- if(+start>=+end)return;
+ if(+start>=+end)return false;
  const rows=(await inbox(start,folder,backfill?end:undefined)).filter(m=>!m.isDraft&&!(Date.parse(m.receivedDateTime)>=+end)).map(m=>{
    const received=Date.parse(m.receivedDateTime);
    if(!m.id||!Number.isFinite(received)||received<+start||received>=+end)throw Error('History interval mismatch');
@@ -392,4 +412,5 @@ async function archiveFolder(folder:string,key:LeadFolderKey,backfill:boolean,da
    if(backfill)await tx`insert into pms_private.outlook_history_cursor(folder,before_at) values(${folder},${start})
       on conflict(folder) do update set before_at=least(outlook_history_cursor.before_at,excluded.before_at)`;
  });
+ return true;
 }
