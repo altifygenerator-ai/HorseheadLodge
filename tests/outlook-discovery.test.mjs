@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {GraphError, discoverOutlookMetadata, outlookDiscoveryEnabled, outlookDiscoveryBlockers, resolveApprovedLeadFolders, probeOutlookLeadSources} from '../src/lib/venue/graph.ts';
+import {GraphError, discoverOutlookMetadata, outlookDiscoveryEnabled, outlookDiscoveryBlockers, resolveApprovedLeadFolders, probeOutlookLeadSources, approvedPreviewSelection, parsePreviewSelection} from '../src/lib/venue/graph.ts';
 import {identifyMail,identifyFolderMail} from '../src/lib/venue/intake.ts';
 const env={
  VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/horsehead-staging-integration',
@@ -149,4 +149,31 @@ test('blocked discovery identifies fixed configuration keys, never their values'
  assert.deepEqual(result,['VERCEL_GIT_COMMIT_REF','HORSEHEAD_GRAPH_MAILBOX','HORSEHEAD_GRAPH_CLIENT_SECRET']);
  assert.equal(outlookDiscoveryBlockers(env).length,0);
  assert.equal(JSON.stringify(result).includes('private@example.test'),false);
+});
+
+test('verified discovery pins the exact three IDs and unique default calendar rather than copied text',async()=>{
+ const metadata=fixtureMetadata();
+ metadata.calendars.entries[0].isDefault=true;
+ const wrong={...scoped,HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID:'bad',HORSEHEAD_GRAPH_CALENDAR_ID:'bad'};
+ const selected=approvedPreviewSelection(metadata,wrong);
+ assert.deepEqual(selected,{folders:{eventective:'ev',website:'web',weddingpro:'wp'},calendarId:'cal'});
+ const calls=[];
+ const probe=await probeOutlookLeadSources(metadata,()=>null,async url=>{calls.push(url);return {value:[]};},wrong,selected);
+ assert.equal(probe.ready,true);
+ assert.ok(calls.some(url=>url.includes('/calendars/cal/calendarView')));
+ metadata.mail.entries.find(x=>x.path==='Inbox / Eventective').id='changed';
+ assert.equal(resolveApprovedLeadFolders(metadata,wrong,selected).ready,false);
+ metadata.calendars.entries[0].isDefault=false;
+ assert.equal(approvedPreviewSelection(metadata,wrong),null);
+ assert.equal(resolveApprovedLeadFolders(metadata,wrong,selected).ready,false);
+});
+test('cannot derive a selection from ambiguous default, incomplete metadata or scope failure',()=>{
+ const metadata=fixtureMetadata();metadata.calendars.entries[0].isDefault=true;
+ metadata.calendars.entries.push({id:'another',path:'Calendar2',isDefault:true});
+ assert.equal(approvedPreviewSelection(metadata,scoped),null);
+ metadata.calendars.entries.pop();
+ assert.equal(approvedPreviewSelection({...metadata,mailOutside:'unexpected_access'},scoped),null);
+ assert.equal(approvedPreviewSelection({...metadata,mail:{...metadata.mail,truncated:true}},scoped),null);
+ assert.equal(approvedPreviewSelection(metadata,{...scoped,VERCEL_ENV:'production'}),null);
+ assert.equal(parsePreviewSelection({folders:{eventective:'a',website:'a',weddingpro:'b'},calendarId:'c'}),null);
 });

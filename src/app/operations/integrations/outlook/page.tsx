@@ -2,11 +2,13 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { currentStaff } from '@/lib/venue/access';
-import { discoverOutlookMetadata, outlookDiscoveryBlockers, probeOutlookLeadSources } from '@/lib/venue/graph';
+import { discoverOutlookMetadata, outlookDiscoveryBlockers, probeOutlookLeadSources, approvedPreviewSelection } from '@/lib/venue/graph';
 import { identifyFolderMail } from '@/lib/venue/intake';
 import { database } from '@/lib/venue/db';
 import { previewShadowAllowed,previewShadowStart } from '@/lib/venue/outlook-shadow';
 import { startCapture,pauseCapture,pollCapture } from './actions';
+import {readPreviewSelection,pinPreviewSelection} from '@/lib/venue/outlook-selection';
+import type {PreviewOutlookSelection} from '@/lib/venue/graph';
 
 export const dynamic='force-dynamic';
 export const maxDuration=60;
@@ -21,10 +23,19 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
  let result:Awaited<ReturnType<typeof discoverOutlookMetadata>>|null=null;
  let probes:Awaited<ReturnType<typeof probeOutlookLeadSources>>|null=null;
  let readFailed=false;
+ let selection:PreviewOutlookSelection|null=null;
+ let selectionStatus='not_tested';
  if(enabled)try{
   result=await discoverOutlookMetadata();
-  probes=await probeOutlookLeadSources(result,identifyFolderMail);
- }catch{readFailed=true;}
+  selection=await readPreviewSelection();
+  const wasPinned=Boolean(selection);
+  const candidate=selection??approvedPreviewSelection(result);
+  probes=await probeOutlookLeadSources(result,identifyFolderMail,undefined,process.env,candidate);
+  if(candidate&&probes.ready){
+   selection=wasPinned?candidate:await pinPreviewSelection(candidate);
+   selectionStatus='verified_pinned';
+  }else {selectionStatus=wasPinned?'pinned_needs_review':'selection_needs_review';probes={...probes,ready:false};}
+ }catch{readFailed=true;probes=null;selectionStatus='selection_unavailable';}
  // Record status even when configuration blocks Graph, but only on the approved preview.
  // Never store environment values, samples or guest information.
  const staging=process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration';
@@ -33,6 +44,7 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
  if(staging)try{
   const checks:Record<string,string>={
    outlook_ui_revision:revision,
+   outlook_probe_selection:selectionStatus,
    outlook_probe_gate:enabled?'configured':blockers.join(', '),
    outlook_probe_scope:result?.mailOutside==='access_denied'&&result?.calendarOutside==='access_denied'?'verified':'review',
    outlook_probe_primary_folder:probes?.primaryMatch?'matched':'not_matched',
@@ -54,8 +66,8 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
   reviews=await database()<typeof reviews>`select payload->>'source' as source,payload->>'folder' as folder,payload->>'subject' as subject,
     payload->>'receivedAt' as received_at from venue_activity where kind='marketplace_needs_recipient' and payload ? 'folder' order by created_at desc limit 20`;
  }catch{historyStorage=false;}
- const selectedFolder=process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID;
- const selectedCalendar=process.env.HORSEHEAD_GRAPH_CALENDAR_ID;
+ const selectedFolder=selection?.folders.weddingpro??process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID;
+ const selectedCalendar=selection?.calendarId??process.env.HORSEHEAD_GRAPH_CALENDAR_ID;
  const scopeVerified=result?.mailOutside==='access_denied'&&result?.calendarOutside==='access_denied';
  return <section className="content-width venue-tool">
   <Link href="/operations/integrations">Back to integration diagnostics</Link>
@@ -70,6 +82,8 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
    {capture==='review'&&<p role="status">Capture needs review. Check the connection and per-folder results.</p>}
    {blockers.length>0&&<p role="status">Discovery blocked by: {blockers.join(', ')}. Check those variables in the approved Preview environment.</p>}
    {enabled&&!previewShadowAllowed()&&<p role="status">HORSEHEAD_SMS_MODE must be shadow.</p>}
+   {selectionStatus==='verified_pinned'&&<p role="status">The three approved folders and default Horsehead calendar are verified and pinned directly from Outlook. No ID copying is required.</p>}
+   {selectionStatus==='pinned_needs_review'&&<p role="status">A previously pinned folder or calendar changed. Capture is blocked until reviewed; IDs are not automatically replaced.</p>}
    {readFailed&&<p role="status">The Outlook read failed. Try refreshing the diagnostic.</p>}
    {enabled&&!probes?.ready&&!readFailed&&<p role="status">The folder, mailbox isolation or calendar checks have not passed. Review the results below.</p>}
    {staging&&!saved&&<p role="status">The diagnostic could not be saved to the staging database.</p>}
@@ -101,8 +115,8 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
     <span>{folder.status.replaceAll('_',' ')} · {folder.sampled} sampled · {folder.review} require review · {folder.eligible} match configured sender rules · {folder.ignored} ignored</span>
     {Object.keys(folder.sources).length>0&&<span>{Object.entries(folder.sources).map(([source,n])=>source+': '+n).join(' · ')}</span>}
    </li>)}</ul>
-   <p>Wedding Pro folder ID: {probes.primaryMatch?'matches':'does not match'} configured ID.</p>
-   <p>Calendar ID: {probes.calendarMatch?'matches':'does not match'} configured ID. Calendar view: {probes.calendarStatus.replaceAll('_',' ')}.</p>
+   <p>Wedding Pro folder ID: {probes.primaryMatch?'matches':'does not match'} the approved selection.</p>
+   <p>Calendar ID: {probes.calendarMatch?'matches':'does not match'} the approved selection. Calendar view: {probes.calendarStatus.replaceAll('_',' ')}.</p>
    <p role="status">{probes.ready?'All three lead folders and the calendar passed read-only checks.':'One or more connection checks require review.'} {saved?'Diagnostic result saved.':'Diagnostic storage unavailable.'}</p>
 
   </>}
@@ -115,6 +129,6 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
   {result.calendars.truncated&&<p>Calendar discovery reached its safety limit. The list is incomplete.</p>}
   {result.calendars.entries.length?<ul className="venue-windows">{result.calendars.entries.map(calendar=><li key={calendar.id}><strong>{calendar.name}{calendar.isDefault?' (default)':''}{calendar.id===selectedCalendar?' (configured)':''}</strong><span style={{overflowWrap:'anywhere'}}>{calendar.id}</span></li>)}</ul>:<p>No calendar metadata returned.</p>}
   </>}
-  <p>Use the selected folder and calendar IDs only in the staging environment. Shadow capture changes PMS staging state; it does not change Outlook configuration.</p>
+  <p>Verified selections are saved only in staging. Shadow capture changes PMS staging state; it does not change Outlook configuration.</p>
  </section>;
 }

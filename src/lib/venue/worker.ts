@@ -21,7 +21,7 @@ const base = () => (process.env.HORSEHEAD_PUBLIC_URL || 'https://horseheadlakelo
 const workerMode = () => process.env.VERCEL_ENV !== 'preview' && process.env.HORSEHEAD_SEND_MODE === 'live' ? 'live' : 'shadow';
 
 export async function pollMailbox() {
-  if (!graphConfigured() || !process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID) return 0;
+  if (!graphConfigured()) return 0;
   if(process.env.VERCEL_ENV==='preview'){
     if(!previewShadowAllowed())throw Error('Preview Outlook intake disabled.');
     const start=await previewShadowStart();
@@ -47,7 +47,7 @@ export async function pollMailbox() {
     return results.reduce((n,r)=>n+(r.status==='fulfilled'?r.value:0),0);
   }
   // Existing single-folder non-preview behavior is unchanged pending production approval.
-  if(!process.env.HORSEHEAD_INBOX_START_AT)return 0;
+  if(!process.env.HORSEHEAD_INBOX_START_AT||!process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID)return 0;
   const initial=new Date(process.env.HORSEHEAD_INBOX_START_AT);
   if(!Number.isFinite(+initial))throw Error('Invalid inbox start date.');
   return (await pollFolder(initial,process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID)).imported;

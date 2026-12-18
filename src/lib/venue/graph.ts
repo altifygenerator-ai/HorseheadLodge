@@ -33,7 +33,7 @@ export const graphConfigured = () => Boolean(
   process.env.HORSEHEAD_GRAPH_CLIENT_ID && process.env.HORSEHEAD_GRAPH_CLIENT_SECRET &&
   process.env.HORSEHEAD_GRAPH_TENANT_ID && process.env.HORSEHEAD_GRAPH_MAILBOX,
 );
-export const calendarConfigured = () => graphConfigured() && Boolean(process.env.HORSEHEAD_GRAPH_CALENDAR_ID);
+export const calendarConfigured = () => graphConfigured() && (Boolean(process.env.HORSEHEAD_GRAPH_CALENDAR_ID)||outlookDiscoveryEnabled());
 
 async function accessToken() {
   if (token && token.expires > Date.now()) return token.value;
@@ -77,7 +77,13 @@ async function graph<T = undefined>(url: string, method = 'GET', body?: object):
 }
 
 const mailbox = () => base + '/users/' + encodeURIComponent(process.env.HORSEHEAD_GRAPH_MAILBOX!);
-const calendar = () => mailbox() + '/calendars/' + encodeURIComponent(process.env.HORSEHEAD_GRAPH_CALENDAR_ID!);
+const calendar = async () => {
+  // The owner-reviewed Preview selection supersedes only the staging ID; production retains its configured ID.
+  const selection=outlookDiscoveryEnabled()?await (await import('./outlook-selection')).readPreviewSelection():null;
+  const id=selection?.calendarId??process.env.HORSEHEAD_GRAPH_CALENDAR_ID;
+  if(!id)throw Error('A verified Outlook calendar is required.');
+  return mailbox()+'/calendars/'+encodeURIComponent(id);
+};
 
 async function list<T>(url: string, limit: number) {
   const results: T[] = [];
@@ -113,14 +119,14 @@ export async function busyTimes(start: Date, end: Date) {
     startDateTime: start.toISOString(), endDateTime: end.toISOString(),
     '$top': '100', '$select': 'id,start,end,isCancelled,showAs',
   });
-  const items = await list<Busy>(calendar() + '/calendarView?' + params, 1000);
+  const items = await list<Busy>((await calendar()) + '/calendarView?' + params, 1000);
   const utc = (s: string) => new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(s) ? s : s + 'Z');
   return items.filter(e => !e.isCancelled && e.showAs !== 'free')
     .map(e => ({ id:e.id, start: utc(e.start.dateTime), end: utc(e.end.dateTime) }));
 }
 
 export async function projectTour(tour: { id: string; starts_at: Date; ends_at: Date }) {
-  return graph<{ id: string }>(calendar() + '/events', 'POST', {
+  return graph<{ id: string }>((await calendar()) + '/events', 'POST', {
     subject: 'Horsehead Lake Lodge tour',
     start: { dateTime: tour.starts_at.toISOString().slice(0, -1), timeZone: 'UTC' },
     end: { dateTime: tour.ends_at.toISOString().slice(0, -1), timeZone: 'UTC' },
@@ -175,7 +181,7 @@ export async function findTourEvents(start:Date,end:Date) {
   if(!calendarConfigured())throw Error('Calendar is not authorized.');
   const params=new URLSearchParams({startDateTime:start.toISOString(),endDateTime:end.toISOString(),
     '$select':'id,subject,start,end,isCancelled,showAs','$top':'100'});
-  const items=await list<Busy&{subject?:string}>(calendar()+'/calendarView?'+params,1000);
+  const items=await list<Busy&{subject?:string}>((await calendar())+'/calendarView?'+params,1000);
   const utc=(s:string)=>new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(s)?s:s+'Z');
   return items.filter(e=>!e.isCancelled).map(e=>({id:e.id,subject:e.subject??'',start:utc(e.start.dateTime),end:utc(e.end.dateTime)}));
 }
@@ -276,7 +282,17 @@ export const approvedLeadFolders = [
 ] as const;
 export type LeadFolderKey=(typeof approvedLeadFolders)[number]['key'];
 type OutlookMetadata=Awaited<ReturnType<typeof discoverOutlookMetadata>>;
-export function resolveApprovedLeadFolders(metadata:OutlookMetadata,env:DiscoveryEnv=process.env) {
+export type PreviewOutlookSelection={folders:Record<LeadFolderKey,string>;calendarId:string};
+const validId=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=2048&&!/\s/.test(v);
+export function parsePreviewSelection(value:unknown):PreviewOutlookSelection|null{
+  if(!value||typeof value!=='object')return null;
+  const v=value as Partial<PreviewOutlookSelection>;
+  if(!v.folders||typeof v.folders!=='object'||!validId(v.calendarId))return null;
+  const {eventective,website,weddingpro}=v.folders;
+  if(![eventective,website,weddingpro].every(validId)||new Set([eventective,website,weddingpro]).size!==3)return null;
+  return {folders:{eventective,website,weddingpro},calendarId:v.calendarId};
+}
+export function resolveApprovedLeadFolders(metadata:OutlookMetadata,env:DiscoveryEnv=process.env,selection?:PreviewOutlookSelection|null) {
   const isolated=metadata.mail.status==='verified_read_only'&&metadata.calendars.status==='verified_read_only'&&
     metadata.mailOutside==='access_denied'&&metadata.calendarOutside==='access_denied';
   const folders=approvedLeadFolders.map(folder=>{
@@ -285,23 +301,37 @@ export function resolveApprovedLeadFolders(metadata:OutlookMetadata,env:Discover
   });
   const complete=isolated&&!metadata.mail.truncated&&folders.every(folder=>folder.id)&&
     new Set(folders.map(folder=>folder.id)).size===folders.length;
-  const primaryMatch=Boolean(env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID&&
-    folders.find(folder=>folder.key==='weddingpro')?.id===env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID);
-  const calendarMatch=Boolean(env.HORSEHEAD_GRAPH_CALENDAR_ID&&!metadata.calendars.truncated&&
-    metadata.calendars.entries.some(row=>row.id===env.HORSEHEAD_GRAPH_CALENDAR_ID));
-  return {isolated,folders,complete,primaryMatch,calendarMatch,ready:complete&&primaryMatch&&calendarMatch};
+  const primaryId=selection?.folders.weddingpro??env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID;
+  const calendarId=selection?.calendarId??env.HORSEHEAD_GRAPH_CALENDAR_ID;
+  const primaryMatch=Boolean(primaryId&&folders.find(folder=>folder.key==='weddingpro')?.id===primaryId);
+  const allPinnedMatch=selection?folders.every(folder=>folder.id===selection.folders[folder.key]):true;
+  const calendarMatch=Boolean(calendarId&&!metadata.calendars.truncated&&
+    metadata.calendars.entries.some(row=>row.id===calendarId&&(!selection||row.isDefault===true)));
+  return {isolated,folders,complete,primaryMatch,allPinnedMatch,calendarMatch,ready:complete&&primaryMatch&&allPinnedMatch&&calendarMatch};
+}
+
+/** Owner has approved the three exact Inbox children and the unique default contact calendar.
+ * This returns a candidate only; a full probe must pass and the owner page must pin it once.
+ * A stored selection is never replaced automatically.
+ */
+export function approvedPreviewSelection(metadata:OutlookMetadata,env:DiscoveryEnv=process.env):PreviewOutlookSelection|null{
+  if(!outlookDiscoveryEnabled(env))return null;
+  const resolved=resolveApprovedLeadFolders(metadata,env);
+  const defaults=metadata.calendars.entries.filter(row=>row.isDefault===true);
+  if(!resolved.complete||metadata.calendars.truncated||defaults.length!==1)return null;
+  return parsePreviewSelection({folders:Object.fromEntries(resolved.folders.map(f=>[f.key,f.id])),calendarId:defaults[0].id});
 }
 
 type SampleClassifier=(item:Mail,key:LeadFolderKey)=>{source:string;email:string}|null;
 type FolderProbe={key:LeadFolderKey;status:string;sampled:number;review:number;eligible:number;ignored:number;sources:Record<string,number>};
 export async function probeOutlookLeadSources(metadata:OutlookMetadata, classify:SampleClassifier,
-  read:DiscoveryReader=(url)=>graph<unknown>(url),env:DiscoveryEnv=process.env) {
+  read:DiscoveryReader=(url)=>graph<unknown>(url),env:DiscoveryEnv=process.env,selection?:PreviewOutlookSelection|null) {
   if(!outlookDiscoveryEnabled(env)) throw Error('Outlook probe disabled.');
-  const resolved=resolveApprovedLeadFolders(metadata,env);
+  const resolved=resolveApprovedLeadFolders(metadata,env,selection);
   const target=base+'/users/'+encodeURIComponent(env.HORSEHEAD_GRAPH_MAILBOX!);
   const folders=await Promise.all(resolved.folders.map(async(folder):Promise<FolderProbe>=>{
     const check:FolderProbe={key:folder.key,status:'not_tested',sampled:0,review:0,eligible:0,ignored:0,sources:{}};
-    if(!resolved.isolated||!resolved.complete||!folder.id)return check;
+    if(!resolved.isolated||!resolved.complete||!resolved.allPinnedMatch||!folder.id)return check;
     try{
       // Bounded header-only sample; no body, raw header, sender, subject or message ID is returned or persisted.
       const params=new URLSearchParams({'$select':'id,subject,receivedDateTime,from,replyTo,isDraft,internetMessageHeaders',
@@ -323,7 +353,7 @@ export async function probeOutlookLeadSources(metadata:OutlookMetadata, classify
   if(resolved.isolated&&resolved.calendarMatch)try{
     const start=new Date(),end=new Date(+start+7*86400000);
     const params=new URLSearchParams({startDateTime:start.toISOString(),endDateTime:end.toISOString(),'$select':'id,start,end,showAs,isCancelled','$top':'1'});
-    const raw=await read(target+'/calendars/'+encodeURIComponent(env.HORSEHEAD_GRAPH_CALENDAR_ID!)+'/calendarView?'+params) as {value?:unknown};
+    const raw=await read(target+'/calendars/'+encodeURIComponent((selection?.calendarId??env.HORSEHEAD_GRAPH_CALENDAR_ID)!)+'/calendarView?'+params) as {value?:unknown};
     if(!Array.isArray(raw.value)||raw.value.length>1)throw Error('Invalid calendar sample.');
     calendarStatus='verified_read_only';
   }catch(error){calendarStatus=metaStatus(error);}
@@ -332,7 +362,8 @@ export async function probeOutlookLeadSources(metadata:OutlookMetadata, classify
 }
 
 export async function previewLeadFolders() {
-  const resolved=resolveApprovedLeadFolders(await discoverOutlookMetadata());
+  const selection=await (await import('./outlook-selection')).readPreviewSelection();
+  const resolved=resolveApprovedLeadFolders(await discoverOutlookMetadata(),process.env,selection);
   if(!resolved.ready)throw Error('Approved Outlook folders or calendar did not match; review discovery.');
   return resolved.folders.map(f=>({key:f.key,id:f.id!}));
 }
