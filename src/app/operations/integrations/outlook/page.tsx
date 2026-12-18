@@ -5,14 +5,17 @@ import { currentStaff } from '@/lib/venue/access';
 import { discoverOutlookMetadata, outlookDiscoveryEnabled, probeOutlookLeadSources } from '@/lib/venue/graph';
 import { identifyFolderMail } from '@/lib/venue/intake';
 import { database } from '@/lib/venue/db';
+import { previewShadowAllowed,previewShadowStart } from '@/lib/venue/outlook-shadow';
+import { startCapture,pauseCapture,pollCapture } from './actions';
 
 export const dynamic='force-dynamic';
 export const maxDuration=60;
 export const metadata:Metadata={title:'Outlook discovery',robots:{index:false,follow:false}};
 
-export default async function OutlookDiscovery(){
+export default async function OutlookDiscovery({searchParams}:{searchParams:Promise<{capture?:string}>}){
  const staff=await currentStaff();
  if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
+ const {capture}=await searchParams;
  const enabled=outlookDiscoveryEnabled();
  const result=enabled?await discoverOutlookMetadata():null;
  const probes=result?await probeOutlookLeadSources(result,identifyFolderMail):null;
@@ -29,6 +32,16 @@ export default async function OutlookDiscovery(){
   await database()`insert into public.venue_integration_health(key,status) select * from jsonb_each_text(${JSON.stringify(checks)}::text::jsonb) on conflict(key) do update set status=excluded.status,checked_at=now()`;
   saved=true;
  }catch{/* A diagnostic storage failure must not hide the live result. */}
+ let start:string|undefined;
+ let pollHealth:{key:string;status:string;checked_at:Date}[]=[];
+ let reviews:{source:string;folder:string;subject:string;received_at:string}[]=[];
+ let captureStorage=true;
+ if(previewShadowAllowed())try{
+  start=await previewShadowStart();
+  pollHealth=await database()<typeof pollHealth>`select key,status,checked_at from public.venue_integration_health where key like 'outlook_poll_%' order by key`;
+  reviews=await database()<typeof reviews>`select payload->>'source' as source,payload->>'folder' as folder,payload->>'subject' as subject,
+    payload->>'receivedAt' as received_at from venue_activity where kind='marketplace_needs_recipient' and payload ? 'folder' order by created_at desc limit 20`;
+ }catch{captureStorage=false;}
  const selectedFolder=process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID;
  const selectedCalendar=process.env.HORSEHEAD_GRAPH_CALENDAR_ID;
  const scopeVerified=result?.mailOutside==='access_denied'&&result?.calendarOutside==='access_denied';
@@ -56,7 +69,21 @@ export default async function OutlookDiscovery(){
    <p>Wedding Pro folder ID: {probes.primaryMatch?'matches':'does not match'} configured ID.</p>
    <p>Calendar ID: {probes.calendarMatch?'matches':'does not match'} configured ID. Calendar view: {probes.calendarStatus.replaceAll('_',' ')}.</p>
    <p role="status">{probes.ready?'All three lead folders and the calendar passed read-only checks.':'One or more connection checks require review.'} {saved?'Diagnostic result saved.':'Diagnostic storage unavailable.'}</p>
-   <p>{process.env.HORSEHEAD_INBOX_START_AT?'An intake start time is configured; the shadow worker uses separate folder cursors.':'Live lead import is paused until an explicit fresh start time is configured.'} Outbound communication stays disabled in Preview.</p>
+   <h2>Shadow lead capture</h2>
+   <p>Start from the current time to capture only new messages in the three approved folders. Capturing creates PMS staging records or review items; it never replies to customers, processes AI jobs, or modifies Outlook. Historical messages are not imported by this control.</p>
+   {capture==='enabled'&&<p role="status">Shadow capture enabled. Run a poll to check new messages.</p>}
+   {capture==='checked'&&<p role="status">Shadow poll completed.</p>}
+   {capture==='paused'&&<p role="status">Shadow capture paused.</p>}
+   {capture==='review'&&<p role="status">Capture needs review. Check the connection and per-folder results.</p>}
+   {!captureStorage?<p>Capture status is unavailable.</p>:start?<>
+    <p>Capture starts {start} (UTC). It is not a scheduled import until a scheduler is configured.</p>
+    <form action={pollCapture}><button className="button button-dark" disabled={!probes.ready}>Poll all three folders now</button></form>
+    <form action={pauseCapture}><button className="button">Pause new capture</button></form>
+    <p>Pausing prevents future polls; an in-flight poll may finish. Restarting begins at the new start time.</p>
+   </>:<form action={startCapture}><button className="button button-dark" disabled={!probes.ready||!saved||!previewShadowAllowed()}>Enable shadow capture from now</button></form>}
+   {pollHealth.length>0&&<ul className="venue-windows">{pollHealth.map(row=><li key={row.key}><strong>{row.key.replace('outlook_poll_','').replaceAll('_',' ')}</strong><span>{row.status.replaceAll('_',' ')} · {row.checked_at.toISOString()}</span></li>)}</ul>}
+   {reviews.length>0&&<><h3>Recent leads requiring recipient review</h3><p>Open the matching message in Outlook and verify its actual guest recipient. No automated reply is authorized.</p><ul className="venue-windows">{reviews.map((r,i)=><li key={i}><strong>{r.subject||'Inquiry without subject'}</strong><span>{r.folder} · {r.source} · {r.received_at}</span></li>)}</ul></>}
+
   </>}
   <h2>Mail folders</h2>
   <p>Select only an owner-approved dedicated inquiry folder. Do not point automated intake at the entire existing inbox.</p>

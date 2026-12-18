@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock } from './db';
-import { calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, outlookDiscoveryEnabled, previewLeadFolders, projectTour, removeTour, sendDraft } from './graph';
+import { calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, previewLeadFolders, projectTour, removeTour, sendDraft } from './graph';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, readOffer, recordInquiry, tourTime, uuidValid } from './operations';
 import { composeReply } from './concierge';
 import { identifyFolderMail, identifyMail } from './intake';
 import type { LeadFolderKey } from './graph';
+import { previewShadowAllowed, previewShadowStart } from './outlook-shadow';
+import { shadowStartValid } from './outlook-shadow-state';
 import { deliverSms } from './sms';
 import { followUpDays, followUpCopy } from './followups';
 
@@ -19,19 +21,36 @@ const base = () => (process.env.HORSEHEAD_PUBLIC_URL || 'https://horseheadlakelo
 const workerMode = () => process.env.VERCEL_ENV !== 'preview' && process.env.HORSEHEAD_SEND_MODE === 'live' ? 'live' : 'shadow';
 
 export async function pollMailbox() {
-  if (!graphConfigured() || !process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID || !process.env.HORSEHEAD_INBOX_START_AT) return 0;
-  const initial = new Date(process.env.HORSEHEAD_INBOX_START_AT);
-  if (!Number.isFinite(+initial)) throw new Error('Invalid inbox start date.');
+  if (!graphConfigured() || !process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID) return 0;
   if(process.env.VERCEL_ENV==='preview'){
-    if(!outlookDiscoveryEnabled()||process.env.HORSEHEAD_SMS_MODE!=='shadow')throw Error('Preview Outlook intake disabled.');
-    const folders=await previewLeadFolders();
-    // An isolated cursor for each physical folder, so failure does not advance the others.
-    const results=await Promise.allSettled(folders.map(f=>pollFolder(initial,f.id,f.key)));
-    if(results.some(r=>r.status==='rejected'))throw Error('One or more Outlook folders need review.');
+    if(!previewShadowAllowed())throw Error('Preview Outlook intake disabled.');
+    const start=await previewShadowStart();
+    if(!start)return 0;
+    if(!shadowStartValid(start))throw Error('Invalid shadow start date.');
+    const initial=new Date(start);
+    // Run scope and exact folder checks afresh on each pass. No entire-inbox fallback.
+    const health=async(key:string,status:string)=>database()`insert into public.venue_integration_health(key,status) values(${key},${status})
+      on conflict(key) do update set status=excluded.status,checked_at=now()`;
+    let folders:Awaited<ReturnType<typeof previewLeadFolders>>;
+    try{folders=await previewLeadFolders();}
+    catch{await health('outlook_poll_last','scope_or_folder_review');throw Error('Outlook scope or folder review required.');}
+    const results=await Promise.allSettled(folders.map(async f=>{
+      try{
+        const stats=await pollFolder(initial,f.id,f.key);
+        await health('outlook_poll_'+f.key,'checked; imported='+stats.imported+'; review='+stats.review+'; ignored='+stats.ignored);
+        return stats.imported;
+      }catch(error){await health('outlook_poll_'+f.key,'error');throw error;}
+    }));
+    const failed=results.some(r=>r.status==='rejected');
+    await health('outlook_poll_last',failed?'partial_error':'checked');
+    if(failed)throw Error('One or more Outlook folders need review.');
     return results.reduce((n,r)=>n+(r.status==='fulfilled'?r.value:0),0);
   }
   // Existing single-folder non-preview behavior is unchanged pending production approval.
-  return pollFolder(initial,process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID);
+  if(!process.env.HORSEHEAD_INBOX_START_AT)return 0;
+  const initial=new Date(process.env.HORSEHEAD_INBOX_START_AT);
+  if(!Number.isFinite(+initial))throw Error('Invalid inbox start date.');
+  return (await pollFolder(initial,process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID)).imported;
 }
 
 async function pollFolder(initial:Date,folder:string,key?:LeadFolderKey) {
@@ -42,26 +61,28 @@ async function pollFolder(initial:Date,folder:string,key?:LeadFolderKey) {
   const since = new Date(Math.max(+initial, previous - 15 * 60 * 1000));
   const cursorEnd = new Date();
   const messages = (await inbox(since,folder)).sort((a,b) => Date.parse(a.receivedDateTime) - Date.parse(b.receivedDateTime));
-  let count = 0;
+  let count = 0, review = 0, ignored = 0;
   for (const item of messages) {
     if(!item.id||!Number.isFinite(Date.parse(item.receivedDateTime)))throw Error('Invalid Outlook message metadata.');
     if(Date.parse(item.receivedDateTime)<+initial)continue;
     const from = key?identifyFolderMail(item,key):identifyMail(item);
-    if (!from) continue;
+    if (!from) {ignored++;continue;}
     if (!from.email) {
-      await database().begin(async tx => {
+      const queued=await database().begin(async tx => {
         const [existing] = await tx`select id from venue_messages where external_id=${'outlook:'+item.id}`;
         const [legacy] = await tx`select event_id from venue_receipts where event_id=${'marketplace:'+item.id}`;
-        if(existing||legacy)return;
+        if(existing||legacy)return false;
         const [receipt] = await tx`insert into venue_receipts(event_id) values (${'outlook:' + item.id})
           on conflict do nothing returning event_id`;
-        if (!receipt) return;
-        await activity(tx, null, 'marketplace_needs_recipient', { source: from.source, ...(key?{folder:key}:{}) });
+        if (!receipt) return false;
+        await activity(tx, null, 'marketplace_needs_recipient', { source: from.source, ...(key?{folder:key,subject:(item.subject??'').slice(0,180),receivedAt:new Date(item.receivedDateTime).toISOString()}: {}) });
         await enqueue(tx, 'sender-review:' + item.id, 'email', null, {
           template: 'staff', subject: 'Review a ' + from.source + ' inquiry',
           text: 'The inquiry did not provide a verified guest reply address. Check the inquiry folder in Outlook.',
         });
+        return true;
       });
+      if(queued)review++;
       continue;
     }
     const body = item.body?.content?.trim().slice(0, 12000);
@@ -70,7 +91,7 @@ async function pollFolder(initial:Date,folder:string,key?:LeadFolderKey) {
   }
   await database()`insert into venue_state(key,value) values (${cursorKey},${cursorEnd.toISOString()})
     on conflict (key) do update set value=greatest(venue_state.value,excluded.value)`;
-  return count;
+  return {imported:count,review,ignored};
 }
 
 async function claim() {

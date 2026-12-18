@@ -3,6 +3,7 @@ import { sameSecret } from '@/lib/venue/access';
 import { database } from '@/lib/venue/db';
 import { reviewCalendar } from '@/lib/venue/calendar-review';
 import { pollMailbox, runJobs } from '@/lib/venue/worker';
+import {previewShadowStart} from '@/lib/venue/outlook-shadow';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -19,7 +20,8 @@ export async function GET(request: Request) {
   const health = async (key:string,status:string)=> {
     await database()`insert into venue_integration_health(key,status) values(${key},${status}) on conflict(key) do update set status=excluded.status,checked_at=now()`;
   };
-  await health('outlook_intake',ingested===null?'error':graphConfigured()&&process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID&&process.env.HORSEHEAD_INBOX_START_AT?'checked':'not configured');
+  const startAt=process.env.VERCEL_ENV==='preview'?await previewShadowStart():process.env.HORSEHEAD_INBOX_START_AT;
+  await health('outlook_intake',ingested===null?'error':graphConfigured()&&process.env.HORSEHEAD_GRAPH_INQUIRY_FOLDER_ID&&startAt?'checked':'not configured');
   let reviewed=0;
   if(Date.now()-start<18000)try {reviewed=await reviewCalendar();await health('calendar_review',process.env.HORSEHEAD_CALENDAR_REVIEW_ENABLED==='true'?(calendarConfigured()?'checked':'not configured'):'disabled');}
   catch{await health('calendar_review','error');}

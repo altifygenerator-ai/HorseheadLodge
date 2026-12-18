@@ -132,3 +132,14 @@ test('all three folders and calendar can verify with empty samples',async()=>{
  const r=await probeOutlookLeadSources(fixtureMetadata(),()=>null,async()=>({value:[]}),scoped);
  assert.equal(r.ready,true);assert.equal(r.folders.length,3);
 });
+
+import {shadowStart,shadowStartValid} from '../src/lib/venue/outlook-shadow-state.ts';
+test('explicit pause overrides old env; an owner start takes precedence',()=>{
+ assert.equal(shadowStart('paused','2026-12-17T00:00:00Z'),undefined);
+ assert.equal(shadowStart(undefined,'legacy-env'),'legacy-env');
+ assert.equal(shadowStart('owner-start','legacy-env'),'owner-start');
+ assert.equal(shadowStart(undefined,undefined),undefined);
+ assert.equal(shadowStartValid('invalid'),false);
+ assert.equal(shadowStartValid('9999-01-01T00:00:00Z'),false);
+ assert.equal(shadowStartValid('2020-01-01T00:00:00Z'),true);
+});
