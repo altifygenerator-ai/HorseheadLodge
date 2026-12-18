@@ -17,3 +17,13 @@ for(const [subject,body,n,auto,expected] of [
  assert.equal(Boolean(r.draft),expected.endsWith('draft'));
 }
 console.log('11 intake and review scenarios passed');
+
+for(const [topic,address,result] of [
+ ['escalate','a@example.org','Staff follow-up'],
+ ['lodging','a@member.theknot.com','Staff follow-up'],
+ ['availability','a@example.org','Verify details with staff'],
+ ['pricing','a@example.org','Verify details with staff'],
+ ['capacity','a@example.org','Capacity draft']
+]) assert.equal(review('Wedding','Hi',address,1,false,[topic]).decision,result);
+assert.equal(review('Wedding','Please opt-out','a@example.org',1,false).draft,null);
+console.log('6 escalation, knowledge and relay cases passed');

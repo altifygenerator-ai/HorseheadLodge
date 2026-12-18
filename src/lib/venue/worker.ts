@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock } from './db';
 import { calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, previewLeadFolders, projectTour, removeTour, sendDraft } from './graph';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, readOffer, recordInquiry, tourTime, uuidValid } from './operations';
-import { composeReply } from './concierge';
+import { composeReply, screen } from './concierge';
 import { identifyFolderMail, identifyMail } from './intake';
 import type { LeadFolderKey } from './graph';
 import { previewShadowAllowed, previewShadowStart } from './outlook-shadow';
@@ -84,10 +84,13 @@ async function pollFolder(initial:Date,folder:string,key?:LeadFolderKey) {
     if(key){
       const subject=(item.subject??'').slice(0,180);
       const automatic=!!item.internetMessageHeaders?.some(h=>/^(auto-submitted|precedence)$/i.test(h.name));
-      const advice=reviewShadow(subject,item.body?.content??'',from.email,item.replyTo?.length??0,automatic);
+      const body=item.body?.content??'';
+      const intent=screen(subject+' '+body);
+      const advice=reviewShadow(subject,body,from.email,item.replyTo?.length??0,automatic,intent.topics);
+      const topic=intent.topics.length===1?intent.topics[0]:null;
       const added=await database()`insert into pms_private.outlook_capture
-        (external_id,folder,source,received_at,subject,reply_address,decision,draft,thread_id,internet_id)
-        values(${item.id},${key},${from.source},${new Date(item.receivedDateTime)},${subject},${from.email||null},${advice.decision},${advice.draft},${item.conversationId??null},${item.internetMessageId??null})
+        (external_id,folder,source,received_at,subject,reply_address,decision,draft,thread_id,internet_id,review_topic)
+        values(${item.id},${key},${from.source},${new Date(item.receivedDateTime)},${subject},${from.email||null},${advice.decision},${advice.draft},${item.conversationId??null},${item.internetMessageId??null},${topic})
         on conflict do nothing returning external_id`;
       if(added.length){ count++; if(!advice.draft)review++; }
       continue;

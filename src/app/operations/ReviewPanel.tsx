@@ -9,7 +9,32 @@ export default async function ReviewPanel({search}:{search:string}){
  try{
  const [runs,mail,windows,checks,tours,receipts]=await Promise.all([
  sql`select * from pms_private.outlook_run order by started_at desc limit 8`,
- sql`select folder,source,received_at,subject,decision,thread_checked,thread_stop,case when thread_checked>now()-interval '25 minutes' and thread_stop is null and not exists(select 1 from pms_private.outlook_capture b where b.thread_id=a.thread_id and b.external_id<>a.external_id) then draft end draft from pms_private.outlook_capture a where ${search}='' or position(lower(${search}::text) in lower(concat_ws(' ',a.subject,a.folder,a.source,a.reply_address,a.decision)))>0 order by received_at desc limit 50`,
+ sql`with checked as (
+   select a.*,case
+    when a.decision='Suppress contact' then a.decision
+    when a.thread_stop is not null then a.thread_stop
+    when a.reply_address is null then 'Check sender in Outlook'
+    when exists(select 1 from pms_private.contact_suppression s where lower(s.normalized_destination)=a.reply_address)
+      or exists(select 1 from pms_private.outlook_capture b where b.reply_address=a.reply_address and b.decision='Suppress contact')
+      then 'Suppress contact'
+    when exists(select 1 from venue_leads l where lower(l.email)=a.reply_address and (l.opted_out or l.stage in ('booked','tour','closed')))
+      then 'Review existing customer'
+    when exists(select 1 from venue_legacy_leads h where h.email=a.reply_address)
+      then 'Review historical contact'
+    when a.thread_checked is null or a.thread_id is null or a.thread_checked<now()-interval '25 minutes'
+      then 'Verify conversation'
+    when exists(select 1 from pms_private.outlook_capture b where b.external_id<>a.external_id
+        and (b.thread_id=a.thread_id or b.internet_id=a.internet_id or b.reply_address=a.reply_address))
+      then 'Review conversation'
+    end as hold_reason
+   from pms_private.outlook_capture a
+   where ${search}='' or position(lower(${search}::text) in lower(concat_ws(' ',a.subject,a.folder,a.source,a.reply_address,a.decision)))>0
+   order by a.received_at desc limit 50)
+ select c.folder,c.source,c.received_at,c.subject,c.decision,c.thread_checked,c.hold_reason as thread_stop,
+   case when c.hold_reason is null then case when c.decision='Capacity draft' then c.draft||chr(10)||chr(10)||f.answer else c.draft end end draft,
+   f.revision,f.topic,f.source_url
+ from checked c left join lateral (select revision,topic,answer,source_url from venue_facts
+   where enabled and topic=c.review_topic order by revision desc limit 1) f on true order by c.received_at desc`,
  sql`select starts_at,ends_at,state,exists(
    select 1 from pms_private.outlook_window other where other.state='busy' and other.external_id<>w.external_id
    and other.starts_at<w.ends_at and other.ends_at>w.starts_at
@@ -31,7 +56,7 @@ export default async function ReviewPanel({search}:{search:string}){
  <div><h3>Inquiry review</h3><p>Latest 50 · No delivery or follow-ups</p>
  <form action="/operations#owner-review" method="get"><label>Search mail and history<input type="search" name="q" maxLength={120} defaultValue={search} style={{width:'100%',boxSizing:'border-box'}}/></label><button>Search</button> {search&&<a href="/operations#owner-review">Clear</a>}</form>
  {!mail.length&&<p>No new messages captured.</p>}
- {mail.map((m,i)=><details key={i}><summary>{time(m.received_at)} · {m.folder} · {m.thread_stop||m.decision}</summary><p>{m.source} · {m.subject}</p><p>{m.thread_checked?'Thread checked '+time(m.thread_checked):'Thread not checked'}</p><p>{m.draft?renderLodgeMail('inquiry',m.draft).text:'Review the original message in Outlook.'}</p></details>)}</div>
+ {mail.map((m,i)=><details key={i}><summary>{time(m.received_at)} · {m.folder} · {m.thread_stop||m.decision}</summary><p>{m.source} · {m.subject}</p><p>{m.thread_checked?'Thread checked '+time(m.thread_checked):'Thread not checked'}</p>{m.topic&&<p>Approved answer · {m.topic} · revision {m.revision}</p>}<p style={{whiteSpace:'pre-line'}}>{m.draft?renderLodgeMail('inquiry',m.draft).text:'Review the original message in Outlook.'}</p></details>)}</div>
  <div><h3>Outlook calendar</h3><p>Next 365 days · Verify dates before booking</p>
  <details><summary>Upcoming VenueX tours ({tours.length})</summary>
  {tours.map((t,i)=><p key={i}>{time(t.starts_at)} · {t.matches===1?'Name and time match':t.matches>1?'Multiple matches':'Verify in Outlook'} · {t.candidates} at this time</p>)}</details>
