@@ -14,16 +14,13 @@ const units:Record<string,string>={
 const usd=(n:string|null)=>n==null?'Unknown':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n));
 const iso=(d:Date)=>d.toISOString().slice(0,10);
 const date=(s:string)=>new Date(s+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
-type Stay={reservation_id:string;listing_id:string;arrival:string;departure:string;source_status:string;channel:string;currency:string;paid:string|null;remaining:string|null;gross:string|null;observed_on:string;group_ref:string|null;synced:boolean;payment_status:string};
+type Stay={invoice:string|null;reservation_id:string;listing_id:string;arrival:string;departure:string;source_status:string;channel:string;currency:string;paid:string|null;remaining:string|null;gross:string|null;observed_on:string;group_ref:string|null;};
 const active=(r:Stay)=>['new','modified'].includes(r.source_status);
 const clashes=(a:Stay,b:Stay)=>a.reservation_id!==b.reservation_id&&a.listing_id===b.listing_id&&a.arrival<b.departure&&a.departure>b.arrival;
 export default async function StayReview({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
  const staff=await currentStaff();
  if(!staff||staff.role!=='owner'||staff.email==='bootstrap'||!previewShadowAllowed())redirect('/operations');
- const rows=await database()<Stay[]>`select reservation_id,listing_id,arrival::text,departure::text,source_status,channel,currency,
- paid::text,remaining::text,gross::text,observed_on::text,group_ref,synced,payment_status from pms_private.hostaway_observation
- where snapshot=(select snapshot from pms_private.hostaway_observation order by observed_on desc,snapshot desc limit 1)
- order by arrival,listing_id,reservation_id`;
+ const rows=await database()<Stay[]>`select d.*,ref group_ref,'2026-12-18' observed_on,'USD' currency,(paid::numeric+remaining::numeric)::text gross from pms_private.desk_stays d left join pms_private.desk_groups on id=reservation_id order by arrival,listing_id,reservation_id`;
  if(!rows.length)return <section className="content-width venue-tool">No Hostaway snapshot available.</section>;
  const params=await searchParams;
  const scope=String(params.view||'all'),unit=String(params.unit||''),status=String(params.status||'stays');
@@ -37,26 +34,28 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  const stays=rows.filter(active);
  const overlap=(r:Stay)=>active(r)&&stays.some(b=>clashes(r,b));
  const siblings=(r:Stay)=>r.group_ref?stays.filter(b=>b.group_ref===r.group_ref&&b.reservation_id!==r.reservation_id):[];
- const visible=rows.filter(r=>(!unit||unit===r.listing_id)&&(scope==='all'||(r.arrival<iso(to)&&r.departure>iso(from)))&&
+ const ref=String(params.ref||"").trim().toLowerCase();
+ const visible=rows.filter(r=>(!ref||r.reservation_id===ref||r.invoice?.toLowerCase().includes("invoice #"+ref+" "))&&(!unit||unit===r.listing_id)&&(scope==='all'||(r.arrival<iso(to)&&r.departure>iso(from)))&&
  (status==='all'||(status==='other'?!active(r):status==='overlap'?overlap(r):status==='groups'?siblings(r).length>0:status==='direct'?active(r)&&r.channel==='direct':active(r))));
  return <section className={'content-width venue-tool '+css.sheet}>
  <a href="/operations">← Operations</a>
  <p className="section-label">Private owner review · Hostaway</p>
  <h1>Reservation calendar</h1>
- <p>Snapshot taken {date(rows[0].observed_on)}. Source filter included arrivals or departures from Dec 17, 2026 through June 18, 2027. A blank day does not establish availability.</p>
+ <p>Snapshot taken {date(rows[0].observed_on)}. Source filter included arrivals or departures from Dec 17, 2026 through June 18, 2029. A blank day does not establish availability.</p>
  <div className={css.totals}>{[[stays.length,'New or modified'],[rows.length-stays.length,'Other records'],[stays.filter(overlap).length,'Overlapping stays'],[stays.filter(r=>r.channel==='direct'&&Number(r.remaining)>0).length,'Direct balances to verify']].map(([n,label])=><div key={label}><strong>{n}</strong>{label}</div>)}</div>
  <p>Compare direct balances with QuickBooks and contracts before requesting payment. Shared names and dates suggest a possible group only. Checkout is excluded from occupied nights.</p>
  <form className={css.filters} action="/operations/stays">
- <label>View<select name="view" defaultValue={scope}><option value="all">Entire export</option><option value="month">Month</option><option value="week">7 days</option><option value="day">Day</option></select></label>
+ <label>Stay or invoice number<input name="ref" defaultValue={ref}/></label><label>View<select name="view" defaultValue={scope}><option value="all">Entire export</option><option value="month">Month</option><option value="week">7 days</option><option value="day">Day</option></select></label>
  <label>From<input name="day" type="date" defaultValue={base}/></label>
  <label>Property<select name="unit" defaultValue={unit}><option value="">All properties</option>{Object.entries(units).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
  <label>Records<select name="status" defaultValue={status}><option value="stays">New & modified</option><option value="direct">Direct stays</option><option value="groups">Possible groups</option><option value="overlap">Overlaps</option><option value="other">Canceled & inquiries</option><option value="all">All statuses</option></select></label>
  <button>Apply filters</button></form>
  <h2>{visible.length} records</h2>
- {visible.map(r=><details key={r.reservation_id} className={css.line} data-type={!active(r)?'other':overlap(r)?'conflict':r.channel}>
+ {visible.map(r=><details open={!!ref} key={r.reservation_id} className={css.line} data-type={!active(r)?'other':overlap(r)?'conflict':r.channel}>
  <summary>{date(r.arrival)} – {date(r.departure)} · {units[r.listing_id]||r.listing_id} · {r.channel==='airbnbOfficial'?'Airbnb':r.channel} · {r.source_status}{overlap(r)?' · Overlap':''}</summary>
- <p>Hostaway #{r.reservation_id} · Listing {r.listing_id} · {r.synced?'Marked synced by Hostaway':'Verify sync'}</p>
- {active(r)&&r.currency==='USD'&&<p>Source total {usd(r.gross)} · Paid {usd(r.paid)} · Remaining {usd(r.remaining)} · {r.payment_status}</p>}
+ <p>Hostaway #{r.reservation_id} · Listing {r.listing_id} · <a href={'/operations/calendar?view=day&day='+r.arrival}>Arrival calendar</a></p>
+ {active(r)&&r.currency==='USD'&&<p>Paid plus remaining {usd(r.gross)} · Paid {usd(r.paid)} · Remaining {usd(r.remaining)}</p>}
+ {active(r)&&r.channel==='direct'&&<p><strong>QuickBooks review</strong> · {r.invoice||'No unit and date match'}{r.invoice&&' · Verify customer and payment history. A shared invoice can cover several stays.'}</p>}
  {siblings(r).length>0&&<p>Possible related stays {siblings(r).map(b=>units[b.listing_id]+' #'+b.reservation_id).join(', ')}</p>}
  </details>)}
  </section>;
