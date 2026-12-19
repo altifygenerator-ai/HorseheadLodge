@@ -33,13 +33,19 @@ export default async function Team({searchParams}:{searchParams:Promise<{q?:stri
  const units=owner?await sql`select name from pms_private.desk_units order by name`:[];
  const leads=owner?await sql`select * from pms_private.team_contacts where strpos(lower(concat_ws(' ',name,email,phone_raw)),lower(${q}))>0 order by inquiry_date desc nulls last,legacy_key limit 30`:[];
  const history=owner&&p.key?await sql`select * from pms_private.team_history where legacy_key=${String(p.key)} order by day desc nulls last`:[];
- const weddings=owner?await sql`select subject,decision,to_char(received_at at time zone 'America/Chicago','YYYY-MM-DD HH24:MI') as stamp from pms_private.team_weddings order by received_at desc limit 20`:[];
+ const admin=owner||s.role==='manager';
+ const recent=admin?await sql`select name,stage_raw,source_raw,inquiry_date::text day,event_date_unverified::text requested from public.venue_legacy_leads where event_type_raw ilike 'Wedding%' and inquiry_date>=current_date-8 order by inquiry_date desc,imported_at desc limit 50`:[];
+ const weddings=admin?await sql`select subject,decision,to_char(received_at at time zone 'America/Chicago','YYYY-MM-DD HH24:MI') as stamp from pms_private.team_weddings order by received_at desc limit 20`:[];
  return <section className="content-width venue-tool" style={{paddingBlock:48,overflowWrap:'anywhere'}}>
  <a href="/operations">← Operations</a><h1>Team desk</h1><p>Staging only · No notifications sent</p>
- {owner&&<><h2>Possible wedding inquiries</h2><p>Saved Outlook messages only. Check the inbox for newer inquiries.</p>
+ {admin&&<><h2>Wedding inquiries</h2>
+ <details open><summary>Recent VenueX inquiries ({recent.length})</summary>
+ <p>Imported records only. Requested dates do not reserve the venue.</p>
+ {recent.map((r,i)=><p key={i}><mark>{r.day}</mark> <strong>{r.name}</strong> · {r.source_raw} · {r.stage_raw} {r.requested&&' · Requested '+r.requested}</p>)}</details>
+ <h3>Possible wedding messages in Outlook</h3><p>Check the inbox for newer inquiries. These lists can overlap.</p>
  {weddings.map((w,i)=><p key={i}><mark>{w.stamp} CT</mark> {w.subject} · {w.decision}</p>)}
- <a href="/operations/stays">Stays &amp; invoices</a> · <a href="/operations/calendar">Turnover calendar</a>
- <h2>Contact history</h2><form><input aria-label="Search contacts" name="q" defaultValue={q} placeholder="Name, email or phone"/> <button>Search</button></form>
+ <a href="/operations/stays">Stays &amp; invoices</a> · <a href="/operations/calendar">Turnover calendar</a></>}
+ {owner&&<><h2>Contact history</h2><form><input aria-label="Search contacts" name="q" defaultValue={q} placeholder="Name, email or phone"/> <button>Search</button></form>
  <p>Up to 30 results. Message and invoice matches are provisional. Verify linked stays before acting.</p>
  {leads.map(l=><div key={l.legacy_key} style={{paddingBlock:8,borderBottom:'1px solid #ddd'}}>
  <a href={'?q='+encodeURIComponent(q)+'&key='+encodeURIComponent(l.legacy_key)+'#profile'}>{l.name||l.email||'Unnamed contact'}</a> · {l.stage_raw} · {l.inquiry_date}
