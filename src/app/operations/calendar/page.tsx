@@ -34,9 +34,9 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  let code='unknown'; const records=await loadCalendar(start,end).catch(err=>{code=String(err?.code||'unknown').replace(/[^A-Z0-9_]/g,'').slice(0,24)+' '+String(err?.message||'').match(/(?:permission denied for (?:table|view|schema|relation|function) \w+|relation "[\w.]+" does not exist|invalid input syntax for type \w+)/)?.[0];console.error('Inventory query failed',String(err?.code||'unknown').slice(0,20));return null});
  if(!records)return <section className="content-width venue-tool"><h1>Inventory unavailable</h1><p>Calendar records could not be loaded. {code}. Check source calendars before making any commitments.</p><Link href="/operations">Back to operations</Link></section>;
  const {units,entries,events,imported}=records;
- const stays=await database()`select reservation_id,guest,channel,source_status,paid::text,remaining::text from pms_private.desk_stays left join pms_private.lodge_stay_guest on stay_id=reservation_id where arrival<${end}::date and departure>${start}::date`;
+ const stays=await database()`select reservation_id,guest,channel,source_status,paid::text,remaining::text from pms_private.desk_stays left join pms_private.lodge_stay_guest on stay_id=reservation_id where arrival<${end}::text and departure>${start}::text`;
  const agenda=await database()`select * from pms_private.lodge_agenda where starts_at<(${end}::date::timestamp at time zone 'America/Chicago') and ends_at>(${start}::date::timestamp at time zone 'America/Chicago') order by starts_at`;
- const items=[...entries,...imported].map(e=>{
+ const items=[...entries,...imported].filter(e=>e.first_day<end&&e.last_day>start).map(e=>{
  const ref=e.status.startsWith('Stay #')?e.status.slice(6):'';
  const r=stays.find(x=>String(x.reservation_id)===ref);
  return {unit:e.resource_id,start:e.first_day,end:e.last_day,label:e.status,guest:r?.guest||e.party||'',ref,type:ref?'Stay':e.party?'Wedding':'Block',status:r?.source_status||e.status,source:r?.channel==='airbnbOfficial'?'Airbnb':r?.channel||(e.batch?'Local hold':imported.includes(e)?'Hostaway':e.status),paid:r?.paid??null,balance:r?.remaining??null}
