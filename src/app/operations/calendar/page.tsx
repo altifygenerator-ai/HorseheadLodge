@@ -1,3 +1,4 @@
+import Timeline from './Timeline';
 import {redirect} from 'next/navigation';
 import Link from 'next/link';
 import {currentStaff} from '@/lib/venue/access';
@@ -33,6 +34,13 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  let code='unknown'; const records=await loadCalendar(start,end).catch(err=>{code=String(err?.code||'unknown').replace(/[^A-Z0-9_]/g,'').slice(0,24)+' '+String(err?.message||'').match(/(?:permission denied for (?:table|view|schema|relation|function) \w+|relation "[\w.]+" does not exist|invalid input syntax for type \w+)/)?.[0];console.error('Inventory query failed',String(err?.code||'unknown').slice(0,20));return null});
  if(!records)return <section className="content-width venue-tool"><h1>Inventory unavailable</h1><p>Calendar records could not be loaded. {code}. Check source calendars before making any commitments.</p><Link href="/operations">Back to operations</Link></section>;
  const {units,entries,events,imported}=records;
+ const stays=await database()`select reservation_id,guest,channel,source_status,paid::text,remaining::text from pms_private.desk_stays left join pms_private.lodge_stay_guest on stay_id=reservation_id where arrival<${end}::date and departure>${start}::date`;
+ const agenda=await database()`select * from pms_private.lodge_agenda where starts_at<(${end}::date::timestamp at time zone 'America/Chicago') and ends_at>(${start}::date::timestamp at time zone 'America/Chicago') order by starts_at`;
+ const items=[...entries,...imported].map(e=>{
+ const ref=e.status.startsWith('Stay #')?e.status.slice(6):'';
+ const r=stays.find(x=>String(x.reservation_id)===ref);
+ return {unit:e.resource_id,start:e.first_day,end:e.last_day,label:e.status,guest:r?.guest||e.party||'',ref,type:ref?'Stay':e.party?'Wedding':'Block',status:r?.source_status||e.status,source:r?.channel==='airbnbOfficial'?'Airbnb':r?.channel||(e.batch?'Local hold':imported.includes(e)?'Hostaway':e.status),paid:r?.paid??null,balance:r?.remaining??null}
+ });
  const archive=publishedCalendar.windows.filter(w=>w.start<end&&w.end>=start);
  const batches=Array.from(new Set(entries.filter(e=>e.batch&&e.actor===user.email).map(e=>String(e.batch))));
  const clock=(d:Date)=>d.toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'});
@@ -48,13 +56,15 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  <Link href={link(today,view)}>Today</Link>
  {['day','week','month'].map(v=><Link key={v} href={link(day,v)} aria-current={view===v?'page':undefined}>{v}</Link>)}
  </div>
- <Link href="/operations/stays">Search stays</Link>
+ <form className="filters"><label>Go to date<input type="date" name="day" defaultValue={day} required/></label><input type="hidden" name="view" value={view}/><button>Go</button><Link href="/operations/stays">Search stays</Link><a href="#wedding">Hold dates</a></form>
+ <Timeline key={start+view} units={units.map(u=>({id:u.id,name:u.name}))} items={items} days={days} today={today}/>
+ 
  <details open={view!=='month'}><summary>Arrivals and departures</summary>
  {days.map(d=>{
  const moves=imported.filter(e=>e.status.startsWith('Stay #')&&(e.first_day===d||e.last_day===d)).sort((a,b)=>Number(a.first_day===d)-Number(b.first_day===d));
  return moves.length?<details key={d} open={view==='day'}><summary>{fmt(d)} · {moves.length} arrivals or departures</summary>{moves.map(e=><p key={e.status}>{e.last_day===d?'Checkout':'Arrival'} · {units.find(u=>u.id===e.resource_id)?.name} · <Link href={'/operations/stays?ref='+encodeURIComponent(e.status.slice(6))}>View stay</Link></p>)}</details>:null;
  })}
- </details><p className={styles.legend}><span>Booked</span><span>Blocked</span><span>Check dates</span></p><div className={styles.scroll} tabIndex={0} role="region" aria-label="Inventory by night">
+ </details><details><summary>Nightly inventory grid</summary><p className={styles.legend}><span>Booked</span><span>Blocked</span><span>Check dates</span></p><div className={styles.scroll} tabIndex={0} role="region" aria-label="Inventory by night">
  <table><thead><tr><th>Night</th>{units.map(u=><th key={u.id}>{u.name}</th>)}</tr></thead>
  <tbody>{days.map(d=><tr key={d} aria-current={d===today?'date':undefined}>
  <th scope="row"><Link href={link(d,'day')}>{fmt(d)}</Link></th>
@@ -62,9 +72,11 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  const stay=hits.find(e=>e.status.startsWith('Stay #'));return <td key={u.id} data-kind={hits.length>1?'review':stay?'stay':hits.length?'block':'empty'}>{hits.length>1?'Review':stay?<Link href={'/operations/stays?ref='+encodeURIComponent(stay.status.slice(6))}>{stay.first_day===d?'Arrival':'Booked'}</Link>:hits.length?(['Airbnb','Vrbo','Find A Place','Wedding hold'].includes(hits[0].status)?hits[0].status:'Blocked'):'—'}</td>})}
  </tr>)}</tbody></table></div>
  <p>— Unverified · Departure day is excluded. Select a date for a single night.</p>
- <h2>Venue events and tours</h2>
+ </details><h2>Venue events and tours</h2>
+ {agenda.map((a,i)=><p key={i}><strong>{clock(new Date(a.starts_at))} · {a.name||'Busy time'}</strong> · {a.origin} · {a.note}</p>)}
+ <details><summary>Calendar source entries</summary>
  {events.length?events.map((e,i)=><p key={i}>{e.label} · {clock(new Date(e.starts_at))} – {clock(new Date(e.ends_at))}</p>):<p>No recorded events or tours in this period. Verify changes in Outlook.</p>}
- <><h2 id="wedding">Hold wedding dates</h2>
+ </details><><h2 id="wedding">Hold wedding dates</h2>
  <p>Shop House and Enclave are view only. Use up to 31 nights. Select every affected space, including any cabins needed for a wedding. A conflict rejects the entire group. Select Event venue for weddings. The departure date is excluded. Preview holds remain until released and are never exported.</p>
  <form action={changeBlock}><label>Wedding name <input name="party" maxLength={90} required={user.role!=='owner'} placeholder="Couple or event"/></label>
  <div className={styles.bar}><label>Arrival <input name="arrival" type="date" defaultValue={day} required/></label><label>Departure <input name="departure" type="date" defaultValue={step(day,1)} required/></label></div>

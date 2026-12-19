@@ -38,19 +38,19 @@ export default async function Team({searchParams}:{searchParams:Promise<{q?:stri
  const weddings=admin?await sql`select subject,decision,to_char(received_at at time zone 'America/Chicago','YYYY-MM-DD HH24:MI') as stamp from pms_private.team_weddings order by received_at desc limit 20`:[];
  return <section className="content-width venue-tool" style={{paddingBlock:48,overflowWrap:'anywhere'}}>
  <a href="/operations">← Operations</a><h1>Team desk</h1><p>Staging only · No notifications sent</p>
- {admin&&<><h2>Wedding inquiries</h2>
+ {admin&&<><h2 id="weddings">Wedding inquiries</h2>
  <details open><summary>Recent VenueX inquiries ({recent.length})</summary>
  <p>Imported records only. Requested dates do not reserve the venue.</p>
  {recent.map((r,i)=><p key={i}><mark>{r.day}</mark> <strong>{r.name}</strong> · {r.source_raw} · {r.stage_raw} {r.requested&&' · Requested '+r.requested}</p>)}</details>
  <h3>Possible wedding messages in Outlook</h3><p>Check the inbox for newer inquiries. These lists can overlap.</p>
  {weddings.map((w,i)=><p key={i}><mark>{w.stamp} CT</mark> {w.subject} · {w.decision}</p>)}
  <a href="/operations/stays">Stays &amp; invoices</a> · <a href="/operations/calendar">Turnover calendar</a></>}
- {owner&&<><h2>Contact history</h2><form><input aria-label="Search contacts" name="q" defaultValue={q} placeholder="Name, email or phone"/> <button>Search</button></form>
+ {owner&&<><h2 id="contacts">Contact history</h2><form><input aria-label="Search contacts" name="q" defaultValue={q} placeholder="Name, email or phone"/> <button>Search</button></form>
  <p>Up to 30 results. Message and invoice matches are provisional. Verify linked stays before acting.</p>
  {leads.map(l=><div key={l.legacy_key} style={{paddingBlock:8,borderBottom:'1px solid #ddd'}}>
  <a href={'?q='+encodeURIComponent(q)+'&key='+encodeURIComponent(l.legacy_key)+'#profile'}>{l.name||l.email||'Unnamed contact'}</a> · {l.stage_raw} · {l.inquiry_date}
- {l.legacy_key===p.key&&<div id="profile"><strong>{l.email} · {l.phone_raw}</strong>{history.length?history.map((r,i)=><p key={i}>{r.day} · {r.detail}</p>):<p>No matching history</p>}</div>}</div>)}</>}
- <h2>Housekeeping &amp; maintenance</h2>
+ {l.legacy_key===p.key&&<div id="profile"><p><a href={'/operations?tab=history&q='+encodeURIComponent(l.email||l.name||'')}>Find mail</a> · <a href={'/operations/stays?ref='+encodeURIComponent(l.name||'')}>Check stays</a> · <a href={'/operations?tab=invoices&filter=all&q='+encodeURIComponent(l.name||'')}>Find invoices</a></p><strong>{l.email} · {l.phone_raw}</strong>{history.length?history.map((r,i)=><p key={i}>{r.day} · {r.detail}</p>):<p>No matching history</p>}</div>}</div>)}</>}
+ <h2 id="tasks">Housekeeping &amp; maintenance</h2>
  {p.result&&<p role="status">{p.result==='saved'?'Saved':'No change. Check for a duplicate or an updated task.'}</p>}
  {owner&&<form action={save} style={{display:'grid',gap:12,maxWidth:520}}>
  <label>Work <select name="kind"><option>Housekeeping</option><option>Maintenance</option></select></label>

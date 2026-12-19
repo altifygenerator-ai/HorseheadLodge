@@ -65,7 +65,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
   const sql = database();
   const query=String(notice.q??'').trim().slice(0,120);
   const owner=staff.role==='owner'&&staff.email!=='bootstrap';
-  const tabs:Record<string,string>={home:'Today',tours:'Tours',events:'Weddings',inquiries:'Inquiries',history:'Mail & contacts',invoices:'Invoices',results:'Reports',...(owner?{tools:'Administration'}:{})};
+  const tabs:Record<string,string>={home:'Overview',search:'Search results',tours:'Tours',events:'Weddings & events',inquiries:'Inquiries',history:'Mail & contacts',invoices:'Accounting',results:'Reports',...(owner?{tools:'Administration'}:{})};
   const requested=String(notice.tab|| (query?'history':'home'));
   const tab=Object.hasOwn(tabs,requested)?requested:'home';
   const page=Math.max(1,Math.min(200,Math.trunc(Number(notice.page)||1)));
@@ -141,16 +141,14 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
   `.catch(()=>[]):[];
   const awaiting = tours.filter(t => t.ends_at < new Date() && ['scheduled','confirmed'].includes(t.status)).length;
   return <div className={css.desk}>
-    <div className={css.top}><small>HORSEHEAD LAKE LODGE · STAFF PREVIEW</small><form action={staffLogout}>{staff.name}<button>Sign out</button></form></div>
     <h1>{tabs[tab]}</h1>
-    <nav aria-label="Lodge dashboard">{Object.entries(tabs).map(([key,label])=><a key={key} href={'/operations?tab='+key} aria-current={key===tab?'page':undefined}>{label}</a>)}
-    <a href="/operations/calendar">Calendar</a><a href="/operations/stays">Stays</a><a href="/operations/team">Team desk</a></nav>
+    {tab==='search'&&<><p>Matching “{query}”</p><div className={css.actions}><a href={'/operations/stays?status=all&ref='+encodeURIComponent(query)}>Lodging</a><a href={'?tab=invoices&filter=all&q='+encodeURIComponent(query)}>Invoices</a><a href={'?tab=history&q='+encodeURIComponent(query)}>Correspondence</a>{owner&&<a href={'/operations/team?q='+encodeURIComponent(query)+'#contacts'}>Contact history</a>}</div></>}
     {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/channels">Calendar connections</a><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
     {previewOps&&staff.role!=='staff'&&<LodgeDesk conversation={String(notice.conversation||'')} tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
     {tab==='events'&&<div className={css.actions}><a href="/operations/team">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a><a href="/operations/calendar?view=week#wedding">Hold wedding dates</a></div>}
     {notice.saved && <p role="status">Saved.</p>}
     {notice.error && <p role="alert">{notice.error==='mail'?'Outlook could not check this conversation. Review the business inbox.':notice.error==='duplicate'?'This draft already exists.':notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
-    {previewOps&&(tab==='home'||tab==='tools')&&<aside style={{padding:'12px 16px',borderLeft:'4px solid '+(poll?.recent?'#31654c':'#a54222'),background:poll?.recent?'#eef6ef':'#fff4de'}} role={poll?.recent?'status':'alert'}>
+    {previewOps&&(tab==='tools'||(tab==='home'&&!poll?.recent))&&<aside style={{padding:'12px 16px',borderLeft:'4px solid '+(poll?.recent?'#31654c':'#a54222'),background:poll?.recent?'#eef6ef':'#fff4de'}} role={poll?.recent?'status':'alert'}>
       <strong>{poll?.recent?'Outlook checked recently':'Outlook check overdue or unavailable'}</strong>
       <p>Last successful scheduler check · {poll?.stamp?poll.stamp+' CT':'No verified run'} · Every 15 minutes</p>
       {!poll?.recent&&<p>Check the business mailbox directly for new inquiries before following up.</p>}
@@ -228,7 +226,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       </details>
     </section>}
 
-    {tab==='inquiries'&&<section id="inquiries"><h2>Inquiries</h2>
+    {tab==='inquiries'&&<section id="inquiries"><a href="/operations/team#weddings">Review imported wedding inquiries and Outlook leads →</a><h2>Open lodge inquiries</h2>
       {leads.length ? leads.map(l => <details key={l.id}>
         <summary>{l.name || l.email} · {sourceNames[l.first_source] || l.first_source} · {l.needs_review || l.stage==='review' ? 'Needs review' : l.stage}</summary>
         <p className="venue-message">{l.body}</p><a href={'mailto:'+l.email}>{l.email}</a>

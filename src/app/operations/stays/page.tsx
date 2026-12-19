@@ -35,7 +35,7 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  const overlap=(r:Stay)=>active(r)&&stays.some(b=>clashes(r,b));
  const siblings=(r:Stay)=>r.group_ref?stays.filter(b=>b.group_ref===r.group_ref&&b.reservation_id!==r.reservation_id):[];
  const ref=String(params.ref||"").trim().toLowerCase();
- const visible=rows.filter(r=>(!ref||r.reservation_id===ref||r.guest?.toLowerCase().includes(ref)||r.reason?.toLowerCase().includes("invoice #"+ref+" ")||r.invoice?.toLowerCase().includes("invoice #"+ref+" "))&&(!unit||unit===r.listing_id)&&(scope==='all'||(r.arrival<iso(to)&&r.departure>iso(from)))&&
+ const visible=rows.filter(r=>(!params.channel||params.channel===r.channel)&&(!params.payment||(params.payment==='unknown'?r.remaining==null:params.payment==='balance'?Number(r.remaining)>0:r.remaining!=null&&Number(r.remaining)===0))&&(!ref||r.reservation_id===ref||r.guest?.toLowerCase().includes(ref)||r.reason?.toLowerCase().includes("invoice #"+ref+" ")||r.invoice?.toLowerCase().includes("invoice #"+ref+" "))&&(!unit||unit===r.listing_id)&&(scope==='all'||(r.arrival<iso(to)&&r.departure>iso(from)))&&
  (status==='all'||(status==='other'?!active(r):status==='overlap'?overlap(r):status==='groups'?siblings(r).length>0:status==='direct'?active(r)&&r.channel==='direct':active(r))));
  return <section className={'content-width venue-tool '+css.sheet}>
  <a href="/operations">← Dashboard</a>
@@ -50,6 +50,8 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  <label>From<input name="day" type="date" defaultValue={base}/></label>
  <label>Property<select name="unit" defaultValue={unit}><option value="">All properties</option>{Object.entries(units).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
  <label>Records<select name="status" defaultValue={status}><option value="stays">New & modified</option><option value="direct">Direct stays</option><option value="groups">Possible groups</option><option value="overlap">Overlaps</option><option value="other">Canceled & inquiries</option><option value="all">All statuses</option></select></label>
+ <label>Channel<select name="channel" defaultValue={params.channel||''}><option value="">All channels</option>{Array.from(new Set(rows.map(r=>r.channel))).filter(Boolean).map(c=><option key={c} value={c}>{c==='airbnbOfficial'?'Airbnb':c}</option>)}</select></label>
+ <label>Imported balance<select name="payment" defaultValue={params.payment||''}><option value="">Any</option><option value="balance">Outstanding</option><option value="zero">Zero balance</option><option value="unknown">Unknown</option></select></label>
  <button>Apply filters</button></form>
  <h2>{visible.length} records</h2>
  {visible.map(r=><details open={!!ref} key={r.reservation_id} className={css.line} data-type={!active(r)?'other':overlap(r)?'conflict':r.channel}>

@@ -1,0 +1,70 @@
+body:has([data-lodge-staff]) :is(.site-header,.site-footer){display:none}
+body:has([data-lodge-staff]) #main-content{padding:0;max-width:none}
+[data-lodge-staff]{--stone:#d9d3c7;--ink:#292824;--olive:#505640;--paper:#fcfaf6;--brass:#937245;--wood:#302c27;--lime:#f4f1eb;background:var(--paper);min-height:100vh;color:var(--ink);font:15px/1.48 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+[data-lodge-staff] *{box-sizing:border-box}
+[data-lodge-staff] .work>div,[data-lodge-staff] .work>section{width:min(100%,1410px);max-width:1410px;margin:auto;padding:24px clamp(15px,4vw,62px) 60px!important;color:var(--ink);font:inherit;overflow-wrap:anywhere}
+[data-lodge-staff] .work :is(h1,h2,h3){color:var(--wood);letter-spacing:-.015em;font:normal 30px/1.2 Georgia,serif;margin:12px 0 18px}
+[data-lodge-staff] .work h2{font-size:23px;margin-top:24px}
+[data-lodge-staff] .work h3{font:600 16px system-ui;margin:16px 0 8px}
+[data-lodge-staff] .work :is(p,small,label){font-family:inherit;line-height:1.5;color:inherit}
+[data-lodge-staff] .work small{color:#625e53}
+[data-lodge-staff] .work a{color:#484f37;text-underline-offset:3px}
+[data-lodge-staff] .work :is(input:not([type=checkbox]),textarea,select){padding:9px 11px;border:1px solid #bdb6a9;color:var(--ink);border-radius:3px;background:white;min-width:0;max-width:100%;font:15px system-ui}
+[data-lodge-staff] :is(button,a,summary){transition:background-color .14s,color .14s,transform .14s;cursor:pointer}
+[data-lodge-staff] .work button,[data-lodge-staff] .work .action{background:var(--olive);border:1px solid var(--olive);border-radius:3px;padding:10px 15px;font:600 14px system-ui;color:white;text-decoration:none}
+[data-lodge-staff] .work button:hover{background:var(--wood)}
+[data-lodge-staff] button:active{transform:translateY(1px)}
+[data-lodge-staff] button:disabled{opacity:.6;cursor:not-allowed}
+[data-lodge-staff] [aria-busy=true]{cursor:progress;opacity:.72}
+[data-lodge-staff] :focus-visible{outline:3px solid #b68a4b;outline-offset:3px}
+[data-lodge-staff] .work details{padding:12px 0;border-bottom:1px solid var(--stone)}
+[data-lodge-staff] .work summary{font-weight:600}
+[data-lodge-staff] .work summary:hover{color:#795834}
+[data-lodge-staff] .work table{border-collapse:collapse;text-align:left;width:100%;font-size:14px}
+[data-lodge-staff] .work :is(td,th){padding:10px;border-bottom:1px solid var(--stone);vertical-align:top}
+[data-lodge-staff] .work th{background:var(--lime);font-weight:600}
+[data-lodge-staff] .work tbody tr:hover{background:#f5f2ec}
+[data-lodge-staff] .work [role=alert]{background:#f7ede4;color:#783c27;border-left:3px solid #914729;padding:12px}
+[data-lodge-staff] .work [role=status]{background:#efefe6;border-left:3px solid var(--olive);padding:10px}
+[data-lodge-staff] mark{background:var(--lime);color:var(--ink)}
+.mast{background:var(--wood);color:var(--paper);border-top:3px solid var(--brass)}
+.mast .rail,.mast nav{display:flex;align-items:center;max-width:1410px;margin:auto;padding:0 clamp(15px,4vw,62px);gap:20px;flex-wrap:wrap}
+.mast .rail{min-height:74px;font-size:13px}
+.mast a,.mast button{color:inherit;background:none;border:none;text-decoration:none;font:inherit}
+.mast .signature{font:26px Georgia,serif;margin-right:auto}
+.mast .signature span{color:#dfc59d}
+.mast form{display:flex;gap:8px;align-items:center;margin:0}
+.mast button{text-decoration:underline;text-underline-offset:4px;padding:9px 4px}
+.mast .lookup{background:white;border-radius:3px;padding:0 9px;color:var(--wood)}
+.mast .lookup input{border:0;background:white;color:inherit;font:14px system-ui;min-width:0;width:clamp(190px,21vw,340px);padding:8px 0}
+.mast nav{border-top:1px solid #544c40;gap:0}
+.mast nav a{font:500 14px system-ui;padding:13px 11px;border-bottom:3px solid transparent}
+.mast nav a[aria-current]{border-color:#d9b680;background:#454035}
+.mast nav a:hover{background:#504b3e}
+.mast .menu{display:none}
+.work .filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:14px 0}
+.work .filters label{display:grid;gap:5px;font-size:13px;font-weight:600;min-width:0}
+.work .ledger{overflow:auto;margin:16px 0}
+.work .ledger table{min-width:580px}
+.work dialog{margin:0 0 0 auto;height:100dvh;max-height:100dvh;width:min(440px,97vw);border:none;padding:28px;background:var(--paper);color:var(--ink);box-shadow:-6px 0 24px #302c2720}
+.work dialog::backdrop{background:#211e1a66}
+.work dialog dt{font-size:13px;color:#655b4e;margin-top:14px}
+.work dialog dd{margin:2px 0;font-weight:600}
+@media(prefers-reduced-motion:no-preference){.work details[open]>:not(summary),.work dialog[open],.mast nav[data-open=true]{animation:lodge-in .16s ease-out}@keyframes lodge-in{from{transform:translateY(-3px);opacity:.45}}}
+@media(max-width:1050px){.mast .rail{gap:12px;padding-block:12px}.mast .menu{display:block}.mast nav{display:none}.mast nav[data-open=true]{display:grid;grid-template-columns:1fr 1fr}.mast form span{display:none}.mast .lookup{order:5;width:100%}.mast .lookup input{flex:1;font-size:16px}.mast .signature{font-size:21px}}
+@media(max-width:650px){.mast .signature span{display:block;font-size:16px}.work .filters label{width:100%}.work form:not(.mast form){max-width:100%}.work form label{min-width:0;max-width:100%}.work .venue-table{overflow:auto}.work .venue-table table{min-width:540px}}
+@media print{.mast,.work form,.work button,.work .filters,.work .noPrint{display:none!important}.work:before{content:"Horsehead Lake Lodge";font:24px Georgia}.work .ledger{overflow:visible}.work tr{break-inside:avoid}[data-lodge-staff] .work>div{padding:0!important}.work table{font-size:11px!important}}
+.track{overflow:auto;max-height:66vh;border:1px solid var(--stone);background:white}
+.trackrow{display:flex;border-bottom:1px solid var(--stone)}
+.trackrow>b{position:sticky;left:0;background:var(--lime);flex:0 0 135px;padding:10px;font-size:13px;z-index:2;align-content:center;border-right:1px solid var(--stone)}
+.trackrow.dates{position:sticky;top:0;background:var(--lime);z-index:3}
+.trackrow>a{flex:1;text-align:center;padding:10px 0;font-size:13px;text-decoration:none;border-right:1px solid var(--stone)}
+.lanes{display:grid;flex:1;grid-auto-rows:62px;min-width:0}
+.lanes>div{border-right:1px solid #e8e4db}
+.track [aria-current=date]{background:#f5e7cf;font-weight:700}
+[data-lodge-staff] .work .lanes button{overflow:hidden;margin:4px 2px;padding:4px 7px;text-align:left;background:#ede9e0;color:#474139;border:0;border-left:3px solid #8b8273;font-size:13px;min-width:0;z-index:1}
+[data-lodge-staff] .work .lanes button[data-type=Stay]{background:#e1e6d9;color:#323d29;border-color:#586647}
+[data-lodge-staff] .work .lanes button[data-type=Wedding],[data-lodge-staff] .work .lanes button[data-type=Overlap]{background:#f6e2d1;color:#713919;border-color:#99572f}
+[data-lodge-staff] .work .lanes button:hover{outline:1px solid var(--ink)}
+.lanes button>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lanes button span{font-weight:400;font-size:12px;margin-top:4px}

@@ -30,3 +30,18 @@
 .editor button{justify-self:start;min-height:46px}
 .wide{grid-column:1/-1}
 @media(max-width:680px){.desk .editor form,.desk .grid:has(.agenda){grid-template-columns:1fr}.desk nav a{padding:7px}.top form{margin:0}}
+.desk .grid{gap:0;border-block:1px solid var(--stone);margin:18px 0}
+.desk .grid>a,.desk .card{border:0;border-radius:0;background:transparent;padding:14px 18px 14px 0}
+.desk .grid>a:hover{background:var(--lime)}
+.desk .grid b{font:600 clamp(18px,2vw,23px) system-ui}
+.desk .card+.card{border-left:1px solid var(--stone);padding-left:26px}
+.desk .card h2:first-child,.desk .agenda h2{margin-top:5px}
+.desk .actions a{background:var(--olive);color:white;border-radius:3px}
+.desk .actions a:hover{background:var(--wood)}
+.desk .warn{background:#f6ecde;border-color:var(--brass);margin:12px 0}
+.desk .warn a{display:inline-block;margin-right:20px}
+.desk .warn p{margin:3px 0}
+.desk .time{color:var(--olive)}
+.desk .person{border-color:#b6a688}
+.desk details.editor{background:var(--lime);border:1px solid var(--stone);border-radius:3px}
+@media(max-width:680px){.desk .card+.card{border:0;border-top:1px solid var(--stone);padding-left:0}.desk .grid>a{font-size:13px}.desk .grid b{font-size:17px}}
