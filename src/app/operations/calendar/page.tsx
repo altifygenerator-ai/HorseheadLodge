@@ -20,7 +20,7 @@ async function loadCalendar(start:string,end:string){
 }
 export default async function Calendar({searchParams}:{searchParams:Promise<{day?:string;view?:string;result?:string}>}){
  const user=await currentStaff();
- if(!user||user.role!=='owner'||user.email==='bootstrap'||process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')redirect('/operations');
+ if(!user||user.role==='staff'||user.email==='bootstrap'||process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')redirect('/operations');
  const q=await searchParams;
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'}).format(new Date());
  const day=q.day&&validDay(q.day)?q.day:today;
@@ -60,7 +60,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  <p>— Unverified · Departure day is excluded. Select a date for a single night.</p>
  <h2>Venue events and tours</h2>
  {events.length?events.map((e,i)=><p key={i}>{e.label} · {clock(new Date(e.starts_at))} – {clock(new Date(e.ends_at))}</p>):<p>No recorded events or tours in this period. Verify changes in Outlook.</p>}
- <h2>Test a group block</h2>
+ {user.role==='owner'&&<><h2>Test a group block</h2>
  <p>Shop House and Enclave are view only. Use up to 31 nights. Select every affected space, including any cabins needed for a wedding. A conflict rejects the entire group. Test blocks remain until released.</p>
  <form action={changeBlock}>
  <div className={styles.bar}><label>Arrival <input name="arrival" type="date" defaultValue={day} required/></label><label>Departure <input name="departure" type="date" defaultValue={step(day,1)} required/></label></div>
@@ -69,7 +69,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  {batches.map(b=>{const rows=entries.filter(e=>e.batch===b);return <form className={styles.bar} key={b} action={changeBlock}>
  <input type="hidden" name="day" value={day}/><input type="hidden" name="release" value={b}/>
  <span>{rows[0].first_day} to {rows[0].last_day} · {rows.map(e=>units.find(u=>u.id===e.resource_id)?.name).join(', ')}</span><button>Release group</button></form>})}
- <details><summary>Historical package dates · {archive.length} in view</summary>
+ </>}<details><summary>Historical package dates · {archive.length} in view</summary>
  <p>Published {publishedCalendar.capturedOn}. These are archived offers. They never block inventory or set rates.</p>
  {archive.map((w,i)=><p key={i}>{w.start} – {w.end} · Website ${w.priceCents/100}{w.otherVenueXDayTagCents?.length?' · Check VenueX day tags $'+w.otherVenueXDayTagCents.map(n=>n/100).join(', $'):''}</p>)}</details>
  </section>;

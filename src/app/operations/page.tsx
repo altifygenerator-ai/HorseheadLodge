@@ -39,7 +39,7 @@ export default async function Operations({ searchParams }: { searchParams: Promi
     <form action="/operations/login" method="post" className="venue-form">
       {notice.error && <p role="alert">{notice.error==='unavailable'?'Sign-in is temporarily unavailable. Please try again.':'Check your sign-in details.'}</p>}
       <label>Email<input name="email" autoComplete="username" type="email" required={process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='true'} /></label><label>Password<input name="secret" type="password" autoComplete="current-password" required /></label>
-      <button className="button button-dark">Sign in</button>
+      <button className="button button-dark">Sign in</button>{process.env.VERCEL_ENV==='preview'&&<a href="/operations/setup">Activate staff login</a>}
     </form>
   </section>;
   // A stalled query must not strand an authenticated owner on a blank page.
@@ -130,7 +130,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     <p className="section-label">Horsehead Lake Lodge</p><h1>Venue operations</h1><p>Signed in as {staff.name} ({staff.role}).</p><form action={staffLogout}><button>Sign out</button></form>
     {notice.saved && <p role="status">Saved.</p>}
     {notice.error && <p role="alert">{notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
-    <nav aria-label="Operations">{staff.role==="owner"&&staff.email!=="bootstrap"&&process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/horsehead-staging-integration"&&<><a href="/operations/calendar">Inventory calendar</a><a href="/operations/archive">Reservation history</a><a href="/operations/stays">Stays &amp; invoices</a></>}{staff.role==='owner'&&staff.email!=='bootstrap'&&<a href="/operations/integrations">Integration diagnostics</a>}{process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/horsehead-staging-integration"&&staff.email!=="bootstrap"&&<a href="/operations/team">Team desk</a>}<a href="#tours">Tours</a><a href="#events">Event dates</a>
+    <nav aria-label="Operations">{staff.role==="owner"&&staff.email!=="bootstrap"&&process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/horsehead-staging-integration"&&<><a href="/operations/calendar">Inventory calendar</a><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/stays">Stays &amp; invoices</a></>}{staff.role==='owner'&&staff.email!=='bootstrap'&&<a href="/operations/integrations">Integration diagnostics</a>}{process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/horsehead-staging-integration"&&staff.email!=="bootstrap"&&<a href="/operations/team">Team desk</a>}{staff.role==='manager'&&process.env.VERCEL_ENV==='preview'&&<><a href="/operations/calendar">Inventory calendar</a><a href="/operations/stays">Stays &amp; invoices</a></>}<a href="#tours">Tours</a><a href="#events">Event dates</a>
       <a href="#inquiries">Inquiries</a><a href="#results">Results</a><a href="#history">History & conversations</a><a href="#connections">Connections</a><a href="#answers">Agent answers</a></nav>{staff.role==='owner'&&staff.email!=='bootstrap'&&<ReviewPanel search={query}/>}
 
     <section id="tours">
