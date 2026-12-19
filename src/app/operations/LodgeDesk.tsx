@@ -33,7 +33,7 @@ export default async function LodgeDesk({tab,q,page,filter,conversation}:{conver
  const bills=await sql`select *,count(*)over() n from pms_private.desk_bills where strpos(lower(concat_ws(' ',customer,doc)),lower(${q}))>0 and case ${filter}::text when 'future' then overdue and future_stay when 'closed' then open_balance=0 when 'partial' then open_balance>0 and open_balance<total when 'all' then true else overdue end order by due,doc limit 30 offset ${(page-1)*30}`;
  const drafts=await sql`select customer,description,amount,due::text due from pms_private.desk_drafts order by created_at desc limit 20`;
  const link=(p:number)=>'/operations?'+new URLSearchParams({tab,q,filter,page:String(p)})+'#bills';
- return <>{warning}{summary}<details className={css.editor} id="draft"><summary>Prepare an invoice</summary>
+ return <>{warning}{summary}<details open className={css.editor} id="draft"><summary>Prepare an invoice</summary>
  <p>Local draft only. Saving won’t bill the guest, email them or hold dates.</p><form action={draftInvoice}>
  <label>Customer<input name="name" maxLength={100} required/></label><label>Email<input type="email" name="email" required/></label><label className={css.wide}>Service or package<input placeholder="Package, spaces included and payment milestone" name="desc" maxLength={300} required/></label><label>Event or stay date<input name="day" type="date" required/></label><label>Due date<input name="due" type="date" required/></label><label>Amount due (USD)<input name="amount" type="number" min="0.01" step=".01" required/></label><button>Save draft</button></form></details>
  {!!drafts.length&&<><h3>Local drafts</h3>{drafts.map((d,i)=><p key={i}>{d.customer} · {d.description} · {money(d.amount)} · Due {when(d.due)}</p>)}</>}

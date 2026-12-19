@@ -133,6 +133,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
   const publishedWindows = upcomingPublishedWindows().filter(w => !activeRanges.has(w.start + '/' + w.end));
   const publishedYears = [...new Set(publishedWindows.map(w => w.start.slice(0,4)))];
   const previewOps=process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'&&staff.email!=='bootstrap';
+  const captures=previewOps&&owner&&tab==='tools'?await sql`select source,count(*)::int as n from pms_private.outlook_capture group by source`:[];
   const [poll]=previewOps?await sql<{stamp:string;recent:boolean}[]>`
     select to_char(max(finished_at) at time zone 'America/Chicago','Mon DD, YYYY HH24:MI') stamp,
       max(finished_at)>now()-interval '35 minutes' recent
@@ -144,7 +145,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     <h1>{tabs[tab]}</h1>
     <nav aria-label="Lodge dashboard">{Object.entries(tabs).map(([key,label])=><a key={key} href={'/operations?tab='+key} aria-current={key===tab?'page':undefined}>{label}</a>)}
     <a href="/operations/calendar">Calendar</a><a href="/operations/stays">Stays</a><a href="/operations/team">Team desk</a></nav>
-    {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
+    {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/channels">Calendar connections</a><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
     {previewOps&&staff.role!=='staff'&&<LodgeDesk conversation={String(notice.conversation||'')} tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
     {tab==='events'&&<div className={css.actions}><a href="/operations/team">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a><a href="/operations/calendar?view=week#wedding">Hold wedding dates</a></div>}
     {notice.saved && <p role="status">Saved.</p>}
@@ -155,6 +156,12 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       {!poll?.recent&&<p>Check the business mailbox directly for new inquiries before following up.</p>}
       {staff.role==='owner'&&<a href="/operations/integrations/outlook">Review Outlook connection</a>}
     </aside>}
+    {tab==='tools'&&owner&&previewOps&&<details><summary>Wedding lead sources</summary>
+      <p>VenueX capture and automatic replies were enabled for these sources on December 19. The lodge desk only watches selected Outlook folders. Counts show messages captured since monitoring began.</p>
+      <table><thead><tr><th>Source</th><th>Outlook capture</th></tr></thead><tbody>
+      {Object.entries({website:'Website form',weddingwire:'WeddingWire','the-knot':'The Knot',eventective:'Eventective',guide:'Here Comes The Guide',zola:'Zola',tripleseat:'Tripleseat'}).map(([key,label])=><tr key={key}><td>{label}</td><td>{captures.find(c=>c.source===key)?.n??'Unverified'}</td></tr>)}
+      </tbody></table><p>The I Do Society landing page shares the website rule in VenueX. Its delivery needs a separate check.</p>
+    </details>}
     {tab==='tools'&&owner&&<ReviewPanel search={query}/>}
 
     {tab==='tours'&&<section id="tours">
