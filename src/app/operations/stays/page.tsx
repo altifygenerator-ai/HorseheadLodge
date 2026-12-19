@@ -14,13 +14,13 @@ const units:Record<string,string>={
 const usd=(n:string|null)=>n==null?'Unknown':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n));
 const iso=(d:Date)=>d.toISOString().slice(0,10);
 const date=(s:string)=>new Date(s+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
-type Stay={invoice:string|null;reservation_id:string;listing_id:string;arrival:string;departure:string;source_status:string;channel:string;currency:string;paid:string|null;remaining:string|null;gross:string|null;observed_on:string;group_ref:string|null;};
+type Stay={reason:string|null;invoice:string|null;reservation_id:string;listing_id:string;arrival:string;departure:string;source_status:string;channel:string;currency:string;paid:string|null;remaining:string|null;gross:string|null;observed_on:string;group_ref:string|null;};
 const active=(r:Stay)=>['new','modified'].includes(r.source_status);
 const clashes=(a:Stay,b:Stay)=>a.reservation_id!==b.reservation_id&&a.listing_id===b.listing_id&&a.arrival<b.departure&&a.departure>b.arrival;
 export default async function StayReview({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
  const staff=await currentStaff();
  if(!staff||staff.role!=='owner'||staff.email==='bootstrap'||!previewShadowAllowed())redirect('/operations');
- const rows=await database()<Stay[]>`select d.*,ref group_ref,'2026-12-18' observed_on,'USD' currency,(paid::numeric+remaining::numeric)::text gross from pms_private.desk_stays d left join pms_private.desk_groups on id=reservation_id order by arrival,listing_id,reservation_id`;
+ const rows=await database()<Stay[]>`select d.*,(select reason from pms_private.migration_payment_review x where x.reservation_id=d.reservation_id and resolved_at is null) reason,ref group_ref,'2026-12-18' observed_on,'USD' currency,(paid::numeric+remaining::numeric)::text gross from pms_private.desk_stays d left join pms_private.desk_groups on id=reservation_id order by arrival,listing_id,reservation_id`;
  if(!rows.length)return <section className="content-width venue-tool">No Hostaway snapshot available.</section>;
  const params=await searchParams;
  const scope=String(params.view||'all'),unit=String(params.unit||''),status=String(params.status||'stays');
@@ -39,8 +39,9 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  (status==='all'||(status==='other'?!active(r):status==='overlap'?overlap(r):status==='groups'?siblings(r).length>0:status==='direct'?active(r)&&r.channel==='direct':active(r))));
  return <section className={'content-width venue-tool '+css.sheet}>
  <a href="/operations">← Operations</a>
- <p className="section-label">Private owner review · Hostaway</p>
+ <p className="section-label">Private owner review · Imported stays</p>
  <h1>Reservation calendar</h1>
+ {stays.filter(r=>r.reason).map(r=><p role="alert" key={r.reservation_id}><strong>{units[r.listing_id]} · {r.arrival} to {r.departure} · {usd(r.remaining)} due</strong> — {r.reason} <a href={'?ref='+r.reservation_id}>Review #{r.reservation_id}</a></p>)}
  <p>Snapshot taken {date(rows[0].observed_on)}. Source filter included arrivals or departures from Dec 17, 2026 through June 18, 2029. A blank day does not establish availability.</p>
  <div className={css.totals}>{[[stays.length,'New or modified'],[rows.length-stays.length,'Other records'],[stays.filter(overlap).length,'Overlapping stays'],[stays.filter(r=>r.channel==='direct'&&Number(r.remaining)>0).length,'Direct balances to verify']].map(([n,label])=><div key={label}><strong>{n}</strong>{label}</div>)}</div>
  <p>Compare direct balances with QuickBooks and contracts before requesting payment. Shared names and dates suggest a possible group only. Checkout is excluded from occupied nights.</p>

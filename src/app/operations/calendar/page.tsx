@@ -35,7 +35,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  return <section className={styles.wrap}>
  <Link href="/operations">← Venue operations</Link>
  <h1>Inventory calendar</h1>
- <p className={styles.note}><strong>Preview · December 18, 2026 import.</strong> Blank dates are unverified. Check Hostaway and the wedding ledger before promising availability. Times are local to the lodge.</p>
+ <p className={styles.note}><strong>Preview · December 18, 2026 import.</strong> Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
  {q.result&&Object.hasOwn(notices,q.result)&&<p role="status">{notices[q.result]}</p>}
  <div className={styles.bar}>
  <Link href={link(prev,view)} aria-label="Previous period">‹</Link>
