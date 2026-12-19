@@ -1,21 +1,23 @@
 'use client';
-import {useState,useRef} from 'react';
+import {useState,useRef,useEffect} from 'react';
 export type Entry={unit:string;start:string;end:string;label:string;type:string;guest:string;source:string;status:string;paid:string|null;balance:string|null;ref:string};
 const display=(d:string)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
 const amount=(v:string|null)=>v==null?'Unverified':Number(v).toLocaleString('en-US',{style:'currency',currency:'USD'});
-export default function Timeline({units,items,days,today}:{units:{id:string;name:string}[];items:Entry[];days:string[];today:string}){
+export default function Timeline({units,items,days,today,focusDay}:{focusDay:string;units:{id:string;name:string}[];items:Entry[];days:string[];today:string}){
  const [q,setQ]=useState(''),[unit,setUnit]=useState(''),[type,setType]=useState(''),[src,setSrc]=useState(''),[status,setStatus]=useState(''),[pick,select]=useState<Entry|null>(null);
  const modal=useRef<HTMLDialogElement>(null);
  const conflict=(a:Entry)=>items.some(b=>a!==b&&a.unit===b.unit&&a.start<b.end&&a.end>b.start);
  const choices=(label:string,v:string,set:(s:string)=>void,values:string[])=><label>{label}<select value={v} onChange={e=>set(e.target.value)}><option value="">All</option>{Array.from(new Set(values.filter(Boolean))).sort().map(x=><option key={x}>{x}</option>)}</select></label>;
  const visible=items.filter(a=>(!unit||a.unit===unit)&&(!type||a.type===type)&&(!src||a.source===src)&&(!status||a.status===status)&&[a.guest,a.ref,a.label].join(' ').toLowerCase().includes(q.toLowerCase().trim()));
+ const track=useRef<HTMLDivElement>(null);
  const width=days.length===1?310:days.length<=7?140:94;
+ useEffect(()=>{if(track.current)track.current.scrollLeft=Math.max(0,days.indexOf(focusDay)-1)*width},[days,focusDay,width]);
  return <><div className="filters"><label>Guest or stay<input type="search" value={q} onChange={e=>setQ(e.target.value)}/></label>
  <label>Space<select value={unit} onChange={e=>setUnit(e.target.value)}><option value="">All properties</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
  {choices('Type',type,setType,items.map(a=>a.type))}{choices('Source',src,setSrc,items.map(a=>a.source))}{choices('Status',status,setStatus,items.map(a=>a.status))}
  <button onClick={()=>{setQ('');setUnit('');setType('');setSrc('');setStatus('')}}>Clear</button></div>
  <p>{visible.length} of {items.length} entries · Select a stay or block for details. Blank nights need verification.</p>
- <div className="track" tabIndex={0} role="region" aria-label="Lodge property timeline">
+ <div className="track" ref={track} tabIndex={0} role="region" aria-label="Lodge property timeline">
  <div style={{minWidth:135+width*days.length}}>
  <div className="trackrow dates"><b>Space</b>{days.map(d=><a key={d} aria-current={d===today?'date':undefined} href={'?day='+d+'&view=day'}>{new Date(d+'T12:00Z').toUTCString().slice(0,3)} {d.slice(-2)}</a>)}</div>
  {units.filter(u=>!unit||unit===u.id).map(u=>{

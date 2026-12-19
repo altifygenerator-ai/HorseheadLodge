@@ -37,14 +37,12 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  const ref=String(params.ref||"").trim().toLowerCase();
  const visible=rows.filter(r=>(!params.channel||params.channel===r.channel)&&(!params.payment||(params.payment==='unknown'?r.remaining==null:params.payment==='balance'?Number(r.remaining)>0:r.remaining!=null&&Number(r.remaining)===0))&&(!ref||r.reservation_id===ref||r.guest?.toLowerCase().includes(ref)||r.reason?.toLowerCase().includes("invoice #"+ref+" ")||r.invoice?.toLowerCase().includes("invoice #"+ref+" "))&&(!unit||unit===r.listing_id)&&(scope==='all'||(r.arrival<iso(to)&&r.departure>iso(from)))&&
  (status==='all'||(status==='other'?!active(r):status==='overlap'?overlap(r):status==='groups'?siblings(r).length>0:status==='direct'?active(r)&&r.channel==='direct':active(r))));
+ const flagged=visible.filter(r=>active(r)&&r.reason);
  return <section className={'content-width venue-tool '+css.sheet}>
- <a href="/operations">← Dashboard</a>
- <p className="section-label">Private review · Imported stays</p>
- <h1>Reservation calendar</h1>
- {stays.filter(r=>r.reason&&(!ref||visible.includes(r))).map(r=><p role="alert" key={r.reservation_id}><strong>{units[r.listing_id]} · {r.arrival} to {r.departure} · {usd(r.remaining)} imported balance</strong> — {r.reason} <a href={'?ref='+r.reservation_id}>Review stay</a></p>)}
- <p>Snapshot taken {date(rows[0].observed_on)}. Source filter included arrivals or departures from Dec 17, 2026 through June 18, 2029. A blank day does not establish availability.</p>
- <div className={css.totals}>{[[stays.length,'New or modified'],[rows.length-stays.length,'Other records'],[stays.filter(overlap).length,'Overlapping stays'],[stays.filter(r=>r.channel==='direct'&&Number(r.remaining)>0).length,'Direct balances to verify']].map(([n,label])=><div key={label}><strong>{n}</strong>{label}</div>)}</div>
- <p>Compare direct balances with QuickBooks and contracts before requesting payment. Shared names and dates suggest a possible group only. Checkout is excluded from occupied nights.</p>
+
+
+ <h1>Lodging reservations</h1>
+ {!!flagged.length&&<details open={!!ref}><summary>{flagged.length} matching stays need review</summary>{flagged.map(r=><p role="alert" key={r.reservation_id}><strong>{units[r.listing_id]} · {r.arrival} to {r.departure} · {usd(r.remaining)} imported balance</strong> — {r.reason} <a href={'?ref='+r.reservation_id}>Review stay</a></p>)}</details>}
  <form className={css.filters} action="/operations/stays">
  <label>Guest, stay or invoice<input name="ref" defaultValue={ref}/></label><label>View<select name="view" defaultValue={scope}><option value="all">Entire export</option><option value="month">Month</option><option value="week">7 days</option><option value="day">Day</option></select></label>
  <label>From<input name="day" type="date" defaultValue={base}/></label>
@@ -53,9 +51,12 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  <label>Channel<select name="channel" defaultValue={params.channel||''}><option value="">All channels</option>{Array.from(new Set(rows.map(r=>r.channel))).filter(Boolean).map(c=><option key={c} value={c}>{c==='airbnbOfficial'?'Airbnb':c}</option>)}</select></label>
  <label>Imported balance<select name="payment" defaultValue={params.payment||''}><option value="">Any</option><option value="balance">Outstanding</option><option value="zero">Zero balance</option><option value="unknown">Unknown</option></select></label>
  <button>Apply filters</button></form>
- <h2>{visible.length} records</h2>
+ <p>Snapshot taken {date(rows[0].observed_on)}. Source filter included arrivals or departures from Dec 17, 2026 through June 18, 2029. A blank day does not establish availability.</p>
+ <div className={css.totals}>{[[stays.length,'New or modified'],[rows.length-stays.length,'Other records'],[stays.filter(overlap).length,'Overlapping stays'],[stays.filter(r=>r.channel==='direct'&&Number(r.remaining)>0).length,'Direct balances to verify']].map(([n,label])=><div key={label}><strong>{n}</strong>{label}</div>)}</div>
+ <p>Compare direct balances with QuickBooks and contracts before requesting payment. Shared names and dates suggest a possible group only. Checkout is excluded from occupied nights.</p>
+ <h2>{visible.length} matching records</h2>{!visible.length&&<a href="/operations/stays">Clear reservation filters</a>}
  {visible.map(r=><details open={!!ref} key={r.reservation_id} className={css.line} data-type={!active(r)?'other':overlap(r)?'conflict':r.channel}>
- <summary>{r.guest&&r.guest.length<65?r.guest+" · ":""}{date(r.arrival)} – {date(r.departure)} · {units[r.listing_id]||r.listing_id} · {r.channel==='airbnbOfficial'?'Airbnb':r.channel} · {r.source_status}{overlap(r)?' · Overlap':''}</summary>
+ <summary>{r.guest?r.guest+" · ":""}{date(r.arrival)} – {date(r.departure)} · {units[r.listing_id]||r.listing_id} · {r.channel==='airbnbOfficial'?'Airbnb':r.channel} · {r.source_status}{overlap(r)?' · Overlap':''}</summary>
  <p>{staff.role==='owner'&&<>Hostaway #{r.reservation_id} · </>} <a href={'/operations/calendar?view=day&day='+r.arrival}>Arrival calendar</a></p>
  {active(r)&&r.currency==='USD'&&<p>Paid plus remaining {usd(r.gross)} · Paid {usd(r.paid)} · Remaining {usd(r.remaining)}</p>}
  {active(r)&&r.channel==='direct'&&<p><strong>QuickBooks review</strong> · {r.invoice||'No unit and date match'}{r.invoice&&' · Verify customer and payment history. A shared invoice can cover several stays.'}</p>}

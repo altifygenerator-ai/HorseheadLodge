@@ -83,3 +83,6 @@ body:has([data-lodge-staff]) #main-content{padding:0;max-width:none}
  .work .ledger,.work .venue-table{max-width:100%}
  .work .ledger th:first-child{position:sticky;left:0;background:var(--lime)}
 }
+@container lodge (max-width:650px){.mast .rail,.mast nav{padding-inline:15px}.mast .rail{gap:9px}.mast .lookup input{width:100%;min-width:0}}
+.work .ledger details[open]{min-width:220px}
+.work .ledger details summary{color:var(--olive)}

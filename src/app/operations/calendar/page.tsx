@@ -32,7 +32,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  const view=q.view==='day'||q.view==='week'?q.view:'month';
  const {days,start,end,prev}=span(day,view);
  let code='unknown'; const records=await loadCalendar(start,end).catch(err=>{code=String(err?.code||'unknown').replace(/[^A-Z0-9_]/g,'').slice(0,24)+' '+String(err?.message||'').match(/(?:permission denied for (?:table|view|schema|relation|function) \w+|relation "[\w.]+" does not exist|invalid input syntax for type \w+)/)?.[0];console.error('Inventory query failed',String(err?.code||'unknown').slice(0,20));return null});
- if(!records)return <section className="content-width venue-tool"><h1>Inventory unavailable</h1><p>Calendar records could not be loaded. {code}. Check source calendars before making any commitments.</p><Link href="/operations">Back to operations</Link></section>;
+ if(!records)return <section className="content-width venue-tool"><h1>Inventory unavailable</h1><p>Calendar records could not be loaded. {user.role==='owner'&&code} Check source calendars before making any commitments.</p><Link href="/operations">Back to operations</Link></section>;
  const {units,entries,events,imported}=records;
  const stays=await database()`select reservation_id,guest,channel,source_status,paid::text,remaining::text from pms_private.desk_stays left join pms_private.lodge_stay_guest on stay_id=reservation_id where arrival<${end}::text and departure>${start}::text`;
  const agenda=await database()`select * from pms_private.lodge_agenda where starts_at<(${end}::date::timestamp at time zone 'America/Chicago') and ends_at>(${start}::date::timestamp at time zone 'America/Chicago') order by starts_at`;
@@ -45,7 +45,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  const batches=Array.from(new Set(entries.filter(e=>e.batch&&e.actor===user.email).map(e=>String(e.batch))));
  const clock=(d:Date)=>d.toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'});
  return <section className={styles.wrap}>
- <Link href="/operations">← Dashboard</Link>
+
  <h1>Lodge calendar</h1>{user.role==="owner"&&<Link href="/operations/channels">Calendar connections</Link>}
  <p className={styles.note}><strong>Preview · December 18, 2026 import.</strong> Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
  {q.result&&Object.hasOwn(notices,q.result)&&<p role="status">{notices[q.result]}</p>}
@@ -57,7 +57,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  {['day','week','month'].map(v=><Link key={v} href={link(day,v)} aria-current={view===v?'page':undefined}>{v}</Link>)}
  </div>
  <form className="filters"><label>Go to date<input type="date" name="day" defaultValue={day} required/></label><input type="hidden" name="view" value={view}/><button>Go</button><Link href="/operations/stays">Search stays</Link><a href="#wedding">Hold dates</a></form>
- <Timeline key={start+view} units={units.map(u=>({id:u.id,name:u.name}))} items={items} days={days} today={today}/>
+ <Timeline key={start+view} units={units.map(u=>({id:u.id,name:u.name}))} items={items} days={days} today={today} focusDay={day}/>
  
  <details open={view!=='month'}><summary>Arrivals and departures</summary>
  {days.map(d=>{

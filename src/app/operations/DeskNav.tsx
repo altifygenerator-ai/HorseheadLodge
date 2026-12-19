@@ -5,7 +5,7 @@ import {staffLogout} from './actions';
 export default function DeskNav({name,owner,manager,preview}:{name:string;owner:boolean;manager:boolean;preview:boolean}){
  const path=usePathname(),params=useSearchParams(),[open,setOpen]=useState(false);
  const current=path==='/operations'?params.get('tab')||'home':path.split('/')[2];
- const links:Record<string,string>={home:'Overview',...(manager&&preview?{calendar:'Calendar',stays:'Lodging'}:{}),events:'Weddings & events',tours:'Tours',inquiries:'Inquiries',history:'Inbox',...(owner&&preview?{contacts:'Contacts'}:{}),invoices:'Accounting',results:'Reports',...(preview?{team:'Tasks'}:{}),...(owner?{tools:'Settings'}:{})};
+ const links:Record<string,string>={home:'Overview',...(manager&&preview?{calendar:'Calendar',stays:'Lodging'}:{}),events:'Weddings & events',tours:'Tours',inquiries:'Inquiries',history:'Inbox',...(manager&&preview?{contacts:'Contacts'}:{}),invoices:'Accounting',results:'Reports',...(preview?{team:'Tasks'}:{}),...(owner?{tools:'Settings'}:{})};
  useEffect(()=>{
  function check(e:SubmitEvent){
  const b=e.submitter;
@@ -20,5 +20,5 @@ export default function DeskNav({name,owner,manager,preview}:{name:string;owner:
  {manager&&preview&&<a href="/operations?tab=home#attention">Alerts</a>}
  <form action={staffLogout}><span>{name} {preview?' · Preview':''}</span><button>Sign out</button></form>
  <button className="menu" aria-expanded={open} aria-controls="desk-links" onClick={()=>setOpen(!open)}>Menu</button></div>
- <nav id="desk-links" aria-label="Lodge departments" data-open={open}>{Object.entries(links).map(([k,l])=><a key={k} aria-current={current===k?'page':undefined} href={'/operations'+(k==='contacts'?'/team#contacts':k==='team'?'/team#tasks':['calendar','stays'].includes(k)?'/'+k:'?tab='+k)}>{l}</a>)}</nav></div>
+ <nav id="desk-links" aria-label="Lodge departments" data-open={open}>{Object.entries(links).map(([k,l])=><a key={k} aria-current={current===k?'page':undefined} href={'/operations'+(k==='contacts'?(owner?'/team#contacts':'?tab=history#history'):k==='team'?'/team#tasks':['calendar','stays'].includes(k)?'/'+k:'?tab='+k)}>{l}</a>)}</nav></div>
 }
