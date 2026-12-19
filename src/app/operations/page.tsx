@@ -159,8 +159,8 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     {tab==='tools'&&owner&&previewOps&&<details><summary>Wedding lead sources</summary>
       <p>VenueX capture and automatic replies were enabled for these sources on December 19. The lodge desk only watches selected Outlook folders. Counts show messages captured since monitoring began.</p>
       <table><thead><tr><th>Source</th><th>Outlook capture</th></tr></thead><tbody>
-      {Object.entries({website:'Website form',weddingwire:'WeddingWire','the-knot':'The Knot',eventective:'Eventective',guide:'Here Comes The Guide',zola:'Zola',tripleseat:'Tripleseat'}).map(([key,label])=><tr key={key}><td>{label}</td><td>{captures.find(c=>c.source===key)?.n??'Unverified'}</td></tr>)}
-      </tbody></table><p>The I Do Society landing page shares the website rule in VenueX. Its delivery needs a separate check.</p>
+      {Object.entries({website:'Website form',weddingwire:'WeddingWire','the-knot':'The Knot',eventective:'Eventective','here-comes-the-guide':'Here Comes The Guide','i-do-society':'The I Do Society',zola:'Zola',tripleseat:'Tripleseat'}).map(([key,label])=><tr key={key}><td>{label}</td><td>{captures.find(c=>c.source===key)?.n??'Unverified'}</td></tr>)}
+      </tbody></table><p>The I Do Society landing page uses a custom website subject in VenueX. Counts alone do not confirm delivery from the vendor.</p>
     </details>}
     {tab==='tools'&&owner&&<ReviewPanel search={query}/>}
 
