@@ -118,7 +118,7 @@ async function unmanagedBusy(sql: ReturnType<typeof database> | Transaction, sta
 type Booking = { id: string; lead_id: string; starts_at: Date; ends_at: Date; source: string };
 export async function bookTour(input: {
   email: string; name: string; at: Date; requestId: string;
-  source: 'direct' | 'agent' | 'staff'; method: 'website' | 'reply' | 'staff'; smsOptInPhone?: string;
+  source: 'direct' | 'agent' | 'staff'; method: 'website' | 'reply' | 'staff'; smsOptInPhone?: string; staffPhone?:string; staffNotes?:string;
 }) {
   return database().begin(async tx => {
     await inventoryLock(tx);
@@ -145,6 +145,10 @@ export async function bookTour(input: {
     if (!lane) throw new BookingConflict('That time is no longer open.');
     const [tour] = await tx<Booking[]>`insert into venue_tours(request_id,lead_id,source,starts_at,ends_at,slot_lane)
       values (${input.requestId},${lead.id},${input.source},${slot.starts_at},${slot.ends_at},${lane.lane}) returning *`;
+    if(input.method==='staff'&&(input.staffPhone||input.staffNotes)){
+      await tx`insert into pms_private.tour_contact_details(tour_id,phone,notes)
+        values (${tour.id},${input.staffPhone||null},${input.staffNotes||null})`;
+    }
     await tx`update venue_leads set stage=case when stage='booked' then stage else 'tour' end,
       touch_version=touch_version+1 where id=${lead.id}`;
     await activity(tx, lead.id, 'tour_scheduled', { tourId: tour.id, source: input.source, method: input.method });
@@ -211,4 +215,5 @@ export async function changeTourStatus(id: string, status: string, leadEmail?: s
     }
   });
 }
+
 

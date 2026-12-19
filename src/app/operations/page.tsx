@@ -80,9 +80,9 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       where w.ends_at>now()-interval '30 days' order by w.starts_at limit 350`,
     sql<{id:string;weekday:number;start_time:string;end_time:string;duration_minutes:number;capacity:number}[]>`
       select * from venue_tour_hours order by weekday,start_time`,
-    sql<{id:string;email:string;name:string;starts_at:Date;ends_at:Date;status:string;source:string}[]>`
-      select t.id,t.starts_at,t.ends_at,t.status,t.source,l.email,l.name
-      from venue_tours t join venue_leads l on l.id=t.lead_id
+    sql<{id:string;email:string;name:string;phone:string|null;notes:string|null;starts_at:Date;ends_at:Date;status:string;source:string}[]>`
+      select t.id,t.starts_at,t.ends_at,t.status,t.source,l.email,l.name,c.phone,c.notes
+      from venue_tours t join venue_leads l on l.id=t.lead_id left join pms_private.tour_contact_details c on c.tour_id=t.id
       where t.ends_at>now()-interval '60 days' order by t.starts_at limit 120`,
     sql<{id:string;name:string;email:string;first_source:string;stage:string;body:string;needs_review:boolean}[]>`
       select l.id,l.name,l.email,l.first_source,l.stage,coalesce(m.body,'') as body,
@@ -162,7 +162,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       {!!tours.length&&<><h3>Manage lodge tours</h3>
       <p>{awaiting === 1 ? '1 past tour needs an outcome.' : awaiting + ' past tours need an outcome.'}</p>
       <div className="venue-table"><table><thead><tr><th>Tour</th><th>Booked by</th><th>Status</th><th>Update</th></tr></thead>
-        <tbody>{tours.map(t => <tr key={t.id}><td>{tourTime(t.starts_at)}<br />{t.name || t.email}</td><td>{sourceNames[t.source]}</td>
+        <tbody>{tours.map(t => <tr key={t.id}><td>{tourTime(t.starts_at)}<br />{t.name || t.email}{t.phone&&<p>{t.phone}</p>}{t.notes&&<details><summary>Notes</summary>{t.notes}</details>}</td><td>{sourceNames[t.source]}</td>
           <td>{t.ends_at < new Date() && ['scheduled','confirmed'].includes(t.status) ? 'Outcome due' : statuses[t.status]}</td>
           <td>{['scheduled','confirmed'].includes(t.status) && <form action={resolveTour} className="venue-inline">
             <input name="id" type="hidden" value={t.id} /><select name="status" aria-label="Tour status" defaultValue="">
@@ -174,7 +174,9 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
         <input type="hidden" name="requestId" value={randomUUID()} />
         <label className={css.wide}>Tour time<select name="slot" required defaultValue=""><option value="" disabled>Choose a time</option>
           {days.map(d => <option key={d.starts_at.toISOString()} value={d.starts_at.toISOString()}>{tourTime(d.starts_at)}</option>)}
-        </select></label><label>Email<input type="email" name="email" required /></label><label>Name<input name="name" /></label>
+        </select></label><label>Name<input name="name" required maxLength={120}/></label><label>Email<input type="email" name="email" required /></label>
+        <label>Phone number (optional)<input name="phone" type="tel" maxLength={40}/></label>
+        <label className={css.wide}>Additional notes (staff only)<textarea name="notes" rows={2} maxLength={1000}/></label>
         <button className="button button-dark">Book tour</button>
       </form></details>
       <details><summary>Set recurring tour hours</summary>

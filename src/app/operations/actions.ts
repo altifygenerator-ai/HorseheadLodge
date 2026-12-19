@@ -65,7 +65,9 @@ export async function staffBookTour(form: FormData) {
     const email = read(form,'email').toLowerCase();
     const requestId = read(form,'requestId');
     if (!Number.isFinite(+at) || !emailValid(email) || !uuidValid(requestId)) throw new Error('Invalid tour.');
-    return bookTour({ at, email, name: read(form,'name').slice(0,120), requestId, source: 'staff', method: 'staff' });
+    const staffPhone=read(form,'phone'),staffNotes=read(form,'notes'),name=read(form,'name');
+    if(!name||name.length>120||staffPhone.length>40||staffNotes.length>1000)throw new Error('Invalid tour details.');
+    return bookTour({ at, email, name, staffPhone,staffNotes, requestId, source: 'staff', method: 'staff' });
   },'staffBookTour');
 }
 
@@ -124,3 +126,4 @@ export async function reconcileLegacyTour(form:FormData){
     await adoptLegacyTour(key);
   },'reconcileLegacyTour',true);
 }
+
