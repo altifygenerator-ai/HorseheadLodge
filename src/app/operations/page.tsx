@@ -125,13 +125,26 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
   const activeRanges = new Set(windows.map(w => w.start.slice(0,10) + '/' + w.finish.slice(0,10)));
   const publishedWindows = upcomingPublishedWindows().filter(w => !activeRanges.has(w.start + '/' + w.end));
   const publishedYears = [...new Set(publishedWindows.map(w => w.start.slice(0,4)))];
+  const previewOps=process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'&&staff.email!=='bootstrap';
+  const [poll]=previewOps?await sql<{stamp:string;recent:boolean}[]>`
+    select to_char(max(finished_at) at time zone 'America/Chicago','Mon DD, YYYY HH24:MI') stamp,
+      max(finished_at)>now()-interval '35 minutes' recent
+    from pms_private.outlook_run where origin='scheduler' and outcome='checked'
+  `.catch(()=>[]):[];
   const awaiting = tours.filter(t => t.ends_at < new Date() && ['scheduled','confirmed'].includes(t.status)).length;
   return <div className="content-width venue-tool venue-staff">
     <p className="section-label">Horsehead Lake Lodge</p><h1>Venue operations</h1><p>Signed in as {staff.name} ({staff.role}).</p><form action={staffLogout}><button>Sign out</button></form>
     {notice.saved && <p role="status">Saved.</p>}
     {notice.error && <p role="alert">{notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
     <nav aria-label="Operations">{staff.role==="owner"&&staff.email!=="bootstrap"&&process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/horsehead-staging-integration"&&<><a href="/operations/calendar">Inventory calendar</a><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/stays">Stays &amp; invoices</a></>}{staff.role==='owner'&&staff.email!=='bootstrap'&&<a href="/operations/integrations">Integration diagnostics</a>}{process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/horsehead-staging-integration"&&staff.email!=="bootstrap"&&<a href="/operations/team">Team desk</a>}{staff.role==='manager'&&process.env.VERCEL_ENV==='preview'&&<><a href="/operations/calendar">Inventory calendar</a><a href="/operations/stays">Stays &amp; invoices</a></>}<a href="#tours">Tours</a><a href="#events">Event dates</a>
-      <a href="#inquiries">Inquiries</a><a href="#results">Results</a><a href="#history">History & conversations</a><a href="#connections">Connections</a><a href="#answers">Agent answers</a></nav>{staff.role==='owner'&&staff.email!=='bootstrap'&&<ReviewPanel search={query}/>}
+      <a href="#inquiries">Inquiries</a><a href="#results">Results</a><a href="#history">History & conversations</a><a href="#connections">Connections</a><a href="#answers">Agent answers</a></nav>
+    {previewOps&&<aside style={{padding:'12px 16px',borderLeft:'4px solid '+(poll?.recent?'#31654c':'#a54222'),background:poll?.recent?'#eef6ef':'#fff4de'}} role={poll?.recent?'status':'alert'}>
+      <strong>{poll?.recent?'Outlook checked recently':'Outlook check overdue or unavailable'}</strong>
+      <p>Last successful scheduler check · {poll?.stamp?poll.stamp+' CT':'No verified run'} · Every 15 minutes</p>
+      {!poll?.recent&&<p>Check the business mailbox directly for new inquiries before following up.</p>}
+      {staff.role==='owner'&&<a href="/operations/integrations/outlook">Review Outlook connection</a>}
+    </aside>}
+    {staff.role==='owner'&&staff.email!=='bootstrap'&&<ReviewPanel search={query}/>}
 
     <section id="tours">
       <h2>Tours</h2>
