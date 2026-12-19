@@ -1,3 +1,4 @@
+import Reports from './Reports';
 import Agenda from './Agenda';
 import {checkConversation} from './mail';
 import {database} from '@/lib/venue/db';
@@ -42,7 +43,9 @@ export default async function LodgeDesk({tab,q,page,filter,conversation}:{conver
  const summary=<><h2>Invoice balances</h2><p>QuickBooks · December 19, 2026 · USD</p><div className={css.grid}><a href="?tab=invoices&filter=overdue"><b>{money(totals.balance)}</b>{totals.n} past due</a><a href="?tab=invoices&filter=future"><b>{totals.upcoming}</b>Include future stays</a><a href="?tab=invoices&filter=partial"><b>{totals.partial}</b>Partial balances</a><a href="?tab=invoices&filter=closed"><b>{totals.closed}</b>Zero balance</a></div></>;
  if(tab==='results'){
  const charges=await sql`select * from pms_private.desk_charge_summary order by category`;
- return <>{summary}<h2>Stripe payment review</h2><p>December 19, 2026 · Captured USD before fees. Rental activity and unmatched payments are separate from lodging.</p>
+ const snapshot=await sql<Record<string,string>[]>`select arrival::text,departure::text,guest,case channel when 'airbnbOfficial' then 'Airbnb' else coalesce(channel,'Unknown') end as channel,case listing_id::text when '164818' then 'Glamping 1' when '164819' then 'Waterfall 2' when '164820' then 'Main Lodge' when '164821' then 'Glamping 2' when '164822' then 'Waterfall 1' when '178233' then 'Waterfall 3' when '420804' then 'Shop House' when '420807' then 'Enclave' else 'Other' end as unit from pms_private.desk_stays left join pms_private.lodge_stay_guest on stay_id=reservation_id where source_status in ('new','modified')`;
+ const register=await sql<Record<string,string>[]>`select doc,due,customer,total::text,open_balance::text from pms_private.desk_bills`;
+ return <><Reports stays={Array.from(snapshot)} bills={Array.from(register)} stamp={new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'}).format(new Date())}/>{summary}<h2>Stripe payment review</h2><p>December 19, 2026 · Captured USD before fees. Rental activity and unmatched payments are separate from lodging.</p>
  <div className={css.scroll}><table><thead><tr><th>Group</th><th>Charges</th><th>Captured</th></tr></thead><tbody>{charges.map(c=><tr key={c.category}><td>{c.category}</td><td>{c.n}</td><td>{money(c.captured)}</td></tr>)}</tbody></table></div></>
  }
  const bills=await sql`select *,count(*)over() n from pms_private.desk_bills where strpos(lower(concat_ws(' ',customer,doc)),lower(${q}))>0 and case ${filter}::text when 'future' then overdue and future_stay when 'closed' then open_balance=0 when 'partial' then open_balance>0 and open_balance<total when 'all' then true else overdue end order by due,doc limit 30 offset ${(page-1)*30}`;

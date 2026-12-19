@@ -68,3 +68,6 @@ body:has([data-lodge-staff]) #main-content{padding:0;max-width:none}
 [data-lodge-staff] .work .lanes button:hover{outline:1px solid var(--ink)}
 .lanes button>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lanes button span{font-weight:400;font-size:12px;margin-top:4px}
+[data-lodge-staff] .report th button{background:none;color:inherit;border:0;font:inherit;padding:3px;text-align:left}
+.report td:not(:first-child),.report th:not(:first-child){text-align:right}
+@media print{[data-lodge-staff] .work .report th button{display:inline!important}.work:has(.report)>div>:not(.report){display:none!important}.work .report .ledger table{min-width:0}}
