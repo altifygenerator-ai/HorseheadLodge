@@ -14,7 +14,7 @@ export default function DeskNav({name,owner,manager,preview}:{name:string;owner:
  }
  document.addEventListener('submit',check,true);return()=>document.removeEventListener('submit',check,true)
  },[]);
- return <div className="mast" onKeyDown={e=>{if(e.key==='Escape')setOpen(false)}}>
+ return <div className="mast" data-width={owner&&preview?params.get("layout"):undefined} onKeyDown={e=>{if(e.key==='Escape')setOpen(false)}}>
  <div className="rail"><a className="signature" href="/operations">Horsehead <span>Lake Lodge</span></a>
  {manager&&preview&&<form action="/operations" className="lookup"><input type="hidden" name="tab" value="search"/><input name="q" type="search" defaultValue={params.get('q')||''} required maxLength={120} aria-label="Search lodge records" placeholder="Guest, invoice or message"/><button>Search</button></form>}
  {manager&&preview&&<a href="/operations?tab=home#attention">Alerts</a>}

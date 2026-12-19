@@ -51,8 +51,8 @@ body:has([data-lodge-staff]) #main-content{padding:0;max-width:none}
 .work dialog dt{font-size:13px;color:#655b4e;margin-top:14px}
 .work dialog dd{margin:2px 0;font-weight:600}
 @media(prefers-reduced-motion:no-preference){.work details[open]>:not(summary),.work dialog[open],.mast nav[data-open=true]{animation:lodge-in .16s ease-out}@keyframes lodge-in{from{transform:translateY(-3px);opacity:.45}}}
-@media(max-width:1050px){.mast .rail{gap:12px;padding-block:12px}.mast .menu{display:block}.mast nav{display:none}.mast nav[data-open=true]{display:grid;grid-template-columns:1fr 1fr}.mast form span{display:none}.mast .lookup{order:5;width:100%}.mast .lookup input{flex:1;font-size:16px}.mast .signature{font-size:21px}}
-@media(max-width:650px){.mast .signature span{display:block;font-size:16px}.work .filters label{width:100%}.work form:not(.mast form){max-width:100%}.work form label{min-width:0;max-width:100%}.work .venue-table{overflow:auto}.work .venue-table table{min-width:540px}}
+@container lodge (max-width:1050px){.mast .rail{gap:12px;padding-block:12px}.mast .menu{display:block}.mast nav{display:none}.mast nav[data-open=true]{display:grid;grid-template-columns:1fr 1fr}.mast form span{display:none}.mast .lookup{order:5;width:100%}.mast .lookup input{flex:1;font-size:16px}.mast .signature{font-size:21px}}
+@container lodge (max-width:650px){.mast .signature span{display:block;font-size:16px}.work .filters label{width:100%}.work form:not(.mast form){max-width:100%}.work form label{min-width:0;max-width:100%}.work .venue-table{overflow:auto}.work .venue-table table{min-width:540px}}
 @media print{.mast,.work form,.work button,.work .filters,.work .noPrint{display:none!important}.work:before{content:"Horsehead Lake Lodge";font:24px Georgia}.work .ledger{overflow:visible}.work tr{break-inside:avoid}[data-lodge-staff] .work>div{padding:0!important}.work table{font-size:11px!important}}
 .track{overflow:auto;max-height:66vh;border:1px solid var(--stone);background:white}
 .trackrow{display:flex;border-bottom:1px solid var(--stone)}
@@ -71,3 +71,15 @@ body:has([data-lodge-staff]) #main-content{padding:0;max-width:none}
 [data-lodge-staff] .report th button{background:none;color:inherit;border:0;font:inherit;padding:3px;text-align:left}
 .report td:not(:first-child),.report th:not(:first-child){text-align:right}
 @media print{[data-lodge-staff] .work .report th button{display:inline!important}.work:has(.report)>div>:not(.report){display:none!important}.work .report .ledger table{min-width:0}}
+
+[data-lodge-staff]{container:lodge / inline-size}
+[data-lodge-staff]:has(.mast[data-width=phone]){width:min(390px,100%)}
+[data-lodge-staff]:has(.mast[data-width=tablet]){width:min(800px,100%)}
+@container lodge (max-width:650px){
+ [data-lodge-staff] .work>div,[data-lodge-staff] .work>section{padding:14px 15px 30px!important}
+ [data-lodge-staff] .work :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+ [data-lodge-staff] .work h1{font-size:26px}
+ .work .trackrow>b{flex-basis:105px}
+ .work .ledger,.work .venue-table{max-width:100%}
+ .work .ledger th:first-child{position:sticky;left:0;background:var(--lime)}
+}

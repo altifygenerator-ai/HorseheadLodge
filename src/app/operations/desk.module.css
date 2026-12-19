@@ -10,7 +10,7 @@
 .desk label{display:grid;gap:5px;font-size:14px}.desk input,.desk select,.desk textarea{color:#20352f;background:white;max-width:100%;min-width:0;font:16px system-ui;border:1px solid #bfcac1;border-radius:6px;padding:10px}.desk form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}
 .desk table{border-collapse:collapse;width:100%;text-align:left}.desk th,.desk td{padding:12px 8px;border-bottom:1px solid #dfe3d9;font-size:14px}.desk th{background:#f5f3ed}
 .scroll,.desk :global(.venue-table){overflow:auto}.warn{border-left:4px solid #ac7024;padding:10px 16px;background:#fff6e5}.desk :global(.venue-message){white-space:pre-wrap}.desk section{margin:25px 0}.desk :global(.venue-windows){padding-left:18px}
-@media(max-width:600px){.desk nav{gap:4px}.desk nav a{padding:9px;font-size:13px}.desk label{width:100%}.desk td{min-width:105px}.grid{grid-template-columns:1fr 1fr}.grid>a{padding:12px}.grid b{font-size:21px}}
+@container lodge (max-width:600px){.desk nav{gap:4px}.desk nav a{padding:9px;font-size:13px}.desk label{width:100%}.desk td{min-width:105px}.grid{grid-template-columns:1fr 1fr}.grid>a{padding:12px}.grid b{font-size:21px}}
 .desk nav{gap:2px;padding:6px 0}
 .desk nav a{padding:9px 10px;font-weight:500;border-radius:0;border-bottom:2px solid transparent}
 .desk nav a[aria-current=page]{background:transparent;color:#193f33;border-color:#23634d;font-weight:700}
@@ -29,7 +29,7 @@
 .editor input,.editor select{width:100%;height:46px}
 .editor button{justify-self:start;min-height:46px}
 .wide{grid-column:1/-1}
-@media(max-width:680px){.desk .editor form,.desk .grid:has(.agenda){grid-template-columns:1fr}.desk nav a{padding:7px}.top form{margin:0}}
+@container lodge (max-width:680px){.desk .editor form,.desk .grid:has(.agenda){grid-template-columns:1fr}.desk nav a{padding:7px}.top form{margin:0}}
 .desk .grid{gap:0;border-block:1px solid var(--stone);margin:18px 0}
 .desk .grid>a,.desk .card{border:0;border-radius:0;background:transparent;padding:14px 18px 14px 0}
 .desk .grid>a:hover{background:var(--lime)}
@@ -44,4 +44,4 @@
 .desk .time{color:var(--olive)}
 .desk .person{border-color:#b6a688}
 .desk details.editor{background:var(--lime);border:1px solid var(--stone);border-radius:3px}
-@media(max-width:680px){.desk .card+.card{border:0;border-top:1px solid var(--stone);padding-left:0}.desk .grid>a{font-size:13px}.desk .grid b{font-size:17px}}
+@container lodge (max-width:680px){.desk .card+.card{border:0;border-top:1px solid var(--stone);padding-left:0}.desk .grid>a{font-size:13px}.desk .grid b{font-size:17px}}

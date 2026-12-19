@@ -22,7 +22,7 @@ export default function Reports({stays,bills,stamp}:{stays:Row[];bills:Row[];sta
  return [k,String(a.length),String(nights.size),...(channel?[]:[String(period),(100*nights.size/period).toFixed(1)+'%'])]
  });
  data.sort((a,b)=>{const x=a[sort],y=b[sort];const gap=Number(x.replace('%',''))-Number(y.replace('%',''));return (desc?-1:1)*(Number.isNaN(gap)?x.localeCompare(y):gap)});
- const total=accounting?invoices.length+' invoices · '+usd(invoices.reduce((n,b)=>n+Number(b.total),0))+' invoiced · '+usd(invoices.reduce((n,b)=>n+Number(b.open_balance),0))+' open':filtered.length+' stays intersect this period';
+ const total=accounting?invoices.length+(invoices.length===1?' invoice · ':' invoices · ')+usd(invoices.reduce((n,b)=>n+Number(b.total),0))+' invoiced · '+usd(invoices.reduce((n,b)=>n+Number(b.open_balance),0))+' open':filtered.length+' stays intersect this period';
  function download(){
  const records=[['Horsehead Lake Lodge',view],['Generated CT',stamp],['From',from,'Through',to],['Property',accounting?'All':unit||'All','Search',guest], [total],head,...data];
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+records.map(row=>row.map(csv).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));link.download='Horsehead-'+view+'-'+from+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
