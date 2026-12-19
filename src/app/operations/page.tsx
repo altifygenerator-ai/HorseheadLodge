@@ -33,7 +33,7 @@ type EventWindow = {
   price_cents:number; deposit_cents:number | null; public_listing:boolean; resources:string[]; email:string | null;
 };
 
-export default async function Operations({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; q?:string; page?:string;tab?:string;filter?:string }> }) {
+export default async function Operations({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; q?:string; page?:string;tab?:string;filter?:string;conversation?:string }> }) {
   const notice = await searchParams;
   const staff=await currentStaff();
   if (!staff) return <section className="content-width venue-tool">
@@ -60,7 +60,7 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       <form action={staffLogout}><button>Sign out</button></form></section>;
   }finally{clearTimeout(timer);}
 }
-async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaff>>>,notice:{error?:string;saved?:string;q?:string;page?:string;tab?:string;filter?:string}){
+async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaff>>>,notice:{error?:string;saved?:string;q?:string;page?:string;tab?:string;filter?:string;conversation?:string}){
   const sql = database();
   const query=String(notice.q??'').trim().slice(0,120);
   const owner=staff.role==='owner'&&staff.email!=='bootstrap';
@@ -144,10 +144,10 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     <nav aria-label="Lodge dashboard">{Object.entries(tabs).map(([key,label])=><a key={key} href={'/operations?tab='+key} aria-current={key===tab?'page':undefined}>{label}</a>)}
     <a href="/operations/calendar">Calendar</a><a href="/operations/stays">Stays</a><a href="/operations/team">Team desk</a></nav>
     {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
-    {previewOps&&staff.role!=='staff'&&<LodgeDesk tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
+    {previewOps&&staff.role!=='staff'&&<LodgeDesk conversation={String(notice.conversation||'')} tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
     {tab==='events'&&<div className={css.actions}><a href="/operations/team">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a><a href="/operations/calendar?view=week#wedding">Hold wedding dates</a></div>}
     {notice.saved && <p role="status">Saved.</p>}
-    {notice.error && <p role="alert">{notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
+    {notice.error && <p role="alert">{notice.error==='mail'?'Outlook could not check this conversation. Review the business inbox.':notice.error==='duplicate'?'This draft already exists.':notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
     {previewOps&&(tab==='home'||tab==='tools')&&<aside style={{padding:'12px 16px',borderLeft:'4px solid '+(poll?.recent?'#31654c':'#a54222'),background:poll?.recent?'#eef6ef':'#fff4de'}} role={poll?.recent?'status':'alert'}>
       <strong>{poll?.recent?'Outlook checked recently':'Outlook check overdue or unavailable'}</strong>
       <p>Last successful scheduler check · {poll?.stamp?poll.stamp+' CT':'No verified run'} · Every 15 minutes</p>
