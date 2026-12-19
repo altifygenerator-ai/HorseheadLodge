@@ -34,7 +34,7 @@ export default async function Team({searchParams}:{searchParams:Promise<{q?:stri
  const leads=owner?await sql`select * from pms_private.team_contacts where strpos(lower(concat_ws(' ',name,email,phone_raw)),lower(${q}))>0 order by inquiry_date desc nulls last,legacy_key limit 30`:[];
  const history=owner&&p.key?await sql`select * from pms_private.team_history where legacy_key=${String(p.key)} order by day desc nulls last`:[];
  const admin=owner||s.role==='manager';
- const recent=admin?await sql`select name,stage_raw,source_raw,inquiry_date::text day,event_date_unverified::text requested from public.venue_legacy_leads where event_type_raw ilike 'Wedding%' and inquiry_date>=current_date-8 order by inquiry_date desc,imported_at desc limit 50`:[];
+ const recent=admin?await sql`select name,stage_raw,source_raw,inquiry_date::text as day,event_date_unverified::text requested from public.venue_legacy_leads where event_type_raw ilike 'Wedding%' and inquiry_date>=(now() at time zone 'America/Chicago')::date-7 order by inquiry_date desc,imported_at desc limit 50`:[];
  const weddings=admin?await sql`select subject,decision,to_char(received_at at time zone 'America/Chicago','YYYY-MM-DD HH24:MI') as stamp from pms_private.team_weddings order by received_at desc limit 20`:[];
  return <section className="content-width venue-tool" style={{paddingBlock:48,overflowWrap:'anywhere'}}>
  <a href="/operations">← Operations</a><h1>Team desk</h1><p>Staging only · No notifications sent</p>
