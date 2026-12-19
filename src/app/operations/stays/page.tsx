@@ -38,7 +38,7 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  const visible=rows.filter(r=>(!ref||r.reservation_id===ref||r.invoice?.toLowerCase().includes("invoice #"+ref+" "))&&(!unit||unit===r.listing_id)&&(scope==='all'||(r.arrival<iso(to)&&r.departure>iso(from)))&&
  (status==='all'||(status==='other'?!active(r):status==='overlap'?overlap(r):status==='groups'?siblings(r).length>0:status==='direct'?active(r)&&r.channel==='direct':active(r))));
  return <section className={'content-width venue-tool '+css.sheet}>
- <a href="/operations">← Operations</a>
+ <a href="/operations">← Dashboard</a>
  <p className="section-label">Private review · Imported stays</p>
  <h1>Reservation calendar</h1>
  {stays.filter(r=>r.reason).map(r=><p role="alert" key={r.reservation_id}><strong>{units[r.listing_id]} · {r.arrival} to {r.departure} · {usd(r.remaining)} imported balance</strong> — {r.reason} <a href={'?ref='+r.reservation_id}>Review #{r.reservation_id}</a></p>)}
@@ -54,10 +54,11 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  <h2>{visible.length} records</h2>
  {visible.map(r=><details open={!!ref} key={r.reservation_id} className={css.line} data-type={!active(r)?'other':overlap(r)?'conflict':r.channel}>
  <summary>{date(r.arrival)} – {date(r.departure)} · {units[r.listing_id]||r.listing_id} · {r.channel==='airbnbOfficial'?'Airbnb':r.channel} · {r.source_status}{overlap(r)?' · Overlap':''}</summary>
- <p>Hostaway #{r.reservation_id} · Listing {r.listing_id} · <a href={'/operations/calendar?view=day&day='+r.arrival}>Arrival calendar</a></p>
+ <p>{staff.role==='owner'&&<>Hostaway #{r.reservation_id} · </>} <a href={'/operations/calendar?view=day&day='+r.arrival}>Arrival calendar</a></p>
  {active(r)&&r.currency==='USD'&&<p>Paid plus remaining {usd(r.gross)} · Paid {usd(r.paid)} · Remaining {usd(r.remaining)}</p>}
  {active(r)&&r.channel==='direct'&&<p><strong>QuickBooks review</strong> · {r.invoice||'No unit and date match'}{r.invoice&&' · Verify customer and payment history. A shared invoice can cover several stays.'}</p>}
- {siblings(r).length>0&&<p>Possible related stays {siblings(r).map(b=>units[b.listing_id]+' #'+b.reservation_id).join(', ')}</p>}
+ {siblings(r).length>0&&<p>Possible related stays {siblings(r).map(b=>units[b.listing_id]).join(', ')}</p>}
  </details>)}
  </section>;
 }
+

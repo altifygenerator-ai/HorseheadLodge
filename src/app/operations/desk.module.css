@@ -1,0 +1,13 @@
+.desk{max-width:1190px;margin:34px auto;padding:0 clamp(16px,3vw,44px) 64px;color:#263d37;font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+.desk *{box-sizing:border-box}.desk h1,.desk h2,.desk h3{font-family:Georgia,serif;line-height:1.18;font-weight:normal;letter-spacing:-.02em;margin:18px 0}.desk h1{font-size:clamp(34px,4vw,52px)}.desk h2{font-size:29px}.desk h3{font-size:22px}
+.desk a{color:#235c50;text-underline-offset:4px}.desk p{margin:8px 0 14px}.desk small{font:13px system-ui;color:#596c63}
+.desk nav,.top,.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.top{justify-content:space-between}.desk nav{padding:12px 0;border-block:1px solid #deddd3;margin:18px 0 24px}
+.desk nav a,.desk button,.actions a{display:inline-block;border-radius:7px;padding:10px 14px;font:600 14px system-ui;border:0;text-decoration:none;cursor:pointer}
+.desk nav a:hover,.actions a{background:#edf1e9}.desk nav a[aria-current=page],.desk button{background:#214c42;color:white}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:14px;margin:20px 0 28px}
+.grid>a,.card{background:#f7f6f0;padding:19px;border-radius:12px;border:1px solid #dcded2;text-decoration:none}
+.grid>a:hover{border-color:#306550}.grid b{font:30px Georgia;display:block;margin-bottom:7px}.desk article,.desk details{padding:16px 0;border-bottom:1px solid #dadfd7}.desk summary{cursor:pointer;font-weight:600}
+.desk label{display:grid;gap:5px;font-size:14px}.desk input,.desk select,.desk textarea{color:#20352f;background:white;max-width:100%;min-width:0;font:16px system-ui;border:1px solid #bfcac1;border-radius:6px;padding:10px}.desk form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.desk table{border-collapse:collapse;width:100%;text-align:left}.desk th,.desk td{padding:12px 8px;border-bottom:1px solid #dfe3d9;font-size:14px}.desk th{background:#f5f3ed}
+.scroll,.desk :global(.venue-table){overflow:auto}.warn{border-left:4px solid #ac7024;padding:10px 16px;background:#fff6e5}.desk :global(.venue-message){white-space:pre-wrap}.desk section{margin:25px 0}.desk :global(.venue-windows){padding-left:18px}
+@media(max-width:600px){.desk nav{gap:4px}.desk nav a{padding:9px;font-size:13px}.desk label{width:100%}.desk td{min-width:105px}.grid{grid-template-columns:1fr 1fr}.grid>a{padding:12px}.grid b{font-size:21px}}

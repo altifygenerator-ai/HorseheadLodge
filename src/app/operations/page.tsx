@@ -1,3 +1,5 @@
+import LodgeDesk from './LodgeDesk';
+import css from './desk.module.css';
 import ReviewPanel from './ReviewPanel';
 import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
@@ -31,7 +33,7 @@ type EventWindow = {
   price_cents:number; deposit_cents:number | null; public_listing:boolean; resources:string[]; email:string | null;
 };
 
-export default async function Operations({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; q?:string; page?:string }> }) {
+export default async function Operations({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; q?:string; page?:string;tab?:string;filter?:string }> }) {
   const notice = await searchParams;
   const staff=await currentStaff();
   if (!staff) return <section className="content-width venue-tool">
@@ -58,9 +60,13 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       <form action={staffLogout}><button>Sign out</button></form></section>;
   }finally{clearTimeout(timer);}
 }
-async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaff>>>,notice:{error?:string;saved?:string;q?:string;page?:string}){
+async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaff>>>,notice:{error?:string;saved?:string;q?:string;page?:string;tab?:string;filter?:string}){
   const sql = database();
-  const query=(notice.q??'').trim().slice(0,120);
+  const query=String(notice.q??'').trim().slice(0,120);
+  const owner=staff.role==='owner'&&staff.email!=='bootstrap';
+  const tabs:Record<string,string>={home:'Today',tours:'Tours',events:'Weddings',inquiries:'Inquiries',history:'Mail & contacts',invoices:'Invoices',results:'Reports',...(owner?{tools:'Administration'}:{})};
+  const requested=String(notice.tab|| (query?'history':'home'));
+  const tab=Object.hasOwn(tabs,requested)?requested:'home';
   const page=Math.max(1,Math.min(200,Math.trunc(Number(notice.page)||1)));
   const pattern='%'+query+'%';
   const [resources,windows,hours,tours,leads,sourceStats,bookedBy,days,facts,draft,failed] = await Promise.all([
@@ -98,7 +104,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       select source,count(*)::integer as scheduled,count(*) filter(where status='attended')::integer as attended,
         count(*) filter(where status='canceled')::integer as canceled,count(*) filter(where status='no_show')::integer as no_show
       from venue_tours group by source order by source`,
-    tourAvailability().catch(() => []),
+    tab!=="tours"?[]:tourAvailability().catch(() => []),
     sql<{topic:string;answer:string;revision:number;source_url:string|null}[]>`select topic,answer,revision,source_url from venue_facts where enabled order by topic`,
     sql<{id:string;subject:string;text:string}[]>`select id,payload->>'subject' as subject,payload->>'text' as text
       from venue_activity where kind='draft_prepared' order by created_at desc limit 15`,
@@ -132,21 +138,25 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     from pms_private.outlook_run where origin='scheduler' and outcome='checked'
   `.catch(()=>[]):[];
   const awaiting = tours.filter(t => t.ends_at < new Date() && ['scheduled','confirmed'].includes(t.status)).length;
-  return <div className="content-width venue-tool venue-staff">
-    <p className="section-label">Horsehead Lake Lodge</p><h1>Venue operations</h1><p>Signed in as {staff.name} ({staff.role}).</p><form action={staffLogout}><button>Sign out</button></form>
+  return <div className={css.desk}>
+    <div className={css.top}><small>HORSEHEAD LAKE LODGE · STAFF PREVIEW</small><form action={staffLogout}>{staff.name}<button>Sign out</button></form></div>
+    <h1>{tabs[tab]}</h1>
+    <nav aria-label="Lodge dashboard">{Object.entries(tabs).map(([key,label])=><a key={key} href={'/operations?tab='+key} aria-current={key===tab?'page':undefined}>{label}</a>)}
+    <a href="/operations/calendar">Calendar</a><a href="/operations/stays">Stays</a><a href="/operations/team">Team desk</a></nav>
+    {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
+    {previewOps&&staff.role!=='staff'&&<LodgeDesk tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
+    {tab==='events'&&<div className={css.actions}><a href="/operations/team">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a></div>}
     {notice.saved && <p role="status">Saved.</p>}
     {notice.error && <p role="alert">{notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
-    <nav aria-label="Operations">{staff.role==="owner"&&staff.email!=="bootstrap"&&process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/horsehead-staging-integration"&&<><a href="/operations/calendar">Inventory calendar</a><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/stays">Stays &amp; invoices</a></>}{staff.role==='owner'&&staff.email!=='bootstrap'&&<a href="/operations/integrations">Integration diagnostics</a>}{process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/horsehead-staging-integration"&&staff.email!=="bootstrap"&&<a href="/operations/team">Team desk</a>}{staff.role==='manager'&&process.env.VERCEL_ENV==='preview'&&<><a href="/operations/calendar">Inventory calendar</a><a href="/operations/stays">Stays &amp; invoices</a></>}<a href="#tours">Tours</a><a href="#events">Event dates</a>
-      <a href="#inquiries">Inquiries</a><a href="#results">Results</a><a href="#history">History & conversations</a><a href="#connections">Connections</a><a href="#answers">Agent answers</a></nav>
-    {previewOps&&<aside style={{padding:'12px 16px',borderLeft:'4px solid '+(poll?.recent?'#31654c':'#a54222'),background:poll?.recent?'#eef6ef':'#fff4de'}} role={poll?.recent?'status':'alert'}>
+    {previewOps&&(tab==='home'||tab==='tools')&&<aside style={{padding:'12px 16px',borderLeft:'4px solid '+(poll?.recent?'#31654c':'#a54222'),background:poll?.recent?'#eef6ef':'#fff4de'}} role={poll?.recent?'status':'alert'}>
       <strong>{poll?.recent?'Outlook checked recently':'Outlook check overdue or unavailable'}</strong>
       <p>Last successful scheduler check · {poll?.stamp?poll.stamp+' CT':'No verified run'} · Every 15 minutes</p>
       {!poll?.recent&&<p>Check the business mailbox directly for new inquiries before following up.</p>}
       {staff.role==='owner'&&<a href="/operations/integrations/outlook">Review Outlook connection</a>}
     </aside>}
-    {staff.role==='owner'&&staff.email!=='bootstrap'&&<ReviewPanel search={query}/>}
+    {tab==='tools'&&owner&&<ReviewPanel search={query}/>}
 
-    <section id="tours">
+    {tab==='tours'&&<section id="tours">
       <h2>Tours</h2>
       <p>{awaiting === 1 ? '1 past tour needs an outcome.' : awaiting + ' past tours need an outcome.'}</p>
       <div className="venue-table"><table><thead><tr><th>Tour</th><th>Booked by</th><th>Status</th><th>Update</th></tr></thead>
@@ -158,7 +168,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
               {t.ends_at < new Date() && <><option value="attended">Attended</option><option value="no_show">No-show</option></>}
             </select><button>Save</button>
           </form>}</td></tr>)}</tbody></table></div>
-      <details><summary>Book a tour for a lead</summary><form action={staffBookTour} className="venue-form">
+      <details open id="book"><summary>Book a tour for a lead</summary><form action={staffBookTour} className="venue-form">
         <input type="hidden" name="requestId" value={randomUUID()} />
         <label>Tour time<select name="slot" required defaultValue=""><option value="" disabled>Choose a time</option>
           {days.map(d => <option key={d.starts_at.toISOString()} value={d.starts_at.toISOString()}>{tourTime(d.starts_at)}</option>)}
@@ -176,9 +186,9 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
           <label>Minutes per tour<input type="number" min={15} max={180} name="duration" defaultValue={60} required /></label><label>Appointments per slot<select name="capacity" defaultValue="2"><option>1</option><option>2</option></select></label>
         </div><button className="button button-dark">Save tour hours</button></form>
       </details>
-    </section>
+    </section>}
 
-    <section id="calendar-review"><h2>Calendar reconciliation</h2>
+    {tab==='tools'&&<section id="calendar-review"><h2>Calendar reconciliation</h2>
       <p>Imported appointments reserve capacity until the matching Outlook event has been verified. They do not send confirmations or count as new tours.</p>
       {legacyTours.length>0 && <div className="venue-table"><table><thead><tr><th>Imported appointment</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{legacyTours.map(t=><tr key={t.legacy_key}><td>{tourTime(t.starts_at)}<br/>{t.name}</td><td>{t.status}</td><td>
@@ -186,8 +196,8 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
         </td></tr>)}</tbody></table></div>}
       {calendarReview.length>0&&<ul className="venue-windows">{calendarReview.map(r=><li key={r.tour_id}><strong>{r.name}: {r.issue.replaceAll('_',' ')}</strong><span>Recorded {tourTime(r.starts_at)}{r.observed_start?' · Outlook '+tourTime(r.observed_start):''}</span><span>Review in Outlook before changing this appointment.</span></li>)}</ul>}
       {!legacyTours.length&&!calendarReview.length&&<p>No imported tours or calendar discrepancies to review.</p>}
-    </section>
-    <section id="events"><h2>Event dates</h2>
+    </section>}
+    {tab==='events'&&<section id="events"><h2>Event dates</h2>
       <p>Historical event windows are read-only while the wedding and cabin calendars are reconciled. Confirm dates against the existing reservation records.</p>
       {windows.map(w => <details key={w.id}><summary>{w.label} · {w.start.replace('T',' ')} · {w.state} · {money.format(w.price_cents/100)}</summary>
         <p>{w.finish.replace("T"," ")} · {w.resources.map(id=>resources.find(r=>r.id===id)?.label??id).join(", ")}</p></details>)}
@@ -205,9 +215,9 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
           </details>)}
         </details>)}
       </details>
-    </section>
+    </section>}
 
-    <section id="inquiries"><h2>Inquiries</h2>
+    {tab==='inquiries'&&<section id="inquiries"><h2>Inquiries</h2>
       {leads.length ? leads.map(l => <details key={l.id}>
         <summary>{l.name || l.email} · {sourceNames[l.first_source] || l.first_source} · {l.needs_review || l.stage==='review' ? 'Needs review' : l.stage}</summary>
         <p className="venue-message">{l.body}</p><a href={'mailto:'+l.email}>{l.email}</a>
@@ -217,13 +227,13 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       {!!draft.length && <details><summary>Replies prepared in preview mode</summary>
         {draft.map(d => <article key={d.id}><h3>{d.subject}</h3><p className="venue-message">{d.text}</p></article>)}
       </details>}
-      {!!failed.length && <details open><summary>Automation failures</summary>{failed.map(j=><form key={j.id} action={retryJob} className="venue-inline">
+      {owner&&!!failed.length && <details open><summary>Automation failures</summary>{failed.map(j=><form key={j.id} action={retryJob} className="venue-inline">
         <input type="hidden" name="id" value={j.id} /><span>{j.kind} · {j.last_error}</span><button>Retry</button>
       </form>)}</details>}
-    </section>
+    </section>}
 
-    <section id="history"><h2>History & conversations</h2>
-      <form action="/operations#history" method="get" className="venue-inline"><label>Search name, email or phone<input name="q" defaultValue={query} maxLength={120}/></label><button>Search</button></form>
+    {tab==='history'&&<section id="history"><h2>History & conversations</h2>
+      <form action="/operations#history" method="get" className="venue-inline"><input type="hidden" name="tab" value="history"/><label>Search name, email or phone<input name="q" defaultValue={query} maxLength={120}/></label><button>Search</button></form>
       <h3>Email and text messages</h3>
       <p>Messages recorded by this system. A provider submission is not proof of delivery or a booking.</p>
       {conversation.length?conversation.map(m=><details key={m.channel+':'+m.id}><summary>{m.name} · {m.channel} · {m.direction} · {m.status} · {tourTime(m.created_at)}</summary><p className="venue-message">{m.body}</p></details>):<p>No matching messages recorded.</p>}
@@ -232,14 +242,14 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       <div className="venue-table"><table><thead><tr><th>Contact</th><th>Original source and stage</th><th>Inquiry / appointment</th></tr></thead><tbody>
         {legacyLeads.map(l=><tr key={l.legacy_key}><td>{l.name||'Unnamed guest'}<br/>{l.email||'No email'}{l.email_is_marketplace_relay?' (marketplace relay)':''}<br/>{l.phone_raw||''}</td><td>{l.source_raw||'Unknown'}<br/>{l.stage_raw||'Unknown'}</td><td>{l.inquiry_date||'Unknown'}<br/>{l.appointment_date||''} {l.appointment_outcome_raw||''}</td></tr>)}
       </tbody></table></div>
-      <p>Page {page} of {Math.max(1,Math.ceil((legacyCount[0]?.n??0)/50))} {page>1&&<a href={'/operations?q='+encodeURIComponent(query)+'&page='+(page-1)+'#history'}>Previous</a>} {' '} {page*50<(legacyCount[0]?.n??0)&&<a href={'/operations?q='+encodeURIComponent(query)+'&page='+(page+1)+'#history'}>Next</a>}</p>
-    </section>
-    <section id="connections"><h2>Connections</h2>
+      <p>Page {page} of {Math.max(1,Math.ceil((legacyCount[0]?.n??0)/50))} {page>1&&<a href={'/operations?tab=history&q='+encodeURIComponent(query)+'&page='+(page-1)+'#history'}>Previous</a>} {' '} {page*50<(legacyCount[0]?.n??0)&&<a href={'/operations?tab=history&q='+encodeURIComponent(query)+'&page='+(page+1)+'#history'}>Next</a>}</p>
+    </section>}
+    {tab==='tools'&&<section id="connections"><h2>Connections</h2>
       {staff.role==='owner'&&staff.email!=='bootstrap'&&<p><a className="button" href="/operations/integrations">Integration diagnostics</a></p>}
        <ul className="venue-windows"><li>Outlook: {graphConfigured()?'Credentials configured; verify mailbox access':'Not authorized yet'}</li><li>Calendar: {calendarConfigured()?'Calendar specified; verify live synchronization':'Not authorized yet'}</li><li>SMS: {smsLive()?'Live mode':smsConfigured()?'Configured but sending disabled':'Not connected'}</li><li>GA4: {process.env.NEXT_PUBLIC_HORSEHEAD_GA4_ENABLED==='true'&&process.env.NEXT_PUBLIC_HORSEHEAD_GA4_MEASUREMENT_ID?'Configured; verify existing property and events':'Disabled pending owner approval'}</li><li>Outbound email: {process.env.HORSEHEAD_SEND_MODE==='live'?'Live mode':'Shadow mode (no delivery)'}</li></ul>
       {health.length>0&&<ul className="venue-windows">{health.map(h=><li key={h.key}>{h.key.replaceAll('_',' ')} · {h.status} · {tourTime(h.checked_at)}</li>)}</ul>}
-    </section>
-    <section id="results"><h2>Results</h2><h3>By first lead source</h3>
+    </section>}
+    {tab==='results'&&<section id="results"><h2>Results</h2><h3>By first lead source</h3>
       <div className="venue-table"><table><thead><tr><th>First recorded source</th><th>Unique leads</th><th>Attended a tour</th><th>Paid a deposit</th><th>Deposits recorded</th></tr></thead>
         <tbody>{sourceStats.map(s=><tr key={s.first_source}><td>{sourceNames[s.first_source] || s.first_source}</td>
           <td>{s.leads}</td><td>{s.attended}</td><td>{s.paid}</td><td>{money.format(s.deposits/100)}</td></tr>)}</tbody></table></div>
@@ -247,15 +257,16 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       <div className="venue-table"><table><thead><tr><th>Booked by</th><th>Ever scheduled</th><th>Attended</th><th>Canceled</th><th>No-show</th></tr></thead>
         <tbody>{bookedBy.map(s=><tr key={s.source}><td>{sourceNames[s.source]}</td><td>{s.scheduled}</td>
           <td>{s.attended}</td><td>{s.canceled}</td><td>{s.no_show}</td></tr>)}</tbody></table></div>
-    </section>
+    </section>}
 
-    <section id="answers"><h2>Approved agent answers</h2>
+    {tab==='tools'&&<section id="answers"><h2>Approved agent answers</h2>
       <ul className="venue-windows">{facts.map(f=><li key={f.topic}><strong>{f.topic} · revision {f.revision}</strong><span>{f.answer}</span>{f.source_url && <a href={f.source_url}>Published source</a>}</li>)}</ul>
       <form action={approveFact} className="venue-form">
         <label>Topic<select name="topic">{['general','tours','availability','pricing','lodging','capacity','policies'].map(t=><option key={t}>{t}</option>)}</select></label>
         <label>Approved answer<textarea name="answer" maxLength={1200} rows={4} required /></label>
         <button className="button button-dark">Approve answer</button>
       </form>
-    </section>
+    </section>}
   </div>;
 }
+

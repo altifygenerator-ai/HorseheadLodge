@@ -18,3 +18,5 @@
 .wrap label{padding:7px 0;cursor:pointer}
 .wrap details{margin:28px 0;border-top:1px solid #dad7d1;padding:20px 0}
 .wrap summary{cursor:pointer;font-weight:bold}
+
+.legend{display:flex;gap:10px;flex-wrap:wrap}.legend span{padding:6px 12px;border-radius:6px}.legend span:first-child,.scroll td[data-kind=stay]{background:#d8ece1;color:#174835}.legend span:nth-child(2),.scroll td[data-kind=block]{background:#e4e7eb;color:#414852}.legend span:last-child,.scroll td[data-kind=review]{background:#ffe5b8;color:#683e10}.scroll td a{color:inherit;font-weight:600}.scroll td[data-kind=empty]{color:#9e9f99}.scroll tr:hover td{box-shadow:inset 0 -2px #527368}.wrap summary{cursor:pointer}

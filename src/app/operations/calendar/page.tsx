@@ -8,7 +8,7 @@ import {changeBlock} from './actions';
 import styles from './schedule.module.css';
 
 export const dynamic='force-dynamic';
-export const metadata={title:'Inventory calendar',robots:{index:false,follow:false}};
+export const metadata={title:'Lodge calendar',robots:{index:false,follow:false}};
 const fmt=(d:string)=>new Date(d).toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'});
 const link=(day:string,view:string)=>'/operations/calendar?day='+day+'&view='+view;
 const notices:Record<string,string>={invalid:'Choose one or more inactive units and a stay of 1 to 31 nights.',added:'Test block added. No customer booking was made.',released:'Test block released.',missing:'Block already released or unavailable.',conflict:'Dates overlap an existing block or event. No changes made.',error:'Could not save. Check the calendar before retrying.'};
@@ -33,8 +33,8 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  const batches=Array.from(new Set(entries.filter(e=>e.batch&&e.actor===user.email).map(e=>String(e.batch))));
  const clock=(d:Date)=>d.toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'});
  return <section className={styles.wrap}>
- <Link href="/operations">← Venue operations</Link>
- <h1>Inventory calendar</h1>
+ <Link href="/operations">← Dashboard</Link>
+ <h1>Lodge calendar</h1>
  <p className={styles.note}><strong>Preview · December 18, 2026 import.</strong> Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
  {q.result&&Object.hasOwn(notices,q.result)&&<p role="status">{notices[q.result]}</p>}
  <div className={styles.bar}>
@@ -44,18 +44,18 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  <Link href={link(today,view)}>Today</Link>
  {['day','week','month'].map(v=><Link key={v} href={link(day,v)} aria-current={view===v?'page':undefined}>{v}</Link>)}
  </div>
- <Link href="/operations/stays">Search stays and invoices</Link>
- <h2>Arrivals and departures</h2>
+ <Link href="/operations/stays">Search stays</Link>
+ <details open={view!=='month'}><summary>Arrivals and departures</summary>
  {days.map(d=>{
  const moves=imported.filter(e=>e.status.startsWith('Stay #')&&(e.first_day===d||e.last_day===d)).sort((a,b)=>Number(a.first_day===d)-Number(b.first_day===d));
- return moves.length?<details key={d} open={view==='day'}><summary>{fmt(d)} · {moves.length} arrivals or departures</summary>{moves.map(e=><p key={e.status}>{e.last_day===d?'Checkout':'Arrival'} · {units.find(u=>u.id===e.resource_id)?.name} · <Link href={'/operations/stays?ref='+encodeURIComponent(e.status.slice(6))}>{e.status}</Link></p>)}</details>:null;
+ return moves.length?<details key={d} open={view==='day'}><summary>{fmt(d)} · {moves.length} arrivals or departures</summary>{moves.map(e=><p key={e.status}>{e.last_day===d?'Checkout':'Arrival'} · {units.find(u=>u.id===e.resource_id)?.name} · <Link href={'/operations/stays?ref='+encodeURIComponent(e.status.slice(6))}>View stay</Link></p>)}</details>:null;
  })}
- <div className={styles.scroll} tabIndex={0} role="region" aria-label="Inventory by night">
+ </details><p className={styles.legend}><span>Booked</span><span>Blocked</span><span>Check dates</span></p><div className={styles.scroll} tabIndex={0} role="region" aria-label="Inventory by night">
  <table><thead><tr><th>Night</th>{units.map(u=><th key={u.id}>{u.name}</th>)}</tr></thead>
  <tbody>{days.map(d=><tr key={d} aria-current={d===today?'date':undefined}>
  <th scope="row"><Link href={link(d,'day')}>{fmt(d)}</Link></th>
  {units.map(u=>{const hits=[...entries,...imported].filter(e=>e.resource_id===u.id&&e.first_day<=d&&e.last_day>d);
- return <td key={u.id} data-used={hits.length>0}>{hits.length?hits.map(e=>e.status).join(', '):'—'}</td>})}
+ const stay=hits.find(e=>e.status.startsWith('Stay #'));return <td key={u.id} data-kind={hits.length>1?'review':stay?'stay':hits.length?'block':'empty'}>{hits.length>1?'Review':stay?<Link href={'/operations/stays?ref='+encodeURIComponent(stay.status.slice(6))}>{stay.first_day===d?'Arrival':'Booked'}</Link>:hits.length?'Blocked':'—'}</td>})}
  </tr>)}</tbody></table></div>
  <p>— Unverified · Departure day is excluded. Select a date for a single night.</p>
  <h2>Venue events and tours</h2>
@@ -69,8 +69,9 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  {batches.map(b=>{const rows=entries.filter(e=>e.batch===b);return <form className={styles.bar} key={b} action={changeBlock}>
  <input type="hidden" name="day" value={day}/><input type="hidden" name="release" value={b}/>
  <span>{rows[0].first_day} to {rows[0].last_day} · {rows.map(e=>units.find(u=>u.id===e.resource_id)?.name).join(', ')}</span><button>Release group</button></form>})}
- </>}<details><summary>Historical package dates · {archive.length} in view</summary>
+ </>}{user.role==='owner'&&<details><summary>Historical package dates · {archive.length} in view</summary>
  <p>Published {publishedCalendar.capturedOn}. These are archived offers. They never block inventory or set rates.</p>
- {archive.map((w,i)=><p key={i}>{w.start} – {w.end} · Website ${w.priceCents/100}{w.otherVenueXDayTagCents?.length?' · Check VenueX day tags $'+w.otherVenueXDayTagCents.map(n=>n/100).join(', $'):''}</p>)}</details>
+ {archive.map((w,i)=><p key={i}>{w.start} – {w.end} · Website ${w.priceCents/100}{w.otherVenueXDayTagCents?.length?' · Check VenueX day tags $'+w.otherVenueXDayTagCents.map(n=>n/100).join(', $'):''}</p>)}</details>}
  </section>;
 }
+
