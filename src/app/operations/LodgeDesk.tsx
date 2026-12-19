@@ -1,3 +1,4 @@
+import Agenda from './Agenda';
 import {checkConversation} from './mail';
 import {database} from '@/lib/venue/db';
 import css from './desk.module.css';
@@ -16,11 +17,10 @@ export default async function LodgeDesk({tab,q,page,filter,conversation}:{conver
  (select count(*) from venue_legacy_leads where inquiry_date>=today-7 and event_type_raw ilike 'Wedding%') weddings,
  (select count(*) from pms_private.desk_bills where overdue) bills,today::text as today from d`;
  const moves=await sql`select u.name,case when last_day=${r.today}::date then 'Check out' else 'Arrive' end movement from pms_private.desk_migrated d join pms_private.desk_units u using(resource_id) where label like 'Stay %' and ${r.today}::date in (first_day,last_day) order by last_day,u.name`;
- const events=await sql`select label,count(*) as copies,to_char(starts_at at time zone 'America/Chicago','Dy, Mon DD · FMHH12:MI AM') slot from pms_private.desk_events where ends_at>now() group by starts_at,label order by starts_at limit 6`;
  return <>{warning}<div className={css.actions}><a href="/operations?tab=tours#book">Schedule tour</a><a href="/operations?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">View calendar</a></div>
  <div className={css.grid}><a href="/operations/calendar?view=day"><b>{r.arrivals}</b>Arrivals today</a><a href="/operations/calendar?view=day"><b>{r.departures}</b>Departures today</a><a href="/operations/team"><b>{r.weddings}</b>Recent wedding inquiries</a><a href="/operations?tab=invoices&filter=overdue"><b>{r.bills}</b>Past due in QuickBooks</a></div>
  <div className={css.grid}><div className={css.card}><h2>{when(r.today)}</h2>{moves.length?moves.map((m,i)=><p key={i}>{m.movement} · {m.name}</p>):<p>No arrivals or departures recorded.</p>}<a href="/operations/team">Housekeeping & maintenance</a></div>
- <div className={css.card}><h2>Coming up</h2>{events.map((e,i)=><p key={i}>{e.slot}<br/><strong>{String(e.label).includes('Tour')?'Tour':'Outlook busy time'}{Number(e.copies)>1&&' · '+e.copies+' entries'}</strong></p>)}<a href="/operations?tab=tours">Review tours</a></div></div>
+ <div className={css.card}><Agenda/></div></div>
  <small>Central time · Stays imported Dec 18, 2026. Verify changes before promising availability.</small></>}
  if(tab==='invoices'||tab==='results'){
  const [totals]=await sql`select count(*) filter(where overdue) n,sum(open_balance) filter(where overdue) balance,count(*) filter(where open_balance=0) closed,count(*) filter(where overdue and future_stay) upcoming,count(*)filter(where open_balance>0 and open_balance<total) partial from pms_private.desk_bills`;
@@ -33,9 +33,9 @@ export default async function LodgeDesk({tab,q,page,filter,conversation}:{conver
  const bills=await sql`select *,count(*)over() n from pms_private.desk_bills where strpos(lower(concat_ws(' ',customer,doc)),lower(${q}))>0 and case ${filter}::text when 'future' then overdue and future_stay when 'closed' then open_balance=0 when 'partial' then open_balance>0 and open_balance<total when 'all' then true else overdue end order by due,doc limit 30 offset ${(page-1)*30}`;
  const drafts=await sql`select customer,description,amount,due::text due from pms_private.desk_drafts order by created_at desc limit 20`;
  const link=(p:number)=>'/operations?'+new URLSearchParams({tab,q,filter,page:String(p)})+'#bills';
- return <>{warning}{summary}<details id="draft"><summary>Prepare an invoice</summary>
- <p>Save a draft for review. No QuickBooks invoice, guest email or calendar hold is created.</p><form action={draftInvoice}>
- <label>Customer<input name="name" maxLength={100} required/></label><label>Email<input type="email" name="email" required/></label><label>Service or package<input name="desc" maxLength={300} required/></label><label>Event or stay date<input name="day" type="date" required/></label><label>Due date<input name="due" type="date" required/></label><label>Amount in USD<input name="amount" type="number" min="0.01" step=".01" required/></label><button>Save draft</button></form></details>
+ return <>{warning}{summary}<details className={css.editor} id="draft"><summary>Prepare an invoice</summary>
+ <p>Local draft only. Saving won’t bill the guest, email them or hold dates.</p><form action={draftInvoice}>
+ <label>Customer<input name="name" maxLength={100} required/></label><label>Email<input type="email" name="email" required/></label><label className={css.wide}>Service or package<input placeholder="Package, spaces included and payment milestone" name="desc" maxLength={300} required/></label><label>Event or stay date<input name="day" type="date" required/></label><label>Due date<input name="due" type="date" required/></label><label>Amount due (USD)<input name="amount" type="number" min="0.01" step=".01" required/></label><button>Save draft</button></form></details>
  {!!drafts.length&&<><h3>Local drafts</h3>{drafts.map((d,i)=><p key={i}>{d.customer} · {d.description} · {money(d.amount)} · Due {when(d.due)}</p>)}</>}
  <p className={css.warn}>Check the signed payment schedule and recent receipts first. A package invoice may cover multiple stays.</p>
  <form id="bills"><input type="hidden" name="tab" value="invoices"/><label>Customer or invoice<input name="q" defaultValue={q}/></label><label>Show<select name="filter" defaultValue={filter}><option value="overdue">Past due</option><option value="future">Future stays past due</option><option value="partial">Partial balances</option><option value="closed">Zero balance</option><option value="all">All invoices</option></select></label><button>Search</button></form>

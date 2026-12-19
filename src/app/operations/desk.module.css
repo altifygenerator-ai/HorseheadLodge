@@ -11,3 +11,22 @@
 .desk table{border-collapse:collapse;width:100%;text-align:left}.desk th,.desk td{padding:12px 8px;border-bottom:1px solid #dfe3d9;font-size:14px}.desk th{background:#f5f3ed}
 .scroll,.desk :global(.venue-table){overflow:auto}.warn{border-left:4px solid #ac7024;padding:10px 16px;background:#fff6e5}.desk :global(.venue-message){white-space:pre-wrap}.desk section{margin:25px 0}.desk :global(.venue-windows){padding-left:18px}
 @media(max-width:600px){.desk nav{gap:4px}.desk nav a{padding:9px;font-size:13px}.desk label{width:100%}.desk td{min-width:105px}.grid{grid-template-columns:1fr 1fr}.grid>a{padding:12px}.grid b{font-size:21px}}
+.desk nav{gap:2px;padding:6px 0}
+.desk nav a{padding:9px 10px;font-weight:500;border-radius:0;border-bottom:2px solid transparent}
+.desk nav a[aria-current=page]{background:transparent;color:#193f33;border-color:#23634d;font-weight:700}
+.agenda h2{margin:0 0 4px}
+.agenda h3{font:600 15px system-ui;margin:20px 0 0;padding-top:14px;border-top:1px solid #d5dbce}
+.time{margin:14px 0 5px;font-size:14px;color:#255b4b;font-weight:600}
+.time span{margin-left:12px;font-size:13px;color:#87541a}
+.person{padding:3px 12px;border-left:2px solid #9ab6a5;margin:0 0 9px;font-size:15px}
+.person small{display:block;line-height:1.6}
+.agenda>a{display:inline-block;margin-top:12px}
+.desk details.editor{background:#f7f7f2;border:1px solid #dfe3da;border-radius:8px;padding:clamp(14px,3vw,28px);margin:22px 0}
+.editor summary{font:23px Georgia}
+.editor p{font-size:14px;color:#506359}
+.desk .editor form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;max-width:810px;margin:20px 0 0}
+.editor label{min-width:0;font-weight:500}
+.editor input,.editor select{width:100%;height:46px}
+.editor button{justify-self:start;min-height:46px}
+.wide{grid-column:1/-1}
+@media(max-width:680px){.desk .editor form,.desk .grid:has(.agenda){grid-template-columns:1fr}.desk nav a{padding:7px}.top form{margin:0}}

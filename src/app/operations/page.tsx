@@ -1,3 +1,4 @@
+import Agenda from './Agenda';
 import LodgeDesk from './LodgeDesk';
 import css from './desk.module.css';
 import ReviewPanel from './ReviewPanel';
@@ -157,7 +158,8 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     {tab==='tools'&&owner&&<ReviewPanel search={query}/>}
 
     {tab==='tours'&&<section id="tours">
-      <h2>Tour schedule</h2>
+      {previewOps&&staff.role!=='staff'?<Agenda full/>:<h2>Tour schedule</h2>}
+      {!!tours.length&&<><h3>Manage lodge tours</h3>
       <p>{awaiting === 1 ? '1 past tour needs an outcome.' : awaiting + ' past tours need an outcome.'}</p>
       <div className="venue-table"><table><thead><tr><th>Tour</th><th>Booked by</th><th>Status</th><th>Update</th></tr></thead>
         <tbody>{tours.map(t => <tr key={t.id}><td>{tourTime(t.starts_at)}<br />{t.name || t.email}</td><td>{sourceNames[t.source]}</td>
@@ -168,9 +170,9 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
               {t.ends_at < new Date() && <><option value="attended">Attended</option><option value="no_show">No-show</option></>}
             </select><button>Save</button>
           </form>}</td></tr>)}</tbody></table></div>
-      <details open id="book"><summary>Book a tour for a lead</summary><form action={staffBookTour} className="venue-form">
+      </>}<details open className={css.editor} id="book"><summary>Book a tour for a lead</summary><form action={staffBookTour} className="venue-form">
         <input type="hidden" name="requestId" value={randomUUID()} />
-        <label>Tour time<select name="slot" required defaultValue=""><option value="" disabled>Choose a time</option>
+        <label className={css.wide}>Tour time<select name="slot" required defaultValue=""><option value="" disabled>Choose a time</option>
           {days.map(d => <option key={d.starts_at.toISOString()} value={d.starts_at.toISOString()}>{tourTime(d.starts_at)}</option>)}
         </select></label><label>Email<input type="email" name="email" required /></label><label>Name<input name="name" /></label>
         <button className="button button-dark">Book tour</button>
