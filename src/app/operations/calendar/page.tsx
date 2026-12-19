@@ -11,12 +11,14 @@ export const dynamic='force-dynamic';
 export const metadata={title:'Lodge calendar',robots:{index:false,follow:false}};
 const fmt=(d:string)=>new Date(d).toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'});
 const link=(day:string,view:string)=>'/operations/calendar?day='+day+'&view='+view;
-const notices:Record<string,string>={invalid:'Choose one or more inactive units and a stay of 1 to 31 nights.',added:'Test block added. No customer booking was made.',released:'Test block released.',missing:'Block already released or unavailable.',conflict:'Dates overlap an existing block or event. No changes made.',error:'Could not save. Check the calendar before retrying.'};
+const notices:Record<string,string>={invalid:'Choose one or more inactive units and a stay of 1 to 31 nights.',added:'Preview hold added. No customer booking was made.',released:'Preview hold released.',missing:'Block already released or unavailable.',conflict:'Dates overlap an existing block or event. No changes made.',error:'Could not save. Check the calendar before retrying.'};
 async function loadCalendar(start:string,end:string){
  const sql=database();
  type Row=Record<string,any>;
  const [data]=await sql<{units:Row[],entries:Row[],events:Row[],imported:Row[]}[]>`select * from pms_private.desk_period(${start}::date,${end}::date)`;
  const external=await sql<Row[]>`select resource_id,first_day::text,last_day::text,provider as status from pms_private.lodge_busy where first_day<${end}::date and last_day>${start}::date`;
+ const held=await sql<Row[]>`select batch,party from pms_private.rehearsal_block where released_at is null and party is not null and arrival<${end}::date and departure>${start}::date`;
+ for(const entry of data.entries){const hold=held.find(h=>h.batch===entry.batch);if(hold){entry.status='Wedding hold';entry.party=hold.party}}
  data.entries.push(...external);
  return data;
 }
@@ -57,21 +59,21 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  <tbody>{days.map(d=><tr key={d} aria-current={d===today?'date':undefined}>
  <th scope="row"><Link href={link(d,'day')}>{fmt(d)}</Link></th>
  {units.map(u=>{const hits=[...entries,...imported].filter(e=>e.resource_id===u.id&&e.first_day<=d&&e.last_day>d);
- const stay=hits.find(e=>e.status.startsWith('Stay #'));return <td key={u.id} data-kind={hits.length>1?'review':stay?'stay':hits.length?'block':'empty'}>{hits.length>1?'Review':stay?<Link href={'/operations/stays?ref='+encodeURIComponent(stay.status.slice(6))}>{stay.first_day===d?'Arrival':'Booked'}</Link>:hits.length?(['Airbnb','Vrbo','Find A Place'].includes(hits[0].status)?hits[0].status:'Blocked'):'—'}</td>})}
+ const stay=hits.find(e=>e.status.startsWith('Stay #'));return <td key={u.id} data-kind={hits.length>1?'review':stay?'stay':hits.length?'block':'empty'}>{hits.length>1?'Review':stay?<Link href={'/operations/stays?ref='+encodeURIComponent(stay.status.slice(6))}>{stay.first_day===d?'Arrival':'Booked'}</Link>:hits.length?(['Airbnb','Vrbo','Find A Place','Wedding hold'].includes(hits[0].status)?hits[0].status:'Blocked'):'—'}</td>})}
  </tr>)}</tbody></table></div>
  <p>— Unverified · Departure day is excluded. Select a date for a single night.</p>
  <h2>Venue events and tours</h2>
  {events.length?events.map((e,i)=><p key={i}>{e.label} · {clock(new Date(e.starts_at))} – {clock(new Date(e.ends_at))}</p>):<p>No recorded events or tours in this period. Verify changes in Outlook.</p>}
- {user.role==='owner'&&<><h2>Test a group block</h2>
- <p>Shop House and Enclave are view only. Use up to 31 nights. Select every affected space, including any cabins needed for a wedding. A conflict rejects the entire group. Test blocks remain until released.</p>
- <form action={changeBlock}>
+ <><h2 id="wedding">Hold wedding dates</h2>
+ <p>Shop House and Enclave are view only. Use up to 31 nights. Select every affected space, including any cabins needed for a wedding. A conflict rejects the entire group. Select Event venue for weddings. The departure date is excluded. Preview holds remain until released and are never exported.</p>
+ <form action={changeBlock}><label>Wedding name <input name="party" maxLength={90} required={user.role!=='owner'} placeholder="Couple or event"/></label>
  <div className={styles.bar}><label>Arrival <input name="arrival" type="date" defaultValue={day} required/></label><label>Departure <input name="departure" type="date" defaultValue={step(day,1)} required/></label></div>
  <fieldset><legend>Include these spaces</legend>{units.filter(u=>!['shop-house','enclave'].includes(u.id)).map(u=><label key={u.id}><input type="checkbox" name="resource" value={u.id} disabled={u.active}/> {u.name}</label>)}</fieldset>
- <button>Add test block</button></form>
+ <button>Save preview hold</button></form>
  {batches.map(b=>{const rows=entries.filter(e=>e.batch===b);return <form className={styles.bar} key={b} action={changeBlock}>
  <input type="hidden" name="day" value={day}/><input type="hidden" name="release" value={b}/>
- <span>{rows[0].first_day} to {rows[0].last_day} · {rows.map(e=>units.find(u=>u.id===e.resource_id)?.name).join(', ')}</span><button>Release group</button></form>})}
- </>}{user.role==='owner'&&<details><summary>Historical package dates · {archive.length} in view</summary>
+ <span>{rows[0].party||'Preview hold'} · {rows[0].first_day} to {rows[0].last_day} · {rows.map(e=>units.find(u=>u.id===e.resource_id)?.name).join(', ')}</span><button>Release group</button></form>})}
+ </>{user.role==='owner'&&<details><summary>Historical package dates · {archive.length} in view</summary>
  <p>Published {publishedCalendar.capturedOn}. These are archived offers. They never block inventory or set rates.</p>
  {archive.map((w,i)=><p key={i}>{w.start} – {w.end} · Website ${w.priceCents/100}{w.otherVenueXDayTagCents?.length?' · Check VenueX day tags $'+w.otherVenueXDayTagCents.map(n=>n/100).join(', $'):''}</p>)}</details>}
  </section>;

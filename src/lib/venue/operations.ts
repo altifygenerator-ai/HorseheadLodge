@@ -90,6 +90,7 @@ async function availableTours(tx: Transaction | ReturnType<typeof database>, day
         where 'tour' = any(w.resources)
         and (w.state = 'booked' or (w.state = 'held' and w.expires_at > now()))
         and tstzrange(w.starts_at,w.ends_at,'[)') && tstzrange(s.starts_at,s.ends_at,'[)'))
+    ${process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'?tx`and not exists(select 1 from pms_private.rehearsal_block b where b.resource_id='event-venue' and b.released_at is null and b.arrival::timestamp at time zone 'America/Chicago'<s.ends_at and b.departure::timestamp at time zone 'America/Chicago'>s.starts_at)`:tx``}
     order by s.starts_at
     limit 1000`;
 }
@@ -210,3 +211,4 @@ export async function changeTourStatus(id: string, status: string, leadEmail?: s
     }
   });
 }
+

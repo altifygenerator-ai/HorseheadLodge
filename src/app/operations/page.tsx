@@ -145,7 +145,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     <a href="/operations/calendar">Calendar</a><a href="/operations/stays">Stays</a><a href="/operations/team">Team desk</a></nav>
     {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
     {previewOps&&staff.role!=='staff'&&<LodgeDesk tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
-    {tab==='events'&&<div className={css.actions}><a href="/operations/team">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a></div>}
+    {tab==='events'&&<div className={css.actions}><a href="/operations/team">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a><a href="/operations/calendar?view=week#wedding">Hold wedding dates</a></div>}
     {notice.saved && <p role="status">Saved.</p>}
     {notice.error && <p role="alert">{notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
     {previewOps&&(tab==='home'||tab==='tools')&&<aside style={{padding:'12px 16px',borderLeft:'4px solid '+(poll?.recent?'#31654c':'#a54222'),background:poll?.recent?'#eef6ef':'#fff4de'}} role={poll?.recent?'status':'alert'}>
@@ -157,7 +157,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     {tab==='tools'&&owner&&<ReviewPanel search={query}/>}
 
     {tab==='tours'&&<section id="tours">
-      <h2>Tours</h2>
+      <h2>Tour schedule</h2>
       <p>{awaiting === 1 ? '1 past tour needs an outcome.' : awaiting + ' past tours need an outcome.'}</p>
       <div className="venue-table"><table><thead><tr><th>Tour</th><th>Booked by</th><th>Status</th><th>Update</th></tr></thead>
         <tbody>{tours.map(t => <tr key={t.id}><td>{tourTime(t.starts_at)}<br />{t.name || t.email}</td><td>{sourceNames[t.source]}</td>
@@ -198,7 +198,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       {!legacyTours.length&&!calendarReview.length&&<p>No imported tours or calendar discrepancies to review.</p>}
     </section>}
     {tab==='events'&&<section id="events"><h2>Event dates</h2>
-      <p>Historical event windows are read-only while the wedding and cabin calendars are reconciled. Confirm dates against the existing reservation records.</p>
+      <p>Check dates first, then hold the venue and any cabins together. A preview hold stays local and does not confirm a guest booking. Verify the signed agreement and deposit before confirming.</p>
       {windows.map(w => <details key={w.id}><summary>{w.label} · {w.start.replace('T',' ')} · {w.state} · {money.format(w.price_cents/100)}</summary>
         <p>{w.finish.replace("T"," ")} · {w.resources.map(id=>resources.find(r=>r.id===id)?.label??id).join(", ")}</p></details>)}
       {!windows.length && <p>No event windows entered yet.</p>}
@@ -249,7 +249,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
        <ul className="venue-windows"><li>Outlook: {graphConfigured()?'Credentials configured; verify mailbox access':'Not authorized yet'}</li><li>Calendar: {calendarConfigured()?'Calendar specified; verify live synchronization':'Not authorized yet'}</li><li>SMS: {smsLive()?'Live mode':smsConfigured()?'Configured but sending disabled':'Not connected'}</li><li>GA4: {process.env.NEXT_PUBLIC_HORSEHEAD_GA4_ENABLED==='true'&&process.env.NEXT_PUBLIC_HORSEHEAD_GA4_MEASUREMENT_ID?'Configured; verify existing property and events':'Disabled pending owner approval'}</li><li>Outbound email: {process.env.HORSEHEAD_SEND_MODE==='live'?'Live mode':'Shadow mode (no delivery)'}</li></ul>
       {health.length>0&&<ul className="venue-windows">{health.map(h=><li key={h.key}>{h.key.replaceAll('_',' ')} · {h.status} · {tourTime(h.checked_at)}</li>)}</ul>}
     </section>}
-    {tab==='results'&&<section id="results"><h2>Results</h2><h3>By first lead source</h3>
+    {tab==='results'&&<section id="results"><h2>Lead performance</h2><h3>By first lead source</h3>
       <div className="venue-table"><table><thead><tr><th>First recorded source</th><th>Unique leads</th><th>Attended a tour</th><th>Paid a deposit</th><th>Deposits recorded</th></tr></thead>
         <tbody>{sourceStats.map(s=><tr key={s.first_source}><td>{sourceNames[s.first_source] || s.first_source}</td>
           <td>{s.leads}</td><td>{s.attended}</td><td>{s.paid}</td><td>{money.format(s.deposits/100)}</td></tr>)}</tbody></table></div>

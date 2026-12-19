@@ -12,16 +12,20 @@ export default async function LodgeDesk({tab,q,page,filter}:{tab:string,q:string
  (select count(*) from venue_legacy_leads where inquiry_date>=today-7 and event_type_raw ilike 'Wedding%') weddings,
  (select count(*) from pms_private.desk_bills where overdue) bills,today::text as today from d`;
  const moves=await sql`select u.name,case when last_day=${r.today}::date then 'Check out' else 'Arrive' end movement from pms_private.desk_migrated d join pms_private.desk_units u using(resource_id) where label like 'Stay %' and ${r.today}::date in (first_day,last_day) order by last_day,u.name`;
- const events=await sql`select label,to_char(starts_at at time zone 'America/Chicago','Dy, Mon DD · FMHH12:MI AM') slot from pms_private.desk_events where ends_at>now() order by starts_at limit 6`;
+ const events=await sql`select label,count(*) as copies,to_char(starts_at at time zone 'America/Chicago','Dy, Mon DD · FMHH12:MI AM') slot from pms_private.desk_events where ends_at>now() group by starts_at,label order by starts_at limit 6`;
  return <><div className={css.actions}><a href="/operations?tab=tours#book">Schedule tour</a><a href="/operations?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">View calendar</a></div>
  <div className={css.grid}><a href="/operations/calendar?view=day"><b>{r.arrivals}</b>Arrivals today</a><a href="/operations/calendar?view=day"><b>{r.departures}</b>Departures today</a><a href="/operations/team"><b>{r.weddings}</b>Recent wedding inquiries</a><a href="/operations?tab=invoices&filter=overdue"><b>{r.bills}</b>Past due in QuickBooks</a></div>
  <div className={css.grid}><div className={css.card}><h2>{when(r.today)}</h2>{moves.length?moves.map((m,i)=><p key={i}>{m.movement} · {m.name}</p>):<p>No arrivals or departures recorded.</p>}<a href="/operations/team">Housekeeping & maintenance</a></div>
- <div className={css.card}><h2>Coming up</h2>{events.map((e,i)=><p key={i}>{e.slot}<br/><strong>{String(e.label).includes('Tour')?'Tour':'Outlook busy time'}</strong></p>)}<a href="/operations?tab=tours">Review tours</a></div></div>
+ <div className={css.card}><h2>Coming up</h2>{events.map((e,i)=><p key={i}>{e.slot}<br/><strong>{String(e.label).includes('Tour')?'Tour':'Outlook busy time'}{Number(e.copies)>1&&' · '+e.copies+' entries'}</strong></p>)}<a href="/operations?tab=tours">Review tours</a></div></div>
  <small>Central time · Stays imported Dec 18, 2026. Verify changes before promising availability.</small></>}
  if(tab==='invoices'||tab==='results'){
  const [totals]=await sql`select count(*) filter(where overdue) n,sum(open_balance) filter(where overdue) balance,count(*) filter(where open_balance=0) closed,count(*) filter(where overdue and future_stay) upcoming,count(*)filter(where open_balance>0 and open_balance<total) partial from pms_private.desk_bills`;
  const summary=<><h2>Invoice balances</h2><p>QuickBooks · December 18, 2026 · USD</p><div className={css.grid}><a href="?tab=invoices&filter=overdue"><b>{money(totals.balance)}</b>{totals.n} past due</a><a href="?tab=invoices&filter=future"><b>{totals.upcoming}</b>Include future stays</a><a href="?tab=invoices&filter=partial"><b>{totals.partial}</b>Partial balances</a><a href="?tab=invoices&filter=closed"><b>{totals.closed}</b>Zero balance</a></div></>;
- if(tab==='results')return summary;
+ if(tab==='results'){
+ const charges=await sql`select * from pms_private.desk_charge_summary order by category`;
+ return <>{summary}<h2>Stripe payment review</h2><p>December 19, 2026 · Captured USD before fees. Rental activity and unmatched payments are separate from lodging.</p>
+ <div className={css.scroll}><table><thead><tr><th>Group</th><th>Charges</th><th>Captured</th></tr></thead><tbody>{charges.map(c=><tr key={c.category}><td>{c.category}</td><td>{c.n}</td><td>{money(c.captured)}</td></tr>)}</tbody></table></div></>
+ }
  const bills=await sql`select *,count(*)over() n from pms_private.desk_bills where strpos(lower(concat_ws(' ',customer,doc)),lower(${q}))>0 and case ${filter}::text when 'future' then overdue and future_stay when 'closed' then open_balance=0 when 'partial' then open_balance>0 and open_balance<total when 'all' then true else overdue end order by due,doc limit 30 offset ${(page-1)*30}`;
  const drafts=await sql`select customer,description,amount,due::text due from pms_private.desk_drafts order by created_at desc limit 20`;
  const link=(p:number)=>'/operations?'+new URLSearchParams({tab,q,filter,page:String(p)})+'#bills';
