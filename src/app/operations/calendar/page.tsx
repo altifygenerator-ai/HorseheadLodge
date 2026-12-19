@@ -15,16 +15,7 @@ const notices:Record<string,string>={invalid:'Choose one or more inactive units 
 async function loadCalendar(start:string,end:string){
  const sql=database();
  type Row=Record<string,any>;
- const [data]=await sql<{units:Row[],entries:Row[],events:Row[],imported:Row[]}[]>`select coalesce((select json_agg(v) from (select id,name,active from pms_private.resource union all select resource_id,name,false from pms_private.desk_units d where not exists(select from pms_private.resource r where r.id=d.resource_id) order by id) v),'[]'::json) as units,
-coalesce((select json_agg(v) from (select resource_id,arrival::text as first_day,departure::text as last_day,'Test' as status,batch,actor
-   from pms_private.rehearsal_block where released_at is null and arrival<${end}::date and departure>${start}::date
-   union all select resource_id,start_date::text,end_date::text,state,null,null from pms_private.allocation
-   where state in ('held','confirmed','external','maintenance') and start_date<${end}::date and end_date>${start}::date) v),'[]'::json) as entries,
-coalesce((select json_agg(v) from (select resource_id,first_day::text,last_day::text,label as status from pms_private.desk_nights where first_day<${end}::date and last_day>=${start}::date order by first_day) v),'[]'::json) as imported,
-coalesce((select json_agg(v) from (select * from (
-    select starts_at,ends_at,label from pms_private.desk_events union all select starts_at,ends_at,'Event · '||state as label from venue_event_windows where state<>'open'
-    union all select starts_at,ends_at,'Tour · '||status from venue_tours where status in ('scheduled','confirmed','attended')
-   ) events where starts_at<(${end}::date::timestamp at time zone 'America/Chicago') and ends_at>(${start}::date::timestamp at time zone 'America/Chicago') order by starts_at) v),'[]'::json) as events`;
+ const [data]=await sql<{units:Row[],entries:Row[],events:Row[],imported:Row[]}[]>`select * from pms_private.desk_period(${start}::date,${end}::date)`;
  return data;
 }
 export default async function Calendar({searchParams}:{searchParams:Promise<{day?:string;view?:string;result?:string}>}){
@@ -35,8 +26,8 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  const day=q.day&&validDay(q.day)?q.day:today;
  const view=q.view==='day'||q.view==='week'?q.view:'month';
  const {days,start,end,prev}=span(day,view);
- const records=await loadCalendar(start,end).catch(err=>{console.error('Inventory query failed',String(err?.code||'unknown').slice(0,20));return null});
- if(!records)return <section className="content-width venue-tool"><h1>Inventory unavailable</h1><p>Calendar records could not be loaded. Check source calendars before making any commitments.</p><Link href="/operations">Back to operations</Link></section>;
+ let code='unknown'; const records=await loadCalendar(start,end).catch(err=>{code=String(err?.code||'unknown').replace(/[^A-Z0-9_]/g,'').slice(0,24)+' '+String(err?.message||'').match(/(?:permission denied for (?:table|view|schema|relation|function) \w+|relation "[\w.]+" does not exist|invalid input syntax for type \w+)/)?.[0];console.error('Inventory query failed',String(err?.code||'unknown').slice(0,20));return null});
+ if(!records)return <section className="content-width venue-tool"><h1>Inventory unavailable</h1><p>Calendar records could not be loaded. {code}. Check source calendars before making any commitments.</p><Link href="/operations">Back to operations</Link></section>;
  const {units,entries,events,imported}=records;
  const archive=publishedCalendar.windows.filter(w=>w.start<end&&w.end>=start);
  const batches=Array.from(new Set(entries.filter(e=>e.batch&&e.actor===user.email).map(e=>String(e.batch))));
