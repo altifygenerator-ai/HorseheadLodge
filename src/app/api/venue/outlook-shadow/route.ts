@@ -1,3 +1,5 @@
+import {after} from 'next/server';
+import {pullDue} from '@/lib/pms/pull';
 import {sameSecret} from '@/lib/venue/access';
 import {previewShadowAllowed,previewShadowStart} from '@/lib/venue/outlook-shadow';
 import {pollMailbox} from '@/lib/venue/worker';
@@ -20,6 +22,7 @@ export async function GET(request:Request){
       await schedulerHealth('paused');
       return Response.json({status:'paused'});
     }
+    after(async()=>{await pullDue()});
     const ingested=await pollMailbox('scheduler');
     await schedulerHealth('checked; imported='+ingested);
     return Response.json({status:'checked',ingested});
@@ -28,3 +31,4 @@ export async function GET(request:Request){
     return Response.json({status:'review'},{status:503});
   }
 }
+

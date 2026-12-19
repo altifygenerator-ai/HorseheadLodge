@@ -16,6 +16,8 @@ async function loadCalendar(start:string,end:string){
  const sql=database();
  type Row=Record<string,any>;
  const [data]=await sql<{units:Row[],entries:Row[],events:Row[],imported:Row[]}[]>`select * from pms_private.desk_period(${start}::date,${end}::date)`;
+ const external=await sql<Row[]>`select resource_id,first_day::text,last_day::text,provider as status from pms_private.lodge_busy where first_day<${end}::date and last_day>${start}::date`;
+ data.entries.push(...external);
  return data;
 }
 export default async function Calendar({searchParams}:{searchParams:Promise<{day?:string;view?:string;result?:string}>}){
@@ -34,7 +36,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  const clock=(d:Date)=>d.toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'});
  return <section className={styles.wrap}>
  <Link href="/operations">← Dashboard</Link>
- <h1>Lodge calendar</h1>
+ <h1>Lodge calendar</h1>{user.role==="owner"&&<Link href="/operations/channels">Calendar connections</Link>}
  <p className={styles.note}><strong>Preview · December 18, 2026 import.</strong> Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
  {q.result&&Object.hasOwn(notices,q.result)&&<p role="status">{notices[q.result]}</p>}
  <div className={styles.bar}>
@@ -55,7 +57,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  <tbody>{days.map(d=><tr key={d} aria-current={d===today?'date':undefined}>
  <th scope="row"><Link href={link(d,'day')}>{fmt(d)}</Link></th>
  {units.map(u=>{const hits=[...entries,...imported].filter(e=>e.resource_id===u.id&&e.first_day<=d&&e.last_day>d);
- const stay=hits.find(e=>e.status.startsWith('Stay #'));return <td key={u.id} data-kind={hits.length>1?'review':stay?'stay':hits.length?'block':'empty'}>{hits.length>1?'Review':stay?<Link href={'/operations/stays?ref='+encodeURIComponent(stay.status.slice(6))}>{stay.first_day===d?'Arrival':'Booked'}</Link>:hits.length?'Blocked':'—'}</td>})}
+ const stay=hits.find(e=>e.status.startsWith('Stay #'));return <td key={u.id} data-kind={hits.length>1?'review':stay?'stay':hits.length?'block':'empty'}>{hits.length>1?'Review':stay?<Link href={'/operations/stays?ref='+encodeURIComponent(stay.status.slice(6))}>{stay.first_day===d?'Arrival':'Booked'}</Link>:hits.length?(['Airbnb','Vrbo','Find A Place'].includes(hits[0].status)?hits[0].status:'Blocked'):'—'}</td>})}
  </tr>)}</tbody></table></div>
  <p>— Unverified · Departure day is excluded. Select a date for a single night.</p>
  <h2>Venue events and tours</h2>

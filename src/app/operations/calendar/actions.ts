@@ -28,6 +28,7 @@ export async function changeBlock(form:FormData){
     if(resources.length!==ids.length)return 'invalid';
     const [conflict]=await tx`select 1 from pms_private.allocation where resource_id in ${tx(ids)}
      and state in ('held','confirmed','maintenance','external') and start_date<${end}::date and end_date>${start}::date
+     union all select 1 from pms_private.lodge_busy where resource_id in ${tx(ids)} and first_day<${end}::date and last_day>${start}::date
      union all select 1 from pms_private.desk_migrated where resource_id in ${tx(ids)} and first_day<${end}::date and last_day>${start}::date
      union all select 1 from pms_private.desk_events where 'event-venue' in ${tx(ids)} and starts_at<(${end}::date::timestamp at time zone 'America/Chicago') and ends_at>(${start}::date::timestamp at time zone 'America/Chicago')
      union all select 1 from venue_event_windows where state in ('booked','held','closed')
@@ -42,3 +43,4 @@ export async function changeBlock(form:FormData){
  const target=!batch&&validDay(start)?start:validDay(day)?day:'';
  redirect('/operations/calendar?day='+target+'&result='+result);
 }
+

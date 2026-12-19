@@ -77,7 +77,8 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
     }));
     if(Date.now()<deadline+4000){
       try{
-        const recent=await database()<{thread_id:string}[]>`select distinct thread_id from pms_private.outlook_capture where thread_id is not null and received_at>now()-interval '30 days' order by thread_id limit 4`;
+        const recent=await database()<{thread_id:string}[]>`select thread as thread_id from pms_private.desk_threads left join pms_private.desk_reply_cursor using(thread)
+ where last_seen>now()-interval '30 days' order by (last_seen>coalesce(checked_at,'epoch'::timestamptz)) desc,checked_at nulls first,last_seen desc limit 4`;
         for(const {thread_id} of recent){
           if(Date.now()>deadline+6500)throw Error('Thread budget');
           await Promise.all((['inbox','sentitems'] as const).map(async folder=>{
@@ -89,6 +90,7 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
               values(${m.id},${folder},${thread_id},${m.internetMessageId??null},${new Date(m.receivedDateTime)},${m.from?.emailAddress?.address??null},${m.subject??null},${m.body?.content??null},${m.hasAttachments??null}) on conflict(message_id) do nothing`;
             }
           }));
+          await database()`insert into pms_private.desk_reply_cursor(thread,checked_at) values(${thread_id},now()) on conflict(thread) do update set checked_at=excluded.checked_at`;
         }
         await health('history_replies','checked '+recent.length);
       }catch{await health('history_replies','review');archived.push({status:'rejected',reason:'reply check'});}
@@ -418,3 +420,4 @@ async function archiveFolder(folder:string,key:LeadFolderKey,backfill:boolean,da
  });
  return true;
 }
+
