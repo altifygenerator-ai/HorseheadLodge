@@ -8,6 +8,7 @@ type Props={ids:readonly string[];label:string;className?:string;hero?:boolean;i
 export function ExperienceCarousel({ids,label,className='',hero=false,intervalMs=6500}:Props){
  const slides=getExperiencePhotos(ids);
  const [index,setIndex]=useState(0);
+ const [stopped,setStopped]=useState(false);
  const [paused,setPaused]=useState(false);
  const [reducedMotion,setReducedMotion]=useState(true);
  const [visible,setVisible]=useState(true);
@@ -26,10 +27,10 @@ export function ExperienceCarousel({ids,label,className='',hero=false,intervalMs
   return()=>{media.removeEventListener('change',onChange);document.removeEventListener('visibilitychange',onTab);observer.disconnect()};
  },[]);
  useEffect(()=>{
-  if(slides.length<2||paused||reducedMotion||!visible)return;
+  if(slides.length<2||paused||stopped||reducedMotion||!visible)return;
   const timer=window.setInterval(()=>move(1),Math.max(intervalMs,4000));
   return()=>window.clearInterval(timer);
- },[slides.length,paused,reducedMotion,visible,intervalMs,move]);
+ },[slides.length,paused,stopped,reducedMotion,visible,intervalMs,move]);
  if(!slides.length)return null;
  return <div ref={section} className={`experience-carousel ${hero?'experience-carousel-hero':''} ${className}`} role="region" aria-label={label} aria-roledescription="carousel"
   onMouseEnter={()=>setPaused(true)} onMouseLeave={()=>setPaused(focusInside.current)}
@@ -39,10 +40,11 @@ export function ExperienceCarousel({ids,label,className='',hero=false,intervalMs
   onKeyDown={event=>{if(event.key==='ArrowRight'){event.preventDefault();move(1)}else if(event.key==='ArrowLeft'){event.preventDefault();move(-1)}}}>
   <div className="experience-carousel-stage">
    {slides.map((photo,i)=><div key={photo.id} className={`experience-slide ${index===i?'is-active':''}`} aria-hidden={i!==index}>
-    <Image src={photo.src} alt={photo.alt} fill sizes={hero?'100vw':'(max-width: 900px) 100vw, 70vw'} quality={82} priority={i===0&&hero}/>
+    <Image src={photo.src} alt={photo.alt} fill sizes={hero?'100vw':'(max-width: 900px) 100vw, 70vw'} quality={hero?94:90} loading={i===0&&hero?undefined:'lazy'} priority={i===0&&hero}/>
    </div>)}
   </div>
   {slides.length>1&&<div className="experience-carousel-navigation">
+   {!reducedMotion&&<button type="button" className="rotation-toggle" aria-label={stopped?'Resume slideshow':'Pause slideshow'} onClick={()=>{setStopped(!stopped);if(stopped)setPaused(false)}}><span aria-hidden="true">{stopped?'▶':'Ⅱ'}</span></button>}
    <button type="button" aria-label={`Previous image: ${label}`} onClick={()=>move(-1)}>‹</button>
    <button type="button" aria-label={`Next image: ${label}`} onClick={()=>move(1)}>›</button>
   </div>}

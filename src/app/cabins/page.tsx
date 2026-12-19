@@ -5,7 +5,7 @@ import {SitePhoto} from '@/components/SitePhoto';
 import {ExperienceCarousel} from '@/components/ExperienceCarousel';
 import {featured} from '@/lib/experience';
 import {StayCard} from '@/components/Shared';
-export const metadata:Metadata={title:'Cabins, Waterfall Stays & Lakeside Glamping | Horsehead Lake Lodge',description:'Compare the Main Lodge, three Waterfall Cabins and two lakeside Glamping Cabins at Horsehead Lake Lodge in Clarksville, Arkansas.',alternates:{canonical:'/cabins'}};
+export const metadata:Metadata={title:'Cabins, Waterfall Stays & Lakeside Glamping',description:'Compare the Main Lodge, three Waterfall Cabins and two lakeside Glamping Cabins at Horsehead Lake Lodge in Clarksville, Arkansas.',alternates:{canonical:'/cabins'}};
 const waterfall=STAYS.filter(s=>s.category==='Waterfall cabins');
 const glamping=STAYS.filter(s=>s.category==='Glamping cabins');
 const lodge=STAYS.find(s=>s.slug==='main-lodge')!;

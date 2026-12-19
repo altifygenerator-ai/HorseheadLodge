@@ -4,6 +4,8 @@
  * Confirm pricing and house rules with Scott immediately before production launch.
  * Never substitute fabricated claims for missing information.
  */
+const automatedBooking = process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE === 'true';
+
 export const SITE = {
   name: 'Horsehead Lake Lodge & Event Center',
   shortName: 'Horsehead Lake Lodge',
@@ -14,8 +16,9 @@ export const SITE = {
   email: 'scott@horseheadlakelodge.com',
   /** Public date-hold inquiry address; delivery and routing still need owner confirmation. */
   eventInquiryEmail: 'info@horseheadlakelodge.com',
-  tour: 'https://app.venuexai.com/book-appointment/HF37r4yoWYHWbzUZbCHB?extended=false',
-  dates: 'https://availabledates.horseheadlakelodge.com/',
+  eventInquiry: automatedBooking ? '/event-inquiry' : null,
+  tour: automatedBooking ? '/tour-booking' : 'https://app.venuexai.com/book-appointment/HF37r4yoWYHWbzUZbCHB?extended=false',
+  dates: automatedBooking ? '/event-availability' : 'https://availabledates.horseheadlakelodge.com/',
 } as const;
 
 export type Stay = {
@@ -98,15 +101,15 @@ export const PACKAGES = [
  * Run `npm run media:sync` before production DNS changes to save copies locally.
  */
 export const PHOTOS = {
-  ceremony: { file: 'ceremony.jpeg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/IMG_6897-1024x768.jpeg', alt: 'Wedding ceremony setup at Horsehead Lake Lodge' },
-  reception: { file: 'reception.jpeg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/IMG_7181-1-1024x768.jpeg', alt: 'Reception tables inside the timber event hall' },
-  lake: { file: 'lake.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/HLL_7557-1024x683.jpg', alt: 'Lake and wooded landscape at Horsehead Lake Lodge' },
-  lodge: { file: 'lodge.webp', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/p1-1024x627.webp', alt: 'Main Lodge exterior among the trees' },
+  ceremony: { file: 'ceremony.jpeg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/IMG_6897.jpeg', alt: 'Wedding ceremony setup at Horsehead Lake Lodge' },
+  reception: { file: 'reception.jpeg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/IMG_7181-1.jpeg', alt: 'Reception tables inside the timber event hall' },
+  lake: { file: 'lake.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/HLL_7557.jpg', alt: 'Lake and wooded landscape at Horsehead Lake Lodge' },
+  lodge: { file: 'lodge.webp', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/p1.webp', alt: 'Main Lodge exterior among the trees' },
   waterfall: { file: 'waterfall.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/Waterfall-Cabins-.jpg', alt: 'Waterfall cabins beside the Horsehead Creek spillway' },
-  glamping: { file: 'glamping.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/HLL_7470-1-1024x683.jpg', alt: 'Glamping accommodations at Horsehead Lake Lodge' },
-  bridal: { file: 'bridal.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/Bridal-Suite-2-1024x683.jpg', alt: 'Bridal suite at Horsehead Lake Lodge' },
+  glamping: { file: 'glamping.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/HLL_7470-1.jpg', alt: 'Glamping accommodations at Horsehead Lake Lodge' },
+  bridal: { file: 'bridal.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/Bridal-Suite-2.jpg', alt: 'Bridal suite at Horsehead Lake Lodge' },
   enclave: { file: 'enclave.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0695.jpg', alt: 'The Enclave event space overlooking Horsehead Lake' },
-  walkway: { file: 'walkway.jpeg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/IMG_6946-1024x768.jpeg', alt: 'Walkway at Horsehead Lake Lodge' },
+  walkway: { file: 'walkway.jpeg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/IMG_6946.jpeg', alt: 'Walkway at Horsehead Lake Lodge' },
   enclaveRoom: { file: 'enclave-room.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0696-scaled.jpg', alt: 'Interior view of The Enclave event space' },
   enclaveView: { file: 'enclave-view.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0699-scaled.jpg', alt: 'Another view of The Enclave at Horsehead Lake Lodge' },
   enclaveSetting: { file: 'enclave-setting.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0700-scaled.jpg', alt: 'The Enclave event area at Horsehead Lake Lodge' },

@@ -6,6 +6,6 @@ type Props={id:string;className?:string;priority?:boolean;sizes?:string};
 export function ExperienceImage({id,className='',priority=false,sizes='(max-width: 700px) 100vw, 50vw'}:Props){
  const photo=getExperiencePhoto(id);
  return <div className={`experience-image ${className}`}>
-   <Image src={photo.src} alt={photo.alt} fill sizes={sizes} priority={priority} quality={82}/>
+   <Image src={photo.src} alt={photo.alt} fill sizes={sizes} priority={priority} quality={90}/>
  </div>;
 }

@@ -42,7 +42,7 @@ export function VenueGallery({images}:Props){
     {selected&&<div className="gallery-lightbox-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setActive(null)}}>
       <div className="gallery-lightbox" data-gallery-dialog role="dialog" aria-modal="true" aria-label={`Photograph: ${selected.caption}`}>
         <button ref={close} className="gallery-lightbox-close" onClick={()=>setActive(null)} aria-label="Close photograph">×</button>
-        <div className="gallery-lightbox-image"><img src={process.env.NEXT_PUBLIC_SITE_LIVE==='true'||process.env.NEXT_PUBLIC_LOCAL_MEDIA==='true'?`/photos/${PHOTOS[selected.photo].file}`:PHOTOS[selected.photo].source} alt={PHOTOS[selected.photo].alt}/></div>
+        <div className="gallery-lightbox-image"><img src={`/photos/${PHOTOS[selected.photo].file}`} alt={PHOTOS[selected.photo].alt}/></div>
         <div className="gallery-lightbox-footer"><button type="button" onClick={()=>move(-1)} aria-label="Previous photograph">‹</button><span>{selected.caption} <span className="gallery-lightbox-count">{(active??0)+1} of {visible.length}</span></span><button type="button" onClick={()=>move(1)} aria-label="Next photograph">›</button></div>
       </div>
     </div>}

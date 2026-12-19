@@ -23,7 +23,7 @@ export default function Home() {
       <div className="hero-text">
         <p className="hero-overline">Horsehead Lake · Clarksville, Arkansas</p>
         <h1>Horsehead Lake Lodge<br /><span>&amp; Event Center</span></h1>
-        <p className="hero-copy">Weddings on the water, a warm timber hall, and cabins that let everyone stay a little longer.</p>
+        <p className="hero-copy">Say your vows on the deck over Horsehead Lake, gather in the timber hall and spend the night in a cabin by the water.</p>
         <div className="hero-actions"><a href={SITE.tour} target="_blank" rel="noopener noreferrer" className="button button-cream">Schedule a tour <span aria-hidden="true">↗</span></a><Link className="button button-outline hero-secondary" href="/weddings">Explore weddings</Link></div>
       </div>
       <div className="hero-location-note"><span className="hero-location-rule"/>Weddings · Celebrations · Lakeside stays</div>
@@ -38,8 +38,8 @@ export default function Home() {
 
     <section className="narrow-intro section-spacing">
       <p className="section-label">Welcome to Horsehead Lake Lodge</p>
-      <h2>A wedding and event venue with a view worth sharing.</h2>
-      <p>Set on 72 acres near the Ozark National Forest, Horsehead Lake Lodge brings the ceremony, reception and time together into one lakeside setting. Come see the property and decide if it feels right for your day.</p>
+      <h2>From the lakefront ceremony deck to the reception hall.</h2>
+      <p>Join us for a tour of the lodge and grounds. See where your guests will sit, compare the reception hall with The Enclave, and visit the cabins before you choose your dates.</p>
       <TextLink href="/weddings">See the wedding venue</TextLink>
     </section>
 

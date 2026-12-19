@@ -1,0 +1,86 @@
+import {Finance} from './finance';
+import {previewChecks} from '@/lib/pms/preview-checks';
+import {randomUUID} from 'node:crypto';
+import {checkoutConfig} from '@/lib/pms/sandbox-checkout.mjs';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { currentStaff } from '@/lib/venue/access';
+import { database } from '@/lib/venue/db';
+import { qboConfig } from '@/lib/pms/qbo-sandbox';
+import { recoverRun,testSplit,testBridge,routeStripe,connectQboSandbox,runIntegrationChecks,reviewSandboxEvent,createSandboxCheckout,checkSandboxCheckout } from './actions';
+export const dynamic='force-dynamic';
+export const metadata:Metadata={title:'Integration diagnostics',robots:{index:false,follow:false}};
+const labels:Record<string,string>={database_runtime:'Restricted database runtime connection',openai_read_only:'OpenAI read-only authentication',stripe_webhook_transport:'Stripe signed synthetic transport',quickbooks_webhook_transport:'QuickBooks signed synthetic transport',stripe_read_only:'Stripe read-only authentication',quickbooks_sandbox:'QuickBooks sandbox authorization',quickbooks_sample:'QuickBooks sample invoice and payment (read only)',outlook_intake:'Outlook intake',calendar_review:'Outlook calendar comparison'};
+const results:Record<string,string>={test_submitted:'Sandbox exercise submitted. Check the next scan for results.',finance_review:'Sandbox exercise requires review.',recovery_review:'Recovery needs review. No booking changed.',stripe_recovered:'Stripe payment matched event history. Webhook status is unchanged.',books_recovered:'Stripe history and QuickBooks records agree. Webhook status is unchanged.',refund_verified:'Stripe verified a full $1 test refund. Remaining payment amount is zero.',split_verified:'Sandbox split payment verified. Both payments total $10 with zero balance.',bridge_review:'Accounting test needs review. No settlement confirmed.',bridge_busy:'Another verification is running or the account changed.',receipt_required:'A matching signed Stripe payment is required.',bridge_reconciled:'Sandbox invoice and payment matched. Bank settlement is unverified.',destination_failed:'Stripe endpoint management unavailable.',destination_review:'Check the existing sandbox destination in Stripe.',destination_updated:'Stripe sandbox destination verified.',already_handled:'Another request already reviewed this event.',sandbox_connected:'Sandbox company authorized.',authorization_rejected:'Authorization rejected. Start a new connection.',authorization_failed:'Authorization failed. Review sandbox settings.',not_configured:'Sandbox configuration is incomplete.',checks_completed:'Read-only checks finished.',disabled:'Checks are disabled unless the required test mode is active.',shadow_reviewed:'Sandbox event evaluated. No reservation changed.',empty:'No pending events.',provider_read_failed:'Provider read failed. Event remains queued for review.',review_failed:'Unable to save the shadow review.',checkout_returned:'Returned from Stripe. Verify the payment and signed event below.',checkout_canceled:'Test checkout was canceled. No booking was made.',checkout_checked:'Test result updated from Stripe and the signed event inbox.',checkout_start_failed:'Test checkout could not start. Check configuration or retry the same run.',checkout_check_failed:'Could not verify this checkout. Check the sandbox connection.'};
+export default async function Integrations({searchParams}:{searchParams:Promise<{result?:string;stage?:string}>}) {
+ const {result,stage}=await searchParams;
+ const staff=await currentStaff();
+ // A cross-site redirect may omit the Strict staff cookie. Render only a
+ // neutral link, then recheck identity on the new same-site navigation.
+ if(!staff&&typeof result==='string'&&['checkout_returned','checkout_canceled','authorization_failed','authorization_rejected','sandbox_connected'].includes(result)){
+  return <section className="content-width venue-tool">
+   <h1>Return to Horsehead</h1>
+   <p>Continue to check the result in your dashboard. You may need to sign in again.</p>
+   <a className="button button-dark" href="/operations/integrations">Continue to diagnostics</a>
+  </section>;
+ }
+ if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
+ const settings=previewChecks();
+
+ let health:{key:string;status:string;checked_at:Date}[]=[];let counts:{stripe:number;quickbooks:number}|undefined;let reviews:{provider:string;outcome:string;reason:string;verified_at:Date}[]=[];
+ let runs:{stripe_history_at:Date|null;books_read_at:Date|null;refund_started_at:Date|null;refund_verified_at:Date|null;id:string;session_id:string|null;outcome:string;reason:string;created_at:Date;checked_at:Date|null}[]=[];
+ let bridges:{split_verified_at:Date|null;run_id:string;state:string;gross_cents:number;fee_cents:number|null;invoice_seen:boolean;payment_seen:boolean;checked_at:Date|null}[]=[];
+ const checkoutReady=process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false'&&Boolean(checkoutConfig(process.env));
+ try{
+  health=await database()<typeof health>`select key,status,checked_at from public.venue_integration_health order by key`;
+  [counts]=await database()<NonNullable<typeof counts>[]>`select count(*) filter(where provider='stripe')::int as stripe,count(*) filter(where provider='quickbooks')::int as quickbooks from pms_private.webhook_inbox`;
+  reviews=await database()<typeof reviews>`select provider,outcome,reason,verified_at from pms_private.shadow_payment_review order by verified_at desc limit 20`;
+  runs=await database()<typeof runs>`select stripe_history_at,books_read_at,refund_started_at,refund_verified_at,id,session_id,outcome,reason,created_at,checked_at from pms_private.sandbox_checkout_run where staff_email=${staff.email} order by created_at desc limit 10`;
+  if(runs.length)bridges=await database()<typeof bridges>`
+   select b.split_verified_at,b.run_id,b.state,b.gross_cents,b.fee_cents,b.checked_at,
+    exists(select 1 from pms_private.webhook_inbox i where i.provider='quickbooks' and i.account_id=b.realm_id
+      and i.entity_id=b.invoice_id and lower(i.event_type) like 'qbo.invoice.%') invoice_seen,
+    exists(select 1 from pms_private.webhook_inbox i where i.provider='quickbooks' and i.account_id=b.realm_id
+      and i.entity_id=b.payment_id and lower(i.event_type) like 'qbo.payment.%') payment_seen
+   from pms_private.sandbox_bridge b join pms_private.sandbox_checkout_run r on r.id=b.run_id
+   where r.staff_email=${staff.email} and r.account_id=b.account_id and r.payment_intent_id=b.intent_id
+   order by r.created_at desc limit 10`;
+ }catch{/* Show unavailable rather than fabricated success. */}
+ return <section className="content-width venue-tool"><Link href="/operations">Back to operations</Link><h1>Integration diagnostics</h1>
+ <p>Read-only connection checks do not charge customers, create invoices, send messages or confirm reservations. Signed synthetic transport probes use unsupported event types and must not create inbox records. They test endpoint reachability and signature rejection, not actual provider delivery or payment reconciliation.</p>
+ {result&&Object.hasOwn(results,result)&&<p role="status">{results[result]}</p>}
+ {(result==='checkout_start_failed'||result==='finance_review')&&typeof stage==='string'&&/^[a-z0-9_]{1,100}$/.test(stage)&&<p>Checkout diagnostic · {stage.replaceAll('_',' ')}</p>}
+ <form action={runIntegrationChecks}><button className="button button-dark">Run connection and signed transport checks</button></form>
+ <p><a href="/operations/integrations/outlook">Discover Outlook folders, calendars and verify mailbox scope</a></p>
+ <form action={connectQboSandbox}><button className="button" disabled={!qboConfig()}>Connect QuickBooks sandbox</button></form>
+ <form action={routeStripe}><button className="button">Route existing Stripe sandbox webhook</button></form>
+ <Finance/><h2>Stripe test checkout</h2>
+ <p>Creates a $1.00 simulated payment in the explicitly configured sandbox only. No guest records, cabin holds, production charges or customer messages are created. Enter Stripe test card details only.</p>
+ <form action={createSandboxCheckout}><input type="hidden" name="runId" value={randomUUID()}/><button className="button button-dark" disabled={!checkoutReady}>Start $1 sandbox checkout</button></form>
+ {!checkoutReady&&<p>Sandbox checkout is disabled until the test account, webhook and staging safety switches are configured.</p>}
+ {runs.length>0&&<ul className="venue-windows">{runs.map(run=><li key={run.id}><strong>{run.outcome.replaceAll('_',' ')}</strong><span>{run.reason.replaceAll('_',' ')}</span><span>{run.created_at.toISOString()}</span>{run.checked_at&&<span>Checked {run.checked_at.toISOString()}</span>}
+ {bridges.filter(b=>b.run_id===run.id).map(b=><div key={b.run_id}>
+ <strong>{b.state==='bridge_reconciled'?'QuickBooks sandbox invoice paid in full':'Accounting test needs review'}</strong>
+ {b.checked_at&&<span>Last checked {b.checked_at.toISOString()}</span>}
+ <p>Stripe gross ${(b.gross_cents/100).toFixed(2)}{b.fee_cents===null?' · Fee unavailable':<> · Fee ${(b.fee_cents/100).toFixed(2)} · Net ${((b.gross_cents-b.fee_cents)/100).toFixed(2)}</>}</p>
+ <p>QuickBooks webhooks · Invoice {b.invoice_seen?'received':'pending'} · Payment {b.payment_seen?'received':'pending'}</p>
+ <p>Bank settlement is unverified. The fee has no separate expense entry.</p>
+ {b.state==='bridge_reconciled'&&<form action={testSplit}><input type="hidden" name="runId" value={run.id}/><p>{b.split_verified_at?'Split payment verified. Recheck the same records.':'Separate QuickBooks test invoice for $10 with a $4 deposit and $6 final payment. No Stripe charge.'}</p><button className="button">Test split payment</button></form>}
+ </div>)}
+ {run.outcome==='verified'&&<form action={testBridge}><input type="hidden" name="runId" value={run.id}/><p>Creates a synthetic QuickBooks sandbox customer, $1 invoice and payment once. Repeats check the same records. No email or booking.</p><button className="button">Test $1 accounting bridge</button></form>}
+ {run.stripe_history_at&&<span>Stripe event history matched {run.stripe_history_at.toISOString()}</span>}
+ {run.books_read_at&&<span>QuickBooks invoice and payment matched by API {run.books_read_at.toISOString()}</span>}
+ {!run.refund_started_at&&['verified','paid_waiting_webhook'].includes(run.outcome)&&<form action={recoverRun}><input type="hidden" name="runId" value={run.id}/><button className="button">Check provider history</button></form>}
+ {run.stripe_history_at&&(run.outcome==='paid_waiting_webhook'||run.refund_started_at)&&<form action={recoverRun}><input type="hidden" name="runId" value={run.id}/><input type="hidden" name="operation" value="refund"/><button className="button">{run.refund_verified_at?'Recheck test refund':run.refund_started_at?'Resume sandbox refund':'Refund unmatched $1 test payment'}</button></form>}
+ {run.refund_started_at?<span>{run.refund_verified_at?'Full test refund verified.':'Refund under review.'} Accounting disabled for this test.</span>:run.session_id?<form action={checkSandboxCheckout}><input type="hidden" name="runId" value={run.id}/><button className="button" disabled={!checkoutReady}>Verify payment and webhook</button></form>:<form action={createSandboxCheckout}><input type="hidden" name="runId" value={run.id}/><button className="button" disabled={!checkoutReady||Date.now()-+run.created_at>3600000}>Retry same test run</button></form>}</li>)}</ul>}
+ <details><summary>Preview configuration · {settings.filter(s=>s.status!=='Configured').length} to review</summary>
+ <p>These checks cover presence, format and deployment settings. Only a provider response verifies access. Model generation is off on previews.</p>
+ <ul style={{overflowWrap:'anywhere'}}>{settings.map(s=><li key={s.key}>{s.key} — {s.status}</li>)}</ul></details>
+ <h2>Connection results</h2>
+ <p>Authentication and delivery are checked separately. A signed delivery still needs a matching transaction. Check the individual sandbox run for accounting results. Bank settlement remains unverified.</p>
+ <ul className="venue-windows">{Object.entries(labels).map(([key,label])=>{const check=health.find(h=>h.key===key);return <li key={key}><strong>{label}</strong><span>{check?check.status.replaceAll('_',' '):'Not tested'}</span>{check&&<span>{check.checked_at.toISOString()}</span>}</li>})}</ul>
+ <h2>Signed webhook inbox</h2><p>{counts? 'Stripe: '+counts.stripe+' · QuickBooks: '+counts.quickbooks:'Database unavailable'}</p>
+ <p>Webhook counts are receipts, not verified payments. Automatic confirmation is disabled.</p><form action={reviewSandboxEvent}><button className="button" disabled={process.env.HORSEHEAD_WEBHOOK_INGEST_MODE!=='sandbox'}>Review next sandbox event</button></form><h2>Shadow payment reviews</h2>{reviews.length?<ul className="venue-windows">{reviews.map((r,i)=><li key={i}><strong>{r.provider}: {r.outcome.replaceAll('_',' ')}</strong><span>{r.reason.replaceAll('_',' ')}</span><span>{r.verified_at.toISOString()}</span></li>)}</ul>:<p>No shadow payment reviews recorded.</p>}
+ </section>;
+}

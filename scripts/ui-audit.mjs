@@ -25,7 +25,7 @@ const checks=[
  ['The original home wedding film remains',home.includes('<VideoFeature videoId=')],
  ['YouTube embeds load after deliberate interaction',read('src/components/VideoFeature.tsx').includes('youtube-nocookie.com/embed/')],
  ['Additional verified venue films are credited',read('src/app/video-gallery/page.tsx').includes('Wild Bloom Films')&&read('src/app/video-gallery/page.tsx').includes('Hunt Films')],
- ['No unverified 360 URL is invented',read('docs/VIDEO-AND-360-RECOVERY.md').includes('not recoverable')],
+ ['Original 360 photos are present and used by the viewer',read('src/components/CeremonyPanorama.tsx').includes('equirectangular')&&['ceremony-360-venue.jpg','ceremony-360-hall.jpg'].every(file=>existsSync(join(root,'public/photos',file)))],
  ['Original shorter wedding package rates remain',read('src/app/wedding-packages/page.tsx').includes('2,900')&&read('src/app/wedding-packages/page.tsx').includes('1,900')],
  ['Older guide redirects remain in place',read('next.config.ts').includes("source:'/winery'")&&read('next.config.ts').includes("source:'/restaurant'")],
  ['Concierge cannot automatically email',read('scripts/concierge-triage.mjs').includes('autoSend:false')],

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "horsehead-outlook-shadow": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/venue/outlook-shadow",
+      "requestMethod": "GET"
+    }
+  }
+}

@@ -19,7 +19,8 @@ export type ExperiencePhoto = {
   bytes: number;
 };
 
-export const experiencePhotos = data.photos as ExperiencePhoto[];
+const originals:Record<string,string>={'img-6897':'/photos/ceremony.jpeg','img-5564':'/photos/hero/5564.jpeg','img-1435':'/photos/hero/1435.jpeg','img-6557':'/photos/hero/6557.jpeg'};
+export const experiencePhotos = (data.photos as ExperiencePhoto[]).map(p=>({...p,src:originals[p.id]??p.src}));
 export const featured = data.featured;
 export const experienceCategories: ExperienceCategory[] = [
   'Landscape & lake',

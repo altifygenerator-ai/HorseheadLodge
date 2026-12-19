@@ -25,7 +25,7 @@ check(readFileSync(join(src,'app/robots.ts'),'utf8').includes('NEXT_PUBLIC_SITE_
 if(process.env.NEXT_PUBLIC_SITE_LIVE==='true'){
   check(process.env.NEXT_PUBLIC_LOCAL_MEDIA==='true','Production launch requires NEXT_PUBLIC_LOCAL_MEDIA=true');
   for(const m of contents.matchAll(/file:\s*'([^']+)'/g))check(existsSync(join(root,'public/photos',m[1])),`Missing local photo ${m[1]}`);
-  errors.push('Launch gate: migrate video, RSVP, blog and old event URLs before enabling indexing. Read LAUNCH-CHECKLIST.md');
+  errors.push('Launch gate: verify RSVP, the updated privacy and booking terms, and approval to switch the old domain. Read LAUNCH-CHECKLIST.md');
 }
 if(errors.length){for(const x of errors)console.error('FAIL:',x);process.exit(1)}
 console.log(`PASS: ${files.length} source files scanned; six Airbnb URLs, VenueX, calendar, cabin and excursion routes, staging robots and no flagged template copy.`);

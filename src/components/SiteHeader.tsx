@@ -84,7 +84,7 @@ export function SiteHeader(){
   return()=>{document.body.style.overflow=previous;document.removeEventListener('keydown',key)};
  },[open]);
  return <header className="site-header"><div className="header-inner">
-  <Link className="wordmark" href="/" aria-label="Horsehead Lake Lodge home" onClick={()=>setOpen(false)}><span className="wordmark-main">Horsehead Lake Lodge</span><span className="wordmark-small">&amp; Event Center · Clarksville, Arkansas</span></Link>
+  <Link className="wordmark" href="/" aria-label="Horsehead Lake Lodge home" onClick={()=>setOpen(false)}><img width="58" height="47" src="/photos/horsehead.png" alt=""/><span className="wordmark-main">Horsehead Lake Lodge</span><span className="wordmark-small">&amp; Event Center · Clarksville, Arkansas</span></Link>
   <nav className="desktop-nav" aria-label="Main navigation" ref={desktopNav}>
    <NavGroup name="Weddings" items={weddingLinks} pathname={pathname} activeMenu={activeMenu} setActiveMenu={setActiveMenu}/>
    <NavGroup name="Stay" items={stayLinks} pathname={pathname} activeMenu={activeMenu} setActiveMenu={setActiveMenu}/>
