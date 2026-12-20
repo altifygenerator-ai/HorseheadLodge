@@ -48,6 +48,10 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
    order by r.created_at desc limit 10`;
  }catch{/* Show unavailable rather than fabricated success. */}
  return <section className="content-width venue-tool"><Link href="/operations">Back to operations</Link><h1>Integration diagnostics</h1>
+ <details><summary>Staff authentication and email configuration</summary>
+ <p>Current deployment only. Presence does not verify authorization, domain records or delivery.</p>
+ {Object.entries({'Supabase URL':process.env.SUPABASE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL,'Supabase public key':process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||process.env.SUPABASE_ANON_KEY,'Supabase admin key':process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY,'Resend API':process.env.RESEND_API_KEY||process.env.HORSEHEAD_RESEND_API_KEY,'Resend sender':process.env.RESEND_FROM||process.env.HORSEHEAD_RESEND_FROM,'Resend webhook':process.env.RESEND_WEBHOOK_SECRET||process.env.HORSEHEAD_RESEND_WEBHOOK_SECRET}).map(([k,v])=><p key={k}>{k} · {v?'Present':'Missing'}</p>)}
+ </details>
  <p>Read-only connection checks do not charge customers, create invoices, send messages or confirm reservations. Signed synthetic transport probes use unsupported event types and must not create inbox records. They test endpoint reachability and signature rejection, not actual provider delivery or payment reconciliation.</p>
  {result&&Object.hasOwn(results,result)&&<p role="status">{results[result]}</p>}
  {(result==='checkout_start_failed'||result==='finance_review')&&typeof stage==='string'&&/^[a-z0-9_]{1,100}$/.test(stage)&&<p>Checkout diagnostic · {stage.replaceAll('_',' ')}</p>}
@@ -84,3 +88,4 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  <p>Webhook counts are receipts, not verified payments. Automatic confirmation is disabled.</p><form action={reviewSandboxEvent}><button className="button" disabled={process.env.HORSEHEAD_WEBHOOK_INGEST_MODE!=='sandbox'}>Review next sandbox event</button></form><h2>Shadow payment reviews</h2>{reviews.length?<ul className="venue-windows">{reviews.map((r,i)=><li key={i}><strong>{r.provider}: {r.outcome.replaceAll('_',' ')}</strong><span>{r.reason.replaceAll('_',' ')}</span><span>{r.verified_at.toISOString()}</span></li>)}</ul>:<p>No shadow payment reviews recorded.</p>}
  </section>;
 }
+
