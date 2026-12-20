@@ -34,7 +34,7 @@ type EventWindow = {
   price_cents:number; deposit_cents:number | null; public_listing:boolean; resources:string[]; email:string | null;
 };
 
-export default async function Operations({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; q?:string; page?:string;tab?:string;filter?:string;conversation?:string }> }) {
+export default async function Operations({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; q?:string; page?:string;tab?:string;filter?:string;from?:string;to?:string;side?:string;conversation?:string }> }) {
   const notice = await searchParams;
   const staff=await currentStaff();
   if (!staff) return <section className="content-width venue-tool">
@@ -61,7 +61,7 @@ export default async function Operations({ searchParams }: { searchParams: Promi
       <form action={staffLogout}><button>Sign out</button></form></section>;
   }finally{clearTimeout(timer);}
 }
-async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaff>>>,notice:{error?:string;saved?:string;q?:string;page?:string;tab?:string;filter?:string;conversation?:string}){
+async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaff>>>,notice:{error?:string;saved?:string;q?:string;page?:string;tab?:string;filter?:string;from?:string;to?:string;side?:string;conversation?:string}){
   const sql = database();
   const query=String(notice.q??'').trim().slice(0,120);
   const owner=staff.role==='owner'&&staff.email!=='bootstrap';
@@ -126,7 +126,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
         union all select e.job_id::text,coalesce(nullif(l.name,''),e.recipient),'Email','Outbound',e.status,e.body,e.created_at,e.recipient from venue_email_deliveries e left join venue_leads l on l.id=e.lead_id
         union all select m.id::text,coalesce(nullif(l.name,''),m.phone),'SMS',m.direction,m.status,m.body,m.created_at,m.phone from venue_sms_messages m join venue_sms_contacts c on c.phone=m.phone left join venue_leads l on l.id=c.lead_id
       ) select id,name,channel,direction,status,body,created_at from threads
-      where ${query}='' or name ilike ${pattern} or contact ilike ${pattern} order by created_at desc limit 100`,
+      where ${query}='' or name ilike ${pattern} or contact ilike ${pattern} or body ilike ${pattern} or status ilike ${pattern} or channel ilike ${pattern} order by created_at desc limit 100`,
     sql<{key:string;status:string;checked_at:Date}[]>`select * from venue_integration_health where key in ('outlook_intake','calendar_review') order by key`,
   ]);
   const activeRanges = new Set(windows.map(w => w.start.slice(0,10) + '/' + w.finish.slice(0,10)));
@@ -144,8 +144,8 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     <h1>{tabs[tab]}</h1>
     {tab==='search'&&<><p>Matching “{query}”</p><div className={css.actions}><a href={'/operations/stays?status=all&ref='+encodeURIComponent(query)}>Lodging</a><a href={'?tab=invoices&filter=all&q='+encodeURIComponent(query)}>Invoices</a><a href={'?tab=history&q='+encodeURIComponent(query)}>Correspondence</a>{owner&&<a href={'/operations/team?q='+encodeURIComponent(query)+'#contacts'}>Contact history</a>}</div></>}
     {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/channels">Calendar connections</a><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
-    {tab==='events'&&<div className={css.actions}><a href="/operations/team#weddings">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a><a href="/operations/calendar?view=week#wedding">Hold wedding dates</a><a href="/operations/availability">Allocate cabins</a></div>}
-    {previewOps&&staff.role!=='staff'&&<LodgeDesk conversation={String(notice.conversation||'')} tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
+    {tab==='events'&&<div className={css.actions}><a href="/operations/team#weddings">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a><a href="/operations/calendar?view=week#wedding">Hold wedding dates</a><a href="/operations/availability">Allocate cabins</a><a href="/operations/windows">Date offers</a></div>}
+    {previewOps&&staff.role!=='staff'&&<LodgeDesk from={String(notice.from||'')} to={String(notice.to||'')} side={String(notice.side||'')} conversation={String(notice.conversation||'')} tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
     {notice.saved && <p role="status">Saved.</p>}
     {notice.error && <p role="alert">{notice.error==='mail'?'Outlook could not check this conversation. Review the business inbox.':notice.error==='duplicate'?'This draft already exists.':notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
     {previewOps&&(tab==='tools'||(tab==='home'&&!poll?.recent))&&<aside style={{padding:'12px 16px',borderLeft:'4px solid '+(poll?.recent?'#31654c':'#a54222'),background:poll?.recent?'#eef6ef':'#fff4de'}} role={poll?.recent?'status':'alert'}>

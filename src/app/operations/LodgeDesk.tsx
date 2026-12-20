@@ -1,12 +1,13 @@
 import Reports from './Reports';
 import Agenda from './Agenda';
+import {validDay} from '@/lib/pms/calendar.mjs';
 import {checkConversation} from './mail';
 import {database} from '@/lib/venue/db';
 import css from './desk.module.css';
 import {draftInvoice} from './draft';
 const money=(x:unknown)=>Number(x).toLocaleString('en-US',{style:'currency',currency:'USD'});
 const when=(d:string)=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
-export default async function LodgeDesk({tab,q,page,filter,conversation}:{conversation:string,tab:string,q:string,page:number,filter:string}){
+export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,side}:{from:string;to:string;side:string;conversation:string,tab:string,q:string,page:number,filter:string}){
  const sql=database();
  const alerts=['home','invoices','events'].includes(tab)?await sql`select * from pms_private.lodge_alerts where reason like 'Date conflict%' order by arrival`:[];
  const warning=alerts.length>0?<div className={css.warn}><strong>Wedding dates need confirmation · Invoice 1839</strong><p>Keep both Main Lodge stays blocked. Verify the signed dates and guest before collecting payment.</p>{alerts.map(a=><a key={a.reservation_id} href={'/operations/stays?ref='+a.reservation_id}>{when(a.arrival)} – {when(a.departure)}  </a>)}</div>:null;
@@ -70,8 +71,11 @@ export default async function LodgeDesk({tab,q,page,filter,conversation}:{conver
  <div className={css.scroll}><table><thead><tr><th>Customer</th><th>Due</th><th>Total</th><th>Open</th><th>Review</th></tr></thead><tbody>{bills.map((b,i)=><tr key={i}><td>{b.customer}<br/><small>{Number(b.open_balance)===0?'Zero balance':(b.overdue?'Overdue · ':'')+(Number(b.open_balance)<Number(b.total)?'Partially paid':'Issued')}</small><br/><a href={'/operations/stays?ref='+encodeURIComponent(b.doc)}>Invoice {b.doc}</a></td><td>{b.due?when(b.due):'Unknown'}</td><td>{money(b.total)}</td><td>{money(b.open_balance)}</td><td>{b.future_stay?'Future stay':b.venue_line?'Venue package':b.overdue?'Check receipts':'—'}</td></tr>)}</tbody></table></div>
  <p>{bills[0]?.n||0} invoices · {page>1&&<a href={link(page-1)}>Previous</a>} {page*30<Number(bills[0]?.n)&&<a href={link(page+1)}>Next</a>}</p></>}
  if(tab==='history'){
- const mail=await sql`select md5(thread) as thread_key,subject,side,body,to_char(stamp at time zone 'America/Chicago','Mon DD, YYYY FMHH12:MI AM') sent from pms_private.desk_correspondence where (${conversation}::text='' or md5(thread)=${conversation}) and (${q}::text='' or strpos(lower(concat_ws(' ',subject,body)),lower(${q}))>0) order by stamp desc limit 25 offset ${(page-1)*25}`;
- return <><h2>Business email</h2>{conversation&&<p role="status">Conversation history · Use Check Outlook replies to refresh. <a href="?tab=history">All messages</a></p>}<form><input type="hidden" name="tab" value="history"/><label>Search messages and contacts<input name="q" defaultValue={q}/></label><button>Search</button></form><p>Approved lead folders and matching Outlook conversations · Central time</p>{mail.map((m,i)=><details key={i}><summary>{m.side} · {m.subject||'No subject'} · {m.sent}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p>{m.thread_key&&<form action={checkConversation}><input type="hidden" name="key" value={m.thread_key}/><button>Check Outlook replies</button></form>}</details>)}{!mail.length&&<p>No matching mail.</p>}
- {mail.length===25&&<a href={'?tab=history&q='+encodeURIComponent(q)+'&conversation='+encodeURIComponent(conversation)+'&page='+(page+1)}>Older messages</a>}</>}
+ if((from&&!validDay(from))||(to&&!validDay(to))||(from&&to&&from>to))return <p role="alert">Check the date range. <a href="?tab=history">Reset dates</a></p>;
+ const mail=await sql`select md5(thread) as thread_key,subject,side,body,to_char(stamp at time zone 'America/Chicago','Mon DD, YYYY FMHH12:MI AM') sent from pms_private.desk_correspondence where (${side}::text='' or side=${side}) and (stamp at time zone 'America/Chicago')::date between ${from||'2000-01-01'}::date and ${to||'2099-12-31'}::date and (${conversation}::text='' or md5(thread)=${conversation}) and (${q}::text='' or strpos(lower(concat_ws(' ',subject,body)),lower(${q}))>0) order by stamp desc limit 25 offset ${(page-1)*25}`;
+ return <><h2>Business email</h2>{conversation&&<p role="status">Conversation history · Use Check Outlook replies to refresh. <a href="?tab=history">All messages</a></p>}<form><input type="hidden" name="tab" value="history"/><label>Name, cabin or message text<input name="q" defaultValue={q}/></label>
+ <label>Direction<select name="side" defaultValue={side}><option value="">Both</option><option>Sent</option><option>Received</option></select></label>
+ <label>From<input type="date" name="from" defaultValue={from}/></label><label>Through<input type="date" name="to" defaultValue={to}/></label><button>Search</button></form><p>Approved lead folders and matching Outlook conversations · Central time</p>{mail.map((m,i)=><details key={i}><summary>{m.side} · {m.subject||'No subject'} · {m.sent}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p>{m.thread_key&&<form action={checkConversation}><input type="hidden" name="key" value={m.thread_key}/><button>Check Outlook replies</button></form>}</details>)}{!mail.length&&<p>No matching mail.</p>}
+ {mail.length===25&&<a href={'?tab=history&q='+encodeURIComponent(q)+'&conversation='+encodeURIComponent(conversation)+'&from='+from+'&to='+to+'&side='+encodeURIComponent(side)+'&page='+(page+1)}>Older messages</a>}</>}
  return null
 }
