@@ -9,7 +9,7 @@ export default function DeskNav({name,owner,manager,preview}:{name:string;owner:
  useEffect(()=>{
  function check(e:SubmitEvent){
  const b=e.submitter;
- if(b&&/^(release group|remove hours|close inquiry|delete|remove access)/i.test(b.textContent?.trim()||'')&&!window.confirm((b.textContent||'Continue')+'?')){e.preventDefault();e.stopPropagation();return}
+ if(b&&/^(release restriction|save local restriction|revoke access|release group|remove hours|close inquiry|delete|remove access)/i.test(b.textContent?.trim()||'')&&!window.confirm((b.textContent||'Continue')+'?')){e.preventDefault();e.stopPropagation();return}
  if(b&&!e.defaultPrevented){b.setAttribute('aria-busy','true');setTimeout(()=>b.removeAttribute('aria-busy'),3500)}
  }
  document.addEventListener('submit',check,true);return()=>document.removeEventListener('submit',check,true)

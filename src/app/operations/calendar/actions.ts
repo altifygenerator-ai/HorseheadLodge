@@ -32,6 +32,7 @@ export async function changeBlock(form:FormData){
      and state in ('held','confirmed','maintenance','external') and start_date<${end}::date and end_date>${start}::date
      union all select 1 from pms_private.rehearsal_block where released_at is null and resource_id in ${tx(ids)} and arrival<${end}::date and departure>${start}::date
      union all select 1 from venue_tours where 'event-venue' in ${tx(ids)} and status in ('scheduled','confirmed') and starts_at<(${end}::date::timestamp at time zone 'America/Chicago') and ends_at>(${start}::date::timestamp at time zone 'America/Chicago')
+     union all select 1 from pms_private.desk_closed where resource_id in ${tx(ids)} and arrival<${end}::date and (departure is null or departure>${start}::date)
      union all select 1 from pms_private.lodge_busy where resource_id in ${tx(ids)} and first_day<${end}::date and last_day>${start}::date
      union all select 1 from pms_private.desk_migrated where resource_id in ${tx(ids)} and first_day<${end}::date and last_day>${start}::date
      union all select 1 from pms_private.desk_events where 'event-venue' in ${tx(ids)} and starts_at<(${end}::date::timestamp at time zone 'America/Chicago') and ends_at>(${start}::date::timestamp at time zone 'America/Chicago')

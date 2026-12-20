@@ -26,9 +26,9 @@ export default function Timeline({units,items,days,today,focusDay}:{focusDay:str
  const start=days.findIndex(d=>d>=a.start),end=days.findIndex(d=>d>=a.end);
  if(start<0||a.end<=days[0])return null;
  let lane=lanes.findIndex(d=>d<=a.start);if(lane<0)lane=lanes.length;lanes[lane]=a.end;
- const review=conflict(a),title=(review?'Overlap · ':'')+(a.guest||a.label)+' · '+display(a.start)+' – '+display(a.end)+' · '+a.source;
+ const review=conflict(a),title=(review?'Overlap · ':'')+(a.guest||a.label)+' · '+display(a.start)+' – '+(a.status==='Paused'?'until reopened':display(a.end))+' · '+a.source;
  return <button key={i} title={title} aria-label={u.name+' · '+title} data-type={review?'Overlap':a.type} onClick={()=>{select(a);modal.current?.showModal()}} style={{gridColumn:(start+1)+' / '+((end<0?days.length:end)+1),gridRow:lane+1}}>
- <strong>{review?'Overlap · ':''}{a.guest||a.label}</strong><span>{a.type} · {a.source} · {display(a.start)} – {display(a.end)}</span></button>
+ <strong>{review?'Overlap · ':''}{a.guest||a.label}</strong><span>{a.type} · {a.source} · {a.status==='Paused'?'Until reopened':display(a.start)+' – '+display(a.end)}</span></button>
  });
  return <div className="trackrow" key={u.id}><b>{u.name}</b><div className="lanes" style={{gridTemplateColumns:'repeat('+days.length+',minmax(0,1fr))'}}>
  {days.map((d,i)=><div key={d} aria-current={d===today?'date':undefined} style={{gridColumn:i+1,gridRow:'1 / span '+Math.max(1,lanes.length)}}/>)}{bars}</div></div>
@@ -36,7 +36,7 @@ export default function Timeline({units,items,days,today,focusDay}:{focusDay:str
  </div></div>
  <dialog ref={modal} aria-label="Calendar entry"><button style={{float:'right'}} onClick={()=>modal.current?.close()}>Close</button>
  {pick&&<><h2>{pick.guest||pick.label}</h2><p>{units.find(u=>u.id===pick.unit)?.name}</p>{conflict(pick)&&<p role="alert">Multiple records cover this space. Verify dates before editing.</p>}
- <dl>{Object.entries({'Dates':pick.start+' through '+pick.end+' (departure excluded)','Type':pick.type,'Status':pick.status,'Source':pick.source,...(pick.ref?{'Imported paid':amount(pick.paid),'Imported balance':amount(pick.balance)}:{})}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+ <dl>{Object.entries({'Dates':pick.status==='Paused'?pick.start+' until reopened':pick.start+' through '+pick.end+' (departure excluded)','Type':pick.type,'Status':pick.status,'Source':pick.source,...(pick.ref?{'Imported paid':amount(pick.paid),'Imported balance':amount(pick.balance)}:{})}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
  {pick.ref&&<a href={'/operations/stays?ref='+encodeURIComponent(pick.ref)}>Review reservation →</a>}
  {pick.guest&&<p><a href={'/operations?tab=history&q='+encodeURIComponent(pick.guest)}>Find correspondence</a></p>}</>}</dialog></>
 }

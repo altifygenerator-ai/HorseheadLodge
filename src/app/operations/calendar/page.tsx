@@ -20,7 +20,8 @@ async function loadCalendar(start:string,end:string){
  const external=await sql<Row[]>`select resource_id,first_day::text,last_day::text,provider as status from pms_private.lodge_busy where first_day<${end}::date and last_day>${start}::date`;
  const held=await sql<Row[]>`select batch,party from pms_private.rehearsal_block where released_at is null and party is not null and arrival<${end}::date and departure>${start}::date`;
  for(const entry of data.entries){const hold=held.find(h=>h.batch===entry.batch);if(hold){entry.status='Wedding hold';entry.party=hold.party}}
- data.entries.push(...external);
+ const closures=await sql<Row[]>`select resource_id,arrival::text first_day,coalesce(departure,'2099-12-31'::date)::text last_day,case when departure is null then 'Paused' else reason end status,detail as description from pms_private.desk_closed where arrival<${end}::date and (departure is null or departure>${start}::date)`;
+ data.entries.push(...external,...closures);
  return data;
 }
 export default async function Calendar({searchParams}:{searchParams:Promise<{day?:string;view?:string;result?:string}>}){
@@ -39,14 +40,14 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  const items=[...entries,...imported].filter(e=>e.first_day<end&&e.last_day>start).map(e=>{
  const ref=e.status.startsWith('Stay #')?e.status.slice(6):'';
  const r=stays.find(x=>String(x.reservation_id)===ref);
- return {unit:e.resource_id,start:e.first_day,end:e.last_day,label:e.status,guest:r?.guest||e.party||'',ref,type:ref?'Stay':e.party?'Wedding':'Block',status:r?.source_status||e.status,source:r?.channel==='airbnbOfficial'?'Airbnb':r?.channel||(e.batch?'Local hold':imported.includes(e)?'Hostaway':e.status),paid:r?.paid??null,balance:r?.remaining??null}
+ return {unit:e.resource_id,start:e.first_day,end:e.last_day,label:e.description?e.status+' · '+e.description:e.status,guest:r?.guest||e.party||'',ref,type:ref?'Stay':e.party?'Wedding':'Block',status:r?.source_status||e.status,source:r?.channel==='airbnbOfficial'?'Airbnb':r?.channel||(e.batch?'Local hold':imported.includes(e)?'Hostaway':e.status),paid:r?.paid??null,balance:r?.remaining??null}
  });
  const archive=publishedCalendar.windows.filter(w=>w.start<end&&w.end>=start);
  const batches=Array.from(new Set(entries.filter(e=>e.batch&&e.actor===user.email).map(e=>String(e.batch))));
  const clock=(d:Date)=>d.toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'});
  return <section className={styles.wrap}>
 
- <h1>Lodge calendar</h1>{user.role==="owner"&&<Link href="/operations/channels">Calendar connections</Link>}
+ <h1>Lodge calendar</h1><a href="/operations/availability">Manage cabin restrictions</a> · {user.role==="owner"&&<Link href="/operations/channels">Calendar connections</Link>}
  <p className={styles.note}><strong>Preview · December 18, 2026 import.</strong> Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
  {q.result&&Object.hasOwn(notices,q.result)&&<p role="status">{notices[q.result]}</p>}
  <div className={styles.bar}>

@@ -41,7 +41,7 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  return <section className={'content-width venue-tool '+css.sheet}>
 
 
- <h1>Lodging reservations</h1>
+ <h1>Lodging reservations</h1><a href="/operations/availability">Pause rentals or block dates</a>
  {!!flagged.length&&<details open={!!ref}><summary>{flagged.length} matching stays need review</summary>{flagged.map(r=><p role="alert" key={r.reservation_id}><strong>{units[r.listing_id]} · {r.arrival} to {r.departure} · {usd(r.remaining)} imported balance</strong> — {r.reason} <a href={'?ref='+r.reservation_id}>Review stay</a></p>)}</details>}
  <form className={css.filters} action="/operations/stays">
  <label>Guest, stay or invoice<input name="ref" defaultValue={ref}/></label><label>View<select name="view" defaultValue={scope}><option value="all">Entire export</option><option value="month">Month</option><option value="week">7 days</option><option value="day">Day</option></select></label>
