@@ -398,24 +398,33 @@ export async function archivedReplies(folder:'inbox'|'sentitems',thread:string){
  return rows;
 }
 
-export async function verifyEmptyDraft(){
+export async function verifyEmptyDraft(event=false){
  if(outlookDiscoveryBlockers().length)return 'blocked';
- const subject='Horsehead internal connection check '+crypto.randomUUID();
- const url=mailbox()+'/messages';
- let phase='create';
+ const nonce=crypto.randomUUID(),subject='Horsehead internal connection check '+nonce;
+ let phase='setup';
  try{
+ const url=event?(await calendar())+'/events':mailbox()+'/messages';
+ token=undefined;
  const headers={Authorization:'Bearer '+await accessToken(),'Content-Type':'application/json'};
- const create=await fetch(url,{method:'POST',redirect:'error',headers,body:JSON.stringify({subject,body:{contentType:'Text',content:'Internal connection test only.'}})});
- if(!create.ok)return 'create_'+create.status;
+ const body=event?{subject,transactionId:nonce,showAs:'free',isReminderOn:false,attendees:[],start:{dateTime:'2020-01-02T12:00:00',timeZone:'UTC'},end:{dateTime:'2020-01-02T12:01:00',timeZone:'UTC'}}:{subject,body:{contentType:'Text',content:'Internal connection test only.'}};
+ phase='create';
+ const create=await fetch(url,{method:'POST',redirect:'error',headers,body:JSON.stringify(body)});
+ if(!create.ok){
+ const reason=await create.json().catch(()=>null);
+ const code=String(reason?.error?.code||'');
+ return 'create_'+create.status+(/^[A-Za-z0-9_]{1,60}$/.test(code)?'_'+code:'');
+ }
  phase='read';
  const created=await create.json();
- if(!created.id||created.subject!==subject||created.isDraft!==true)return 'review';
+ if(!created.id||created.subject!==subject||(!event&&!created.isDraft))return 'review';
  const target=url+'/'+encodeURIComponent(created.id);
- const check=await graph<{subject:string;isDraft:boolean;id:string}>(target+'?$select=id,subject,isDraft');
- if(check.id!==created.id||check.subject!==subject||!check.isDraft)return 'review';
+ const check=await graph<{subject:string;isDraft?:boolean;id:string;attendees?:unknown[];showAs?:string}>(target+'?$select=id,subject,'+(event?'attendees,showAs':'isDraft'));
+ if(check.id!==created.id||check.subject!==subject||(event?check.attendees?.length!==0||check.showAs!=='free':!check.isDraft))return 'review';
  phase='cleanup';
  const remove=await fetch(target,{headers,method:'DELETE',redirect:'error'});
- return remove.status===204?'verified':'cleanup_'+remove.status;
- }catch{return phase+'_unknown'}
+ if(remove.status!==204)return 'cleanup_'+remove.status;
+ phase='recheck';
+ const final=await fetch(target+'?$select=id',{headers,cache:'no-store',redirect:'error'});
+ return final.status===404?'verified':'recheck_'+final.status;
+ }catch(error){return phase+'_'+(error instanceof GraphError?error.status:'unknown')}
 }
-

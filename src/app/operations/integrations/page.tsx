@@ -1,10 +1,11 @@
 import {verifyEmptyDraft} from '@/lib/venue/graph';
-async function probe(){
+async function probe(form:FormData){
  'use server';
  const staff=await currentStaff();
  if(staff?.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
- const outcome=await verifyEmptyDraft();
- await database()`insert into venue_staff_audit(actor,action) values(${staff.email},${'Outlook draft check '+outcome})`;
+ const event=form.get('kind')==='calendar';
+ const outcome=(event?'calendar_':'draft_')+await verifyEmptyDraft(event);
+ await database()`insert into venue_staff_audit(actor,action) values(${staff.email},${'Outlook check '+outcome})`;
  redirect('/operations/integrations?result=draft&stage='+outcome);
 }
 import {Finance} from './finance';
@@ -62,7 +63,8 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  {Object.entries({'Supabase URL':process.env.SUPABASE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL,'Supabase public key':process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||process.env.SUPABASE_ANON_KEY,'Supabase admin key':process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY,'Resend API':process.env.RESEND_API_KEY||process.env.HORSEHEAD_RESEND_API_KEY,'Resend sender':process.env.RESEND_FROM||process.env.HORSEHEAD_RESEND_FROM,'Resend webhook':process.env.RESEND_WEBHOOK_SECRET||process.env.HORSEHEAD_RESEND_WEBHOOK_SECRET}).map(([k,v])=><p key={k}>{k} · {v?'Present':'Missing'}</p>)}
  </details>
  <form action={probe}><button className="button">Check Outlook draft write</button><p>Creates, reads and removes one recipient-free test draft in the lodge mailbox. Nothing is sent.</p></form>
- {result==='draft'&&<p role="status">Outlook draft check · {stage}</p>}
+ <form action={probe}><button name="kind" value="calendar" className="button">Check Outlook calendar write</button><p>Creates and removes a one-minute event in January 2020 marked free, with no reminders or guests.</p></form>
+ {result==='draft'&&<p role="status">Outlook check · {stage}</p>}
  <p>Read-only connection checks do not charge customers, create invoices, send messages or confirm reservations. Signed synthetic transport probes use unsupported event types and must not create inbox records. They test endpoint reachability and signature rejection, not actual provider delivery or payment reconciliation.</p>
  {result&&Object.hasOwn(results,result)&&<p role="status">{results[result]}</p>}
  {(result==='checkout_start_failed'||result==='finance_review')&&typeof stage==='string'&&/^[a-z0-9_]{1,100}$/.test(stage)&&<p>Checkout diagnostic · {stage.replaceAll('_',' ')}</p>}
