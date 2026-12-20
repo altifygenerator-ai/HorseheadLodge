@@ -1,3 +1,4 @@
+import {offers,quote} from '@/lib/venue/offers';
 'use server';
 
 import { claimSubmission } from '@/lib/venue/public-request';
@@ -20,12 +21,15 @@ export async function submitInquiry(form: FormData) {
       !['Wedding','Private event','Corporate event','Tour','Cabin stay','Other'].includes(event)) {
     redirect('/event-inquiry?error=details');
   }
+  const [selected]=value('offer')?await offers(value('offer')).catch(()=>[]):[];
+  if(value('offer')&&(!selected||quote(selected)!==value('quoted')))redirect('/event-inquiry?error=offer');
   try {
     if (!await claimSubmission(id, email, 'inquiry')) throw new Error('Too many requests.');
-    await recordInquiry({ id: 'website:' + id, name, email, body: event + ' inquiry\n' + body, source: 'website',
+    await recordInquiry({ id: 'website:' + id, name, email, body: event + ' inquiry\n' + (selected?'Requested window '+quote(selected)+'\n':'') + body, source: 'website',
       smsOptInPhone:smsOptInPhone??undefined, subject: 'Your Horsehead Lake Lodge inquiry' });
   } catch {
     redirect('/event-inquiry?error=send');
   }
   redirect('/event-inquiry?sent=1&receipt='+encodeURIComponent(id));
 }
+

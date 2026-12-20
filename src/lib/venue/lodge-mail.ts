@@ -1,4 +1,5 @@
 export const subjects={
+ confirmation:'Confirm your email',recovery:'Reset your password',passwordChanged:'Your password changed',checkin:'Check-in instructions',wedding:'Your wedding reservation',weddingFollowup:'After your visit',newLead:'New wedding inquiry',newStay:'New lodging reservation',staffTour:'Upcoming tour',calendarConflict:'Calendar conflict',paymentFailed:'Payment needs attention',
  inquiry:'Your inquiry',followup:'Your plans at Horsehead',tour:'Your tour',tourChange:'Tour update',tourReminder:'Tour reminder',tourCancel:'Tour cancellation',
  quote:'Your event proposal',contract:'Contract for review',invoice:'Your invoice',payment:'Payment request',deposit:'Deposit receipt',receipt:'Payment receipt',balance:'Balance reminder',
  booking:'Your reservation',change:'Reservation update',arrival:'Before you arrive',checkout:'Checking out',cancellation:'Cancellation details',refund:'Refund update',
@@ -11,13 +12,14 @@ export function renderLodgeMail(kind:keyof typeof subjects,copy:string){
  const signature='Horsehead Lake Lodge & Event Center';
  const contact='Clarksville, Arkansas · (479) 214-0218';
  const subject=title+' | Horsehead Lake Lodge';
- const text=[copy.trim(),signature,contact].join('\n\n');
+ const text=[copy.trim(),signature,contact,'contact@horseheadlakelodge.com','https://horseheadlakelodge.com'].join('\n\n');
  const html=`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;background:#f7f5ef;color:#223932">
  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center">
  <div style="max-width:580px;background:#fff;text-align:left;padding:24px;border-top:4px solid #344f43">
+ <a href="https://horseheadlakelodge.com"><img src="https://horseheadlakelodge.com/photos/horsehead.png" alt="Horsehead Lake Lodge" width="78" style="display:block;height:auto;border:0"></a>
  ${personal?'':'<h1 style="font:normal 26px Georgia,serif">'+escapeHtml(title)+'</h1>'}
  <p style="font:16px/1.6 Arial,sans-serif">${escapeHtml(copy.trim()).replace(/\r?\n/g,'<br>')}</p>
- <p style="font:19px Georgia,serif;color:#344f43">${escapeHtml(signature)}<br><span style="font:14px Arial,sans-serif">${contact}</span></p>
+ <p style="font:19px Georgia,serif;color:#344f43">${escapeHtml(signature)}<br><span style="font:14px Arial,sans-serif">${contact}<br><a style="color:#505640" href="mailto:contact@horseheadlakelodge.com">contact@horseheadlakelodge.com</a></span></p>
  </div></td></tr></table></body></html>`;
  return {subject,text,html,version:1};
 }

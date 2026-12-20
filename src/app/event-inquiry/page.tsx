@@ -1,3 +1,4 @@
+import {offers,quote} from '@/lib/venue/offers';
 import type { Metadata } from 'next';
 import { database } from '@/lib/venue/db';
 import { uuidValid } from '@/lib/venue/operations';
@@ -9,9 +10,10 @@ import { submitInquiry } from './actions';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Ask About an Event', robots: { index: false } };
 
-export default async function EventInquiry({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string; receipt?: string }> }) {
+export default async function EventInquiry({ searchParams }: { searchParams: Promise<{ offer?:string; error?: string; sent?: string; receipt?: string }> }) {
   if (!entryEnabled()) redirect('/contact');
   const query = await searchParams;
+  const [selection]=query.offer?await offers(query.offer).catch(()=>[]):[];
   const receipt=query.receipt??'';
   const verifiedConversion=Boolean(query.sent && process.env.NEXT_PUBLIC_HORSEHEAD_GA4_ENABLED==='true' && uuidValid(receipt) &&
     (await database()`select 1 from venue_messages where external_id=${'website:'+receipt} limit 1`).length);
@@ -22,6 +24,7 @@ export default async function EventInquiry({ searchParams }: { searchParams: Pro
     {verifiedConversion&&<span hidden data-venue-conversion="lead_form_submit" data-venue-receipt={receipt}/>}
     {query.sent ? <p role="status">We received your inquiry. Look for a reply at the email address you provided.</p> :
       <form action={submitInquiry} className="venue-form">
+        {selection?<><p>{quote(selection)} · Request only</p><input type="hidden" name="offer" value={selection.id}/><input type="hidden" name="quoted" value={quote(selection)}/></>:(query.offer||query.error==='offer')?<p role="alert">These dates or rates have changed. <a href="/event-availability">Check the calendar</a> or send a general inquiry.</p>:null}
         {query.error && <p role="alert">{query.error === 'details' ? 'Check your contact information and message.' : 'We couldn’t send your inquiry. Please try again or contact the lodge directly.'}</p>}
         <input type="hidden" name="requestId" value={randomUUID()} />
         <label>Your name<input name="name" autoComplete="name" maxLength={120} required /></label>
@@ -41,3 +44,4 @@ export default async function EventInquiry({ searchParams }: { searchParams: Pro
       </form>}
   </section>;
 }
+
