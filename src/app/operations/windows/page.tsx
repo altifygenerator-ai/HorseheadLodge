@@ -52,11 +52,3 @@ export default async function Windows({searchParams}:{searchParams:Promise<{resu
  <p><label><input type="checkbox" name="verified" value="yes" required/> I checked the dates and price against the lodge’s package terms.</label></p>
  <button>Save private offer</button></form></section>
 }
-+Number(selected.otherVenueXDayTagCents)/100+'. Verify the package total.':''}</p>}
- <form key={rate||'manual'} action={save}><div className="filters"><label>Package name<input required name="label" maxLength={80}/></label><label>Start · Central<input required type="datetime-local" name="start"/></label><label>End · Central<input required type="datetime-local" name="end"/></label><label>Agreed price (USD)<input type="number" min="0.01" max="999999.99" step="0.01" name="price" required/></label></div>
- <fieldset><legend>Package spaces</legend><div className="filters">{spaces.map(s=><label key={s.id}><input type="checkbox" name="space" value={s.id} defaultChecked={s.id==='ceremony'}/>{s.label}</label>)}</div></fieldset>
- <p><label><input type="checkbox" name="verified" value="yes" required/> I checked the dates and price against the lodge’s package terms.</label></p>
- <button>Save private offer</button></form></section>
-}
-
-
