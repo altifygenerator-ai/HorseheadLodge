@@ -46,7 +46,8 @@ export default async function Windows({searchParams}:{searchParams:Promise<{resu
  <p>25% deposit, another 25% within 90 days, balance due 60 days before the wedding. Check the signed agreement for exceptions and short lead times.</p>
  <p>QuickBooks examples · Full Weekend #1834 $7,900 · Top of the Hill 1 #1839 $3,600 · Single Day #1825 $3,100. Confirm lodging and extras separately. Contract pricing takes precedence.</p></details>
  <form action="/operations/windows"><label>Published date prices · November 30 snapshot<select name="rate" defaultValue={rate||''}><option value="">Enter manually</option>{dates.map(d=><option key={d.start+'/'+d.end} value={d.start+'/'+d.end}>{d.start} – {d.end} · ${d.priceCents/100}{'otherVenueXDayTagCents' in d?' · check daily rate':''}</option>)}</select></label> <button>Load dates and price</button></form>
- {selected&&<p>Confirm noon arrival, 10 am departure and current availability before saving. {'otherVenueXDayTagCents' in selected?'VenueX also lists a daily figure of <div className="filters"><label>Package name<input required name="label" maxLength={80}/></label><label>Start · Central<input required type="datetime-local" name="start" defaultValue={selected?selected.start+"T12:00":""}/></label><label>End · Central<input required type="datetime-local" name="end" defaultValue={selected?selected.end+"T10:00":""}/></label><label>Agreed price (USD)<input type="number" min="0.01" max="999999.99" step="0.01" name="price" defaultValue={selected?selected.priceCents/100:""} required/></label></div>
+ {selected&&<p>Verify noon arrival, 10 am departure and current availability. {selected.otherVenueXDayTagCents?.length?'VenueX day rates · '+selected.otherVenueXDayTagCents.map(c=>'$'+c/100).join(', ')+'. Verify the package total.':''}</p>}
+ <form key={rate||'manual'} action={save}><div className="filters"><label>Package name<input required name="label" maxLength={80}/></label><label>Start · Central<input required type="datetime-local" name="start" defaultValue={selected?selected.start+"T12:00":""}/></label><label>End · Central<input required type="datetime-local" name="end" defaultValue={selected?selected.end+"T10:00":""}/></label><label>Agreed price (USD)<input type="number" min="0.01" max="999999.99" step="0.01" name="price" defaultValue={selected?selected.priceCents/100:""} required/></label></div>
  <fieldset><legend>Package spaces</legend><div className="filters">{spaces.map(s=><label key={s.id}><input type="checkbox" name="space" value={s.id} defaultChecked={s.id==='ceremony'}/>{s.label}</label>)}</div></fieldset>
  <p><label><input type="checkbox" name="verified" value="yes" required/> I checked the dates and price against the lodge’s package terms.</label></p>
  <button>Save private offer</button></form></section>
@@ -57,4 +58,5 @@ export default async function Windows({searchParams}:{searchParams:Promise<{resu
  <p><label><input type="checkbox" name="verified" value="yes" required/> I checked the dates and price against the lodge’s package terms.</label></p>
  <button>Save private offer</button></form></section>
 }
+
 
