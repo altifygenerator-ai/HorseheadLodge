@@ -1,3 +1,4 @@
+import {upcomingPublishedWindows} from '@/lib/venue/published-calendar';
 import {database,inventoryLock} from '@/lib/venue/db';
 import {currentStaff} from '@/lib/venue/access';
 import {redirect} from 'next/navigation';
@@ -32,15 +33,28 @@ async function save(form:FormData){
  }catch{result='error'}
  redirect('/operations/windows?result='+result)
 }
-export default async function Windows({searchParams}:{searchParams:Promise<{result?:string}>}){
+export default async function Windows({searchParams}:{searchParams:Promise<{result?:string;rate?:string}>}){
  await access();
- const {result}=await searchParams,sql=database();
+ const {result,rate}=await searchParams,sql=database();
+ const dates=upcomingPublishedWindows(),selected=dates.find(d=>d.start+'/'+d.end===rate);
  const spaces=await sql`select id,label from venue_resources where id<>'tour' order by label`;
  return <section><h1>Wedding date offers</h1><a href="/operations?tab=events#events">Review date windows</a> · <a href="/event-availability">Guest view</a>
  <p>Private pricing worksheet. Save one exact package window at a time. Use the agreed season and weekday rate for those dates. Saving does not publish availability, reserve space or charge anyone.</p>
  {result&&<p role="status">{result==='saved'?'Private window saved. Confirm inventory before publishing.':result==='overlap'?'An event window overlaps these dates. Review existing windows.':result==='invalid'?'Choose future dates, include the ceremony space and verify the package amount.':'Could not save this window. Review the event list before retrying.'}</p>}
- <form action={save}><div className="filters"><label>Package name<input required name="label" maxLength={80}/></label><label>Start · Central<input required type="datetime-local" name="start"/></label><label>End · Central<input required type="datetime-local" name="end"/></label><label>Agreed price (USD)<input type="number" min="0.01" max="999999.99" step="0.01" name="price" required/></label></div>
+ <details><summary>Package terms and invoice examples</summary>
+ <p>Outlook · May 21, 2026. Full weekend $9,900 · Monday–Thursday $6,900 · weekday ceremony hall from $1,500 · Thursday or Sunday from $3,900 · Saturday from $6,900 depending on month.</p>
+ <p>25% deposit, another 25% within 90 days, balance due 60 days before the wedding. Check the signed agreement for exceptions and short lead times.</p>
+ <p>QuickBooks examples · Full Weekend #1834 $7,900 · Top of the Hill 1 #1839 $3,600 · Single Day #1825 $3,100. Confirm lodging and extras separately. Contract pricing takes precedence.</p></details>
+ <form action="/operations/windows"><label>Published date prices · November 30 snapshot<select name="rate" defaultValue={rate||''}><option value="">Enter manually</option>{dates.map(d=><option key={d.start+'/'+d.end} value={d.start+'/'+d.end}>{d.start} – {d.end} · ${d.priceCents/100}{'otherVenueXDayTagCents' in d?' · check daily rate':''}</option>)}</select></label> <button>Load dates and price</button></form>
+ {selected&&<p>Confirm noon arrival, 10 am departure and current availability before saving. {'otherVenueXDayTagCents' in selected?'VenueX also lists a daily figure of <div className="filters"><label>Package name<input required name="label" maxLength={80}/></label><label>Start · Central<input required type="datetime-local" name="start" defaultValue={selected?selected.start+"T12:00":""}/></label><label>End · Central<input required type="datetime-local" name="end" defaultValue={selected?selected.end+"T10:00":""}/></label><label>Agreed price (USD)<input type="number" min="0.01" max="999999.99" step="0.01" name="price" defaultValue={selected?selected.priceCents/100:""} required/></label></div>
  <fieldset><legend>Package spaces</legend><div className="filters">{spaces.map(s=><label key={s.id}><input type="checkbox" name="space" value={s.id} defaultChecked={s.id==='ceremony'}/>{s.label}</label>)}</div></fieldset>
  <p><label><input type="checkbox" name="verified" value="yes" required/> I checked the dates and price against the lodge’s package terms.</label></p>
  <button>Save private offer</button></form></section>
 }
++Number(selected.otherVenueXDayTagCents)/100+'. Verify the package total.':''}</p>}
+ <form key={rate||'manual'} action={save}><div className="filters"><label>Package name<input required name="label" maxLength={80}/></label><label>Start · Central<input required type="datetime-local" name="start"/></label><label>End · Central<input required type="datetime-local" name="end"/></label><label>Agreed price (USD)<input type="number" min="0.01" max="999999.99" step="0.01" name="price" required/></label></div>
+ <fieldset><legend>Package spaces</legend><div className="filters">{spaces.map(s=><label key={s.id}><input type="checkbox" name="space" value={s.id} defaultChecked={s.id==='ceremony'}/>{s.label}</label>)}</div></fieldset>
+ <p><label><input type="checkbox" name="verified" value="yes" required/> I checked the dates and price against the lodge’s package terms.</label></p>
+ <button>Save private offer</button></form></section>
+}
+

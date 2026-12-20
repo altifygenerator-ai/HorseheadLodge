@@ -1,3 +1,12 @@
+import {verifyEmptyDraft} from '@/lib/venue/graph';
+async function probe(){
+ 'use server';
+ const staff=await currentStaff();
+ if(staff?.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
+ const outcome=await verifyEmptyDraft();
+ await database()`insert into venue_staff_audit(actor,action) values(${staff.email},${'Outlook draft check '+outcome})`;
+ redirect('/operations/integrations?result=draft&stage='+outcome);
+}
 import {Finance} from './finance';
 import {previewChecks} from '@/lib/pms/preview-checks';
 import {randomUUID} from 'node:crypto';
@@ -52,6 +61,8 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  <p>Current deployment only. Presence does not verify authorization, domain records or delivery.</p>
  {Object.entries({'Supabase URL':process.env.SUPABASE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL,'Supabase public key':process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||process.env.SUPABASE_ANON_KEY,'Supabase admin key':process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY,'Resend API':process.env.RESEND_API_KEY||process.env.HORSEHEAD_RESEND_API_KEY,'Resend sender':process.env.RESEND_FROM||process.env.HORSEHEAD_RESEND_FROM,'Resend webhook':process.env.RESEND_WEBHOOK_SECRET||process.env.HORSEHEAD_RESEND_WEBHOOK_SECRET}).map(([k,v])=><p key={k}>{k} · {v?'Present':'Missing'}</p>)}
  </details>
+ <form action={probe}><button className="button">Check Outlook draft write</button><p>Creates, reads and removes one recipient-free test draft in the lodge mailbox. Nothing is sent.</p></form>
+ {result==='draft'&&<p role="status">Outlook draft check · {stage}</p>}
  <p>Read-only connection checks do not charge customers, create invoices, send messages or confirm reservations. Signed synthetic transport probes use unsupported event types and must not create inbox records. They test endpoint reachability and signature rejection, not actual provider delivery or payment reconciliation.</p>
  {result&&Object.hasOwn(results,result)&&<p role="status">{results[result]}</p>}
  {(result==='checkout_start_failed'||result==='finance_review')&&typeof stage==='string'&&/^[a-z0-9_]{1,100}$/.test(stage)&&<p>Checkout diagnostic · {stage.replaceAll('_',' ')}</p>}
@@ -88,4 +99,5 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  <p>Webhook counts are receipts, not verified payments. Automatic confirmation is disabled.</p><form action={reviewSandboxEvent}><button className="button" disabled={process.env.HORSEHEAD_WEBHOOK_INGEST_MODE!=='sandbox'}>Review next sandbox event</button></form><h2>Shadow payment reviews</h2>{reviews.length?<ul className="venue-windows">{reviews.map((r,i)=><li key={i}><strong>{r.provider}: {r.outcome.replaceAll('_',' ')}</strong><span>{r.reason.replaceAll('_',' ')}</span><span>{r.verified_at.toISOString()}</span></li>)}</ul>:<p>No shadow payment reviews recorded.</p>}
  </section>;
 }
+
 

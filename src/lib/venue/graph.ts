@@ -397,3 +397,25 @@ export async function archivedReplies(folder:'inbox'|'sentitems',thread:string){
  if(rows.some(m=>m.conversationId!==thread))throw Error('Unexpected conversation');
  return rows;
 }
+
+export async function verifyEmptyDraft(){
+ if(outlookDiscoveryBlockers().length)return 'blocked';
+ const subject='Horsehead internal connection check '+crypto.randomUUID();
+ const url=mailbox()+'/messages';
+ let phase='create';
+ try{
+ const headers={Authorization:'Bearer '+await accessToken(),'Content-Type':'application/json'};
+ const create=await fetch(url,{method:'POST',redirect:'error',headers,body:JSON.stringify({subject,body:{contentType:'Text',content:'Internal connection test only.'}})});
+ if(!create.ok)return 'create_'+create.status;
+ phase='read';
+ const created=await create.json();
+ if(!created.id||created.subject!==subject||created.isDraft!==true)return 'review';
+ const target=url+'/'+encodeURIComponent(created.id);
+ const check=await graph<{subject:string;isDraft:boolean;id:string}>(target+'?$select=id,subject,isDraft');
+ if(check.id!==created.id||check.subject!==subject||!check.isDraft)return 'review';
+ phase='cleanup';
+ const remove=await fetch(target,{headers,method:'DELETE',redirect:'error'});
+ return remove.status===204?'verified':'cleanup_'+remove.status;
+ }catch{return phase+'_unknown'}
+}
+
