@@ -86,3 +86,6 @@ body:has([data-lodge-staff]) #main-content{padding:0;max-width:none}
 @container lodge (max-width:650px){.mast .rail,.mast nav{padding-inline:15px}.mast .rail{gap:9px}.mast .lookup input{width:100%;min-width:0}}
 .work .ledger details[open]{min-width:220px}
 .work .ledger details summary{color:var(--olive)}
+/* Reserve the sticky property names and date heading during focus navigation. */
+.work .track{scroll-padding:48px 8px 8px 143px}
+@container lodge (max-width:650px){.work .track{scroll-padding-left:113px}}
