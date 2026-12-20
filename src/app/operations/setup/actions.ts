@@ -1,4 +1,5 @@
 'use server';
+import {activateAccount,staffAuthReady} from '@/lib/venue/staff-auth';
 import {currentStaff} from '@/lib/venue/access';
 import {database} from '@/lib/venue/db';
 import {randomBytes,createHash,scrypt} from 'node:crypto';
@@ -20,20 +21,31 @@ export async function activate(f:FormData){
  const sql=database(),bad='/operations/setup?error=1';
  if(!/^[a-f0-9]{48}$/.test(code)||pass.length<14||pass.length>128||pass!==f.get('repeat'))redirect(bad);
  const key=digest(code);
- const [ok]=await sql`select 1 from pms_private.preview_invite where email=${email} and digest=${key} and activated_at is null and expires_at>now()`;
- if(!ok)redirect(bad);
+ let success=false;
+ try{
+ success=await sql.begin(async tx=>{
+ const [record]=await tx`select u.password_hash from pms_private.preview_invite i join venue_staff_users u using(email) where i.email=${email} and i.digest=${key} and i.activated_at is null and i.expires_at>now() and not u.enabled and u.role='manager' for update of i,u`;
+ if(!record)return false;
+ let stored:string;
+ if(staffAuthReady()||record.password_hash.startsWith('supabase:')||process.env.HORSEHEAD_STAFF_AUTH==='supabase'){
+   stored=await activateAccount(email,pass,record.password_hash);
+ }else{
  const salt=randomBytes(16),hash=await promisify(scrypt)(pass,salt,64) as Buffer;
- const stored='scrypt:'+salt.toString('hex')+':'+hash.toString('hex');
- const rows=await sql`with claimed as (update pms_private.preview_invite set activated_at=now(),digest=null where email=${email} and digest=${key} and activated_at is null and expires_at>now() returning email),
- activated as (update venue_staff_users u set password_hash=${stored},enabled=true,session_version=session_version+1 from claimed c where u.email=c.email and not u.enabled and u.password_hash='pending' and u.role='manager' returning u.email)
- insert into venue_staff_audit(actor,action) select email,'Activated preview access' from activated returning id`;
- redirect(rows.length?'/operations':bad);
+ stored='scrypt:'+salt.toString('hex')+':'+hash.toString('hex');
+ }
+ await tx`update pms_private.preview_invite set activated_at=now(),digest=null where email=${email}`;
+ await tx`update venue_staff_users set password_hash=${stored},enabled=true,session_version=session_version+1 where email=${email} and role='manager'`;
+ await tx`insert into venue_staff_audit(actor,action) values(${email},'Activated preview access')`;
+ return true;
+ });
+ }catch{success=false}
+ redirect(success?'/operations':bad);
 }
 export async function revoke(f:FormData){
  const user=await currentStaff();
  if(!preview()||user?.role!=='owner'||user.email==='bootstrap')redirect('/operations');
  await database()`with pending as (update pms_private.preview_invite set activated_at=null,digest=null,expires_at=null where email=${String(f.get('email'))} returning email),
- stopped as (update venue_staff_users u set enabled=false,password_hash='pending',session_version=session_version+1 from pending p where u.email=p.email and u.role='manager' returning u.email)
+ stopped as (update venue_staff_users u set enabled=false,password_hash=case when u.password_hash like 'supabase:%' then u.password_hash else 'pending' end,session_version=session_version+1 from pending p where u.email=p.email and u.role='manager' returning u.email)
  insert into venue_staff_audit(actor,action) select ${user.email},'Revoked preview access for '||email from stopped`;
  redirect('/operations/setup');
 }

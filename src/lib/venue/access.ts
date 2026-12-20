@@ -1,3 +1,4 @@
+import {checkAccount} from './staff-auth';
 import { createHmac, timingSafeEqual, scrypt as scryptCallback, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
@@ -60,7 +61,9 @@ export async function signIn(password:string,email='') {
     const [user]=await sql<(StaffIdentity&{password_hash:string})[]>`select * from venue_staff_users where email=${address} and enabled and (${previewAccess()} or not exists(select 1 from pms_private.preview_invite i where i.email=venue_staff_users.email))`;
     // Perform equivalent work even for an unknown username.
     const hash=user?.password_hash??'scrypt:'+('00'.repeat(16))+':'+('00'.repeat(64));
-    if(await passwordMatches(password,hash)&&user)identity=user;
+    if(user&&hash.startsWith('supabase:')){
+      if(await checkAccount(address,password,hash))identity=user;
+    }else if(await passwordMatches(password,hash)&&user)identity=user;
   }
   if(!identity)return false;
   await sql.begin(async tx=>{
@@ -84,3 +87,4 @@ export function verifyReceipt(request: Request, body: string) {
       Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
   return sameSecret(mac, signature(timestamp + '.' + body, secret));
 }
+

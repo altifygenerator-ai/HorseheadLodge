@@ -1,3 +1,4 @@
+import {staffAuthReady} from '@/lib/venue/staff-auth';
 import {currentStaff} from '@/lib/venue/access';
 import {database} from '@/lib/venue/db';
 import {redirect} from 'next/navigation';
@@ -10,8 +11,8 @@ export default async function Setup({searchParams}:{searchParams:Promise<{error?
  const s=await currentStaff(),owner=s?.role==='owner'&&s.email!=='bootstrap';
  const members=owner?await database()`select u.name,u.email,u.role,u.enabled,i.expires_at>now() and i.digest is not null as issued from pms_private.preview_invite i join venue_staff_users u using(email) order by u.name`:[];
  return <section className="content-width venue-tool" style={{paddingBlock:50}}><a href="/operations">← Operations</a><h1>Staff access</h1>
- {owner?<><p>Preview only. Give each manager their own code and the link to this page. New codes replace previous codes. Revoking access signs out the account.</p>
- {members.map(m=><article key={m.email}><h2>{m.name} · {m.role}</h2><p>{m.email} · {m.enabled?'Active':m.issued?'Setup pending':'Awaiting setup'}</p>
+ {owner?<><p>{staffAuthReady()?'Supabase Auth selected for activation.':'Local preview authentication. Supabase provisioning is not configured.'} The single-use setup code expires after 24 hours. Staff must choose a password before signing in. To recover access, revoke the current session and issue a new code. No invitation is sent.</p>
+ {members.map(m=><article key={m.email}><h2>{m.name} · {m.name.startsWith('Scott')?'Business owner':'Venue team'} (manager access)</h2><p>{m.email} · {m.enabled?'Active':m.issued?'Setup pending':'Awaiting setup'}</p>
  {!m.enabled&&<Issue email={m.email}/>}<form action={revoke}><input type="hidden" name="email" value={m.email}/><button>Revoke access and codes</button></form></article>)}</>:
  <form className="venue-form" action={activate}>{(await searchParams).error&&<p role="alert">Check your email, code and matching passwords.</p>}
  <label>Work email<input required type="email" name="email"/></label><label>One-time code<input name="code" type="password" autoComplete="one-time-code" required/></label>
