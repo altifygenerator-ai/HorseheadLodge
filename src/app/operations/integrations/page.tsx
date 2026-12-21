@@ -46,7 +46,7 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
   </section>;
  }
  if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
- const reviews=await database()<{kind:string;dt:string;amount:string;display:string;ref:string;receipt:string|null;docs:string|null;reason:string}[]>`select kind,dt::text,amount,display,ref,receipt,docs,reason from pms_private.books_review order by dt desc,ref`;
+ const liveReviews=await database()<{kind:string;dt:string;amount:string;display:string;ref:string;receipt:string|null;docs:string|null;reason:string}[]>`select kind,dt::text,amount,display,ref,receipt,docs,reason from pms_private.books_review order by dt desc,ref`;
  const [sync]=await database()<{last_sync:Date|null;verified:boolean}[]>`select * from pms_private.books_run_status`;
  const [books]=await database()<{invoices:string;tied:string;outstanding:string;deposits:string;applied:string;payments:string;unallocated:string;unapplied:string;refunds:string;refund_total:string;tested:Date|null;changes:{doc:string;old:number|null;balance:number;total:number;paid:number;deposit:number}[]|null}[]>`select * from pms_private.qbo_owner_summary`;
  const dollars=(v:number|string)=>Number(v).toLocaleString('en-US',{style:'currency',currency:'USD'});
@@ -87,7 +87,7 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  <p>{sync?.last_sync?('Last automatic comparison '+new Date(sync.last_sync).toLocaleString('en-US',{timeZone:'America/Chicago'})+' CT'):'Awaiting first automatic comparison'}{sync?.last_sync&&Date.now()-new Date(sync.last_sync).getTime()>45*60000?' · Overdue. Run a comparison now.':''}</p>
  {sync?.verified&&<p>Live $0 invoice check passed. QuickBooks reported creation and update.</p>}
  {['Payment','RefundReceipt'].map(k=>{
- const items=reviews.filter(x=>x.kind===k);
+ const items=liveReviews.filter(x=>x.kind===k);
  return <details key={k}><summary>{k==='Payment'?'Unapplied payments':'Refund receipts'} ({items.length})</summary>
  <p>Invoice numbers are references for review. No amounts are applied here.</p>
  <div style={{overflowX:'auto'}}><table><thead><tr><th>Date</th><th>Customer</th><th>{k==='Payment'?'Unapplied':'Refund'}</th><th>Invoice</th><th>Evidence</th></tr></thead><tbody>
