@@ -3,7 +3,7 @@ async function liveBooks(form:FormData){
  'use server';
  const owner=await currentStaff();
  if(!owner||owner.role!=='owner'||owner.email==='bootstrap')redirect('/operations');
- const task=form.get('task')==='probe'?'probe':form.get('task')==='verify'?'verify':'connect';
+ const task=form.get('task')==='verify'?'verify':'connect';
  const ticket=qboRandom(32).toString('hex');
  await database()`insert into pms_private.qbo_live_start(ticket_hash,actor,task) values(${qboDigest('sha256').update(ticket).digest('hex')},${owner.email},${task})`;
  redirect('https://jfvogwrrvvgzllnrxkgn.supabase.co/functions/v1/horsehead-books/start?ticket='+ticket);
@@ -46,6 +46,8 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
   </section>;
  }
  if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
+ const [books]=await database()<{invoices:string;tied:string;outstanding:string;deposits:string;applied:string;payments:string;unallocated:string;unapplied:string;refunds:string;refund_total:string;tested:Date|null;changes:{doc:string;old:number|null;balance:number;total:number;paid:number;deposit:number}[]|null}[]>`select * from pms_private.qbo_owner_summary`;
+ const dollars=(v:number|string)=>Number(v).toLocaleString('en-US',{style:'currency',currency:'USD'});
  const [liveCheck]=await database()<{matched:number;differences:number;checked_at:Date}[]>`select matched,differences,checked_at from pms_private.qbo_live_checks order by checked_at desc limit 1`;
  const settings=previewChecks();
 
@@ -71,8 +73,18 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  return <section className="content-width venue-tool"><Link href="/operations">Back to operations</Link><h1>Integration diagnostics</h1>
  <section><h2>QuickBooks Online · Horsehead</h2>
  <p>Check live invoices and payments. This check won’t send invoices or change balances.</p>
- {liveCheck&&<p>Last comparison {new Date(liveCheck.checked_at).toLocaleString('en-US',{timeZone:'America/Chicago'})} CT · {liveCheck.matched} matched · {liveCheck.differences} to review</p>}
- <form action={liveBooks}><button name="task" value="connect" className="button">Connect live QuickBooks</button> <button name="task" value="verify" className="button">Compare live invoices</button> <button name="task" value="probe" className="button">Check write access with a test customer</button></form></section>
+ {liveCheck&&<p>Last comparison {new Date(liveCheck.checked_at).toLocaleString('en-US',{timeZone:'America/Chicago'})} CT · {liveCheck.matched} unchanged · {liveCheck.differences} differences from import</p>}
+ {books&&Number(books.invoices)>0&&<>
+ <p><strong>{books.tied} of {books.invoices} balances reconciled</strong> · {dollars(books.outstanding)} outstanding</p>
+ <p>{books.payments} payments · {dollars(books.applied)} applied · {dollars(books.deposits)} in direct deposits</p>
+ <p>{books.unallocated} payments have {dollars(books.unapplied)} unapplied. Check these before contacting guests. Refund receipts are tracked separately ({books.refunds} totaling {dollars(books.refund_total)}).</p>
+ {books.changes?.length?<details><summary>Changes since import</summary>
+ <div style={{overflowX:'auto'}}><table><thead><tr><th>Invoice</th><th>Imported balance</th><th>Live total</th><th>Paid incl. deposits</th><th>Live balance</th></tr></thead><tbody>
+ {books.changes.map(row=><tr key={row.doc}><td>{row.doc}</td><td>{row.old===null?'New':dollars(row.old)}</td><td>{dollars(row.total)}</td><td>{dollars(row.paid+row.deposit)}</td><td>{dollars(row.balance)}</td></tr>)}
+ </tbody></table></div></details>:null}
+ {books.tested&&<p>Write check passed {new Date(books.tested).toLocaleDateString('en-US',{timeZone:'America/Chicago'})}. Test customer inactive.</p>}
+ </>}
+ <form action={liveBooks}><button name="task" value="connect" className="button">Connect live QuickBooks</button> <button name="task" value="verify" className="button">Compare live invoices</button></form></section>
  <details><summary>Staff authentication and email configuration</summary>
  <p>Current deployment only. Presence does not verify authorization, domain records or delivery.</p>
  {Object.entries({'Supabase URL':process.env.SUPABASE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL,'Supabase public key':process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||process.env.SUPABASE_ANON_KEY,'Supabase admin key':process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY,'Resend API':process.env.RESEND_API_KEY||process.env.HORSEHEAD_RESEND_API_KEY,'Resend sender':process.env.RESEND_FROM||process.env.HORSEHEAD_RESEND_FROM,'Resend webhook':process.env.RESEND_WEBHOOK_SECRET||process.env.HORSEHEAD_RESEND_WEBHOOK_SECRET}).map(([k,v])=><p key={k}>{k} · {v?'Present':'Missing'}</p>)}
