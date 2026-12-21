@@ -42,11 +42,7 @@ export async function POST(request:Request){
   if(form.getAll('secret').length!==1||form.getAll('email').length>1)return new Response(null,{status:400});
   const email=String(form.get('email')??'').trim();
   const password=String(form.get('secret')??'');
-  const replacement=form.get('replacement')??undefined;
-  if(replacement!==undefined&&replacement!==form.get('repeat'))return back('/operations/setup?initial=1&error=1');
-  const result=await signIn(password,email,replacement);
-  if(result==='replace')return back('/operations/setup?initial=1'+(replacement!==undefined?'&error=1':''));
-  if(!result)return back(replacement!==undefined?'/operations/setup?initial=1&error=1':'/operations?error=login');
+  if(!await signIn(password,email))return back('/operations?error=login');
   return back('/operations');
  }catch{
   console.error('Horsehead staff login unavailable');
