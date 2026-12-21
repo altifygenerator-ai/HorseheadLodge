@@ -46,6 +46,8 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
   </section>;
  }
  if(!staff||staff.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
+ const reviews=await database()<{kind:string;dt:string;amount:string;display:string;ref:string;receipt:string|null;docs:string|null;reason:string}[]>`select kind,dt::text,amount,display,ref,receipt,docs,reason from pms_private.books_review order by dt desc,ref`;
+ const [sync]=await database()<{last_sync:Date|null;verified:boolean}[]>`select * from pms_private.books_run_status`;
  const [books]=await database()<{invoices:string;tied:string;outstanding:string;deposits:string;applied:string;payments:string;unallocated:string;unapplied:string;refunds:string;refund_total:string;tested:Date|null;changes:{doc:string;old:number|null;balance:number;total:number;paid:number;deposit:number}[]|null}[]>`select * from pms_private.qbo_owner_summary`;
  const dollars=(v:number|string)=>Number(v).toLocaleString('en-US',{style:'currency',currency:'USD'});
  const [liveCheck]=await database()<{matched:number;differences:number;checked_at:Date}[]>`select matched,differences,checked_at from pms_private.qbo_live_checks order by checked_at desc limit 1`;
@@ -82,7 +84,15 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
  <div style={{overflowX:'auto'}}><table><thead><tr><th>Invoice</th><th>Imported balance</th><th>Live total</th><th>Paid incl. deposits</th><th>Live balance</th></tr></thead><tbody>
  {books.changes.map(row=><tr key={row.doc}><td>{row.doc}</td><td>{row.old===null?'New':dollars(row.old)}</td><td>{dollars(row.total)}</td><td>{dollars(row.paid+row.deposit)}</td><td>{dollars(row.balance)}</td></tr>)}
  </tbody></table></div></details>:null}
- {books.tested&&<p>Write check passed {new Date(books.tested).toLocaleDateString('en-US',{timeZone:'America/Chicago'})}. Test customer inactive.</p>}
+ <p>{sync?.last_sync?('Last automatic comparison '+new Date(sync.last_sync).toLocaleString('en-US',{timeZone:'America/Chicago'})+' CT'):'Awaiting first automatic comparison'}{sync?.last_sync&&Date.now()-new Date(sync.last_sync).getTime()>45*60000?' · Overdue. Run a comparison now.':''}</p>
+ {sync?.verified&&<p>Live $0 invoice check passed. QuickBooks reported creation and update.</p>}
+ {['Payment','RefundReceipt'].map(k=>{
+ const items=reviews.filter(x=>x.kind===k);
+ return <details key={k}><summary>{k==='Payment'?'Unapplied payments':'Refund receipts'} ({items.length})</summary>
+ <p>Invoice numbers are references for review. No amounts are applied here.</p>
+ <div style={{overflowX:'auto'}}><table><thead><tr><th>Date</th><th>Customer</th><th>{k==='Payment'?'Unapplied':'Refund'}</th><th>Invoice</th><th>Evidence</th></tr></thead><tbody>
+ {items.map(x=><tr key={x.ref}><td>{x.dt}</td><td><a href={'https://qbo.intuit.com/app/'+(k==='Payment'?'recvpayment':'refundreceipt')+'?txnId='+encodeURIComponent(x.ref)} target="_blank" rel="noreferrer">{x.display||'Open record'}{x.receipt?' #'+x.receipt:''}</a></td><td>{dollars(x.amount)}</td><td>{x.docs||'—'}</td><td>{x.reason}</td></tr>)}
+ </tbody></table></div></details>})}
  </>}
  <form action={liveBooks}><button name="task" value="connect" className="button">Connect live QuickBooks</button> <button name="task" value="verify" className="button">Compare live invoices</button></form></section>
  <details><summary>Staff authentication and email configuration</summary>
