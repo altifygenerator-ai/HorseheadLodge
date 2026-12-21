@@ -21,8 +21,9 @@ export async function activate(f:FormData){
  const direct=f.get('direct')==='yes';
  if(direct&&(!operator||operator.role!=='owner'||operator.email==='bootstrap'))redirect('/operations');
  const email=String(f.get('email')).trim().toLowerCase(),code=String(f.get('code')).trim(),pass=String(f.get('password'));
+ const temporary=direct&&f.get('temporary')==='yes';
  const sql=database(),bad='/operations/setup?error=1';
- if((direct?!['scott@horseheadlakelodge.com','olivia@horseheadlakelodge.com'].includes(email):!/^[a-f0-9]{48}$/.test(code))||pass.length<14||pass.length>128||pass!==f.get('repeat'))redirect(bad);
+ if((direct?!['scott@horseheadlakelodge.com','olivia@horseheadlakelodge.com'].includes(email):!/^[a-f0-9]{48}$/.test(code))||pass.length<(temporary?13:14)||pass.length>128||pass!==f.get('repeat'))redirect(bad);
  const key=digest(code);
  let success=false;
  try{
@@ -31,10 +32,11 @@ export async function activate(f:FormData){
  if(!record)return false;
  let stored:string;
  if(staffAuthReady()||record.password_hash.startsWith('supabase:')||process.env.HORSEHEAD_STAFF_AUTH==='supabase'){
+   if(temporary)return false;
    stored=await activateAccount(email,pass,record.password_hash);
  }else{
  const salt=randomBytes(16),hash=await promisify(scrypt)(pass,salt,64) as Buffer;
- stored='scrypt:'+salt.toString('hex')+':'+hash.toString('hex');
+ stored=(temporary?'initial:'+(Date.now()+86400000)+':':'')+'scrypt:'+salt.toString('hex')+':'+hash.toString('hex');
  }
  await tx`update pms_private.preview_invite set activated_at=now(),digest=null where email=${email}`;
  await tx`update venue_staff_users set password_hash=${stored},enabled=true,session_version=session_version+1 where email=${email} and role='manager'`;

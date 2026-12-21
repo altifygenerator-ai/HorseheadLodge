@@ -1,5 +1,5 @@
 import {checkAccount} from './staff-auth';
-import { createHmac, timingSafeEqual, scrypt as scryptCallback, createHash } from 'node:crypto';
+import { randomBytes, createHmac, timingSafeEqual, scrypt as scryptCallback, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
 import { database } from './db';
@@ -42,7 +42,7 @@ async function passwordMatches(password:string,stored:string) {
   const expected=Buffer.from(hash,'hex');
   return expected.length===result.length&&timingSafeEqual(result,expected);
 }
-export async function signIn(password:string,email='') {
+export async function signIn(password:string,email='',replacement?:string) {
   const secret=process.env.HORSEHEAD_STAFF_SECRET;
   if(!secret||secret.length<32||password.length>256||email.length>254||!process.env.DATABASE_URL)return false;
   const address=email.trim().toLowerCase();
@@ -61,7 +61,17 @@ export async function signIn(password:string,email='') {
     const [user]=await sql<(StaffIdentity&{password_hash:string})[]>`select * from venue_staff_users where email=${address} and enabled and (${previewAccess()} or not exists(select 1 from pms_private.preview_invite i where i.email=venue_staff_users.email))`;
     // Perform equivalent work even for an unknown username.
     const hash=user?.password_hash??'scrypt:'+('00'.repeat(16))+':'+('00'.repeat(64));
-    if(user&&hash.startsWith('supabase:')){
+    if(user&&hash.startsWith('initial:')&&previewAccess()&&user.role==='manager'){
+      const [,expires,...parts]=hash.split(':');
+      if(!(Number(expires)>Date.now())||!await passwordMatches(password,parts.join(':')))return false;
+      if(!replacement||replacement.length<14||replacement.length>128||replacement.trim()===password.trim())return 'replace' as const;
+      const salt=randomBytes(16),keyBytes=await scrypt(replacement,salt,64) as Buffer;
+      const next='scrypt:'+salt.toString('hex')+':'+keyBytes.toString('hex');
+      const [updated]=await sql<StaffIdentity[]>`update venue_staff_users set password_hash=${next},session_version=session_version+1 where email=${address} and enabled and role='manager' and password_hash=${hash} returning email,name,role,session_version`;
+      if(!updated)return false;
+      identity=updated;
+    }else if(replacement!==undefined)return false;
+    else if(user&&hash.startsWith('supabase:')){
       if(await checkAccount(address,password,hash))identity=user;
     }else if(await passwordMatches(password,hash)&&user)identity=user;
   }
