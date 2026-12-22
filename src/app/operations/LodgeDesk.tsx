@@ -1,3 +1,4 @@
+import {newestInquiry,reviewReason,draftCopy} from '@/lib/venue/inquiry-guide';
 import Concierge from './Concierge';
 import {currentStaff} from '@/lib/venue/access';
 import {screen,interpret} from '@/lib/venue/concierge';
@@ -15,20 +16,21 @@ async function suggest(key:string){
  const staff=await currentStaff();
  if(!staff||staff.email==='bootstrap'||!/^\w{32}$/.test(key))return 'Sign in again.';
  const sql=database();
- const [m]=await sql`select subject,body from pms_private.desk_correspondence where md5(thread)=${key} and side='Received' order by stamp desc limit 1`;
+ const [m]=await sql`select subject,body,side,exists(select 1 from pms_private.desk_correspondence h where h.thread=c.thread and h.side='Sent' and h.stamp<c.stamp) as replied from pms_private.desk_correspondence c where md5(thread)=${key} order by stamp desc,(side='Sent') desc limit 1`;
  if(!m)return 'No incoming message available.';
- const question=[m.subject,String(m.body||'').split(/\n(?:From:|On .+wrote:|>)/i)[0]].join(' ').slice(0,3500);
- const initial=screen(question);
- if(initial.topics.includes('escalate')||/\b(invoice|payment|credit card|balance|paid|wire transfer)\b/i.test(question))return 'Personal review needed. Check the conversation and payment history before responding.';
+ if(m.side!=='Received')return 'A reply is already recorded. Check Sent Items before following up.';
+ const fresh=newestInquiry(String(m.body||''));
+ if(!fresh)return 'Open the original message in Outlook before replying.';
+ const question=String(m.subject||'').slice(0,180)+' '+fresh;
+ const reason=reviewReason(question);
+ if(reason)return reason;
+ if(screen(question).topics.includes('escalate'))return 'Personal review needed. Check the request before replying.';
  const intent=await interpret(question,false,true);
  if(intent.topics.includes('escalate'))return 'Personal review needed. Check the request before replying.';
- const topics=intent.topics.filter(t=>t!=='general'||intent.topics.length===1);
- const facts=await sql`select answer from venue_facts where enabled and topic=any(${topics.filter(t=>['capacity','lodging','general','pricing'].includes(t)&&!(t==='pricing'&&(topics.includes('availability')||/\d{4}/.test(question))))}::text[]) order by topic`;
- const parts=facts.map(x=>String(x.answer));
- if(topics.includes('tours'))parts.push('What day and time would you prefer for a tour? We’ll check the schedule and confirm with you.');
- if(topics.includes('policies'))parts.push('We’ll check the details of your request with the venue team.');
- if(topics.includes('availability')||!parts.length)parts.push('Could you share your preferred dates and approximate guest count so we can check the options for you?');
- return [intent.modelUsed?'AI-assisted draft · Nothing sent':'Approved-answer draft · Nothing sent','Thanks for reaching out to Horsehead Lake Lodge!',...parts,'The Horsehead Lake Lodge team'].join('\\n\\n');
+ const facts=await sql<{topic:string;answer:string}[]>`select topic,answer from venue_facts where enabled order by topic`;
+ const copy=draftCopy(question,intent.topics,facts,!m.replied&&!/^re:/i.test(String(m.subject||'')));
+ if(!copy)return 'Review this question personally. No approved answer matches.';
+ return (intent.modelUsed?'AI-assisted draft':'Approved-answer draft')+' · Nothing sent\n\n'+copy;
 }
 import Reports from './Reports';
 import Agenda from './Agenda';
