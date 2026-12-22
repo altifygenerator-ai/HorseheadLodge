@@ -443,3 +443,9 @@ export async function lodgeDeliveryCheck(send:boolean){
  }));
  return found.every(Boolean)?'both_verified':found[1]?'sent_only':found[0]?'inbox_only':'pending';
 }
+
+export async function inviteLodgeManager(code:string){
+ if(process.env.VERCEL_ENV!=='production'||process.env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()!=='contact@horseheadlakelodge.com'||! /^[a-f0-9]{48}$/.test(code))return false;
+ const result=await fetch(mailbox()+'/sendMail',{method:'POST',redirect:'error',signal:timeout(),headers:{Authorization:'Bearer '+await accessToken(),'Content-Type':'application/json'},body:JSON.stringify({saveToSentItems:true,message:{subject:'Set up your Horsehead Lake Lodge staff login',body:{contentType:'HTML',content:'<h2>Horsehead Lake Lodge</h2><p>Hi Olivia,</p><p><a href="https://horseheadlodge.vercel.app/operations/setup">Set up your staff login</a> using your Horsehead email address and the one-time code below. Choose a password of at least 14 characters.</p><p><strong>'+code+'</strong></p><p>The code expires in 24 hours. Keep it private. If you weren’t expecting this message, please check with Jake.</p>'},toRecipients:[{emailAddress:{address:'olivia@horseheadlakelodge.com'}}]}})});
+ return result.status===202;
+}
