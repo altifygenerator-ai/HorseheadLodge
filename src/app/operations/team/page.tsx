@@ -1,3 +1,4 @@
+import {productionDesk} from '@/lib/venue/access';
 import type {Metadata} from 'next';
 import {redirect} from 'next/navigation';
 import {currentStaff} from '@/lib/venue/access';
@@ -8,7 +9,7 @@ export const dynamic='force-dynamic';
 export const metadata:Metadata={title:'Team desk',robots:{index:false,follow:false}};
 async function access(){
  const s=await currentStaff();
- if(!s||s.email==='bootstrap'||!previewShadowAllowed()||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')redirect('/operations');
+ if(!s||s.email==='bootstrap'||(!productionDesk()&&(!previewShadowAllowed()||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')))redirect('/operations');
  return s;
 }
 async function save(data:FormData){
