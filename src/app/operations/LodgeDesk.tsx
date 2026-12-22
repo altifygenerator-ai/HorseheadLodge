@@ -4,9 +4,11 @@ import {screen,interpret} from '@/lib/venue/concierge';
 async function probeAI(){
  'use server';
  if((await currentStaff())?.role!=='owner')return 'Owner access required.';
- const missing=[!process.env.OPENAI_API_KEY?'OpenAI API key':'',!process.env.HORSEHEAD_OPENAI_MODEL?'model name':''].filter(Boolean);
+ const missing=[!process.env.OPENAI_API_KEY?'OpenAI API key':''].filter(Boolean);
  if(missing.length)return 'Missing '+missing.join(' and ')+'. Using approved answers only.';
- return (await interpret('',true)).modelUsed?'AI verified for tours and capacity. No customer data used.':'Model check failed. Using approved answers only.';
+ const test=await interpret('',true);
+ if(test.diagnostic)return 'AI service returned '+test.diagnostic+'. Using approved answers only.';
+ return test.modelUsed?'AI verified for tours and capacity. No customer data used.':'Model check failed. Using approved answers only.';
 }
 async function suggest(key:string){
  'use server';
