@@ -1,4 +1,5 @@
 'use server';
+import {inviteLodgeManager} from '@/lib/venue/graph';
 import {productionDesk} from '@/lib/venue/access';
 import {activateAccount,staffAuthReady} from '@/lib/venue/staff-auth';
 import {currentStaff} from '@/lib/venue/access';
@@ -13,7 +14,7 @@ export async function issue(_:string,f:FormData){
  if(!preview()||user?.role!=='owner'||user.email==='bootstrap')return '';
  const email=String(f.get('email')),code=randomBytes(24).toString('hex'),sql=database();
  const rows=await sql`with issued as (update pms_private.preview_invite set digest=${digest(code)},expires_at=now()+interval '24 hours' where email=${email} and activated_at is null returning email)
- insert into venue_staff_audit(actor,action) select ${user.email},'Issued preview access for '||email from issued returning id`;
+ insert into venue_staff_audit(actor,action) select ${user.email},'Issued staff access for '||email from issued returning id`;
  return rows.length?code:'';
 }
 export async function activate(f:FormData){
@@ -39,7 +40,7 @@ export async function activate(f:FormData){
  }
  await tx`update pms_private.preview_invite set activated_at=now(),digest=null where email=${email}`;
  await tx`update venue_staff_users set password_hash=${stored},enabled=true,session_version=session_version+1 where email=${email} and role='manager'`;
- await tx`insert into venue_staff_audit(actor,action) values(${direct?operator!.email:email},${direct?'Set initial password for '+email:'Activated preview access'})`;
+ await tx`insert into venue_staff_audit(actor,action) values(${direct?operator!.email:email},${direct?'Set initial password for '+email:'Activated staff access'})`;
  return true;
  });
  }catch{success=false}
@@ -50,7 +51,19 @@ export async function revoke(f:FormData){
  if(!preview()||user?.role!=='owner'||user.email==='bootstrap')redirect('/operations');
  await database()`with pending as (update pms_private.preview_invite set activated_at=null,digest=null,expires_at=null where email=${String(f.get('email'))} returning email),
  stopped as (update venue_staff_users u set enabled=false,password_hash=case when u.password_hash like 'supabase:%' then u.password_hash else 'pending' end,session_version=session_version+1 from pending p where u.email=p.email and u.role='manager' returning u.email)
- insert into venue_staff_audit(actor,action) select ${user.email},'Revoked preview access for '||email from stopped`;
+ insert into venue_staff_audit(actor,action) select ${user.email},'Revoked staff access for '||email from stopped`;
  redirect('/operations/setup');
 }
 
+
+export async function inviteOlivia(){
+ const user=await currentStaff();
+ if(!productionDesk()||user?.role!=='owner'||user.email==='bootstrap')redirect('/operations');
+ const email='olivia@horseheadlakelodge.com',code=randomBytes(24).toString('hex'),sql=database();
+ const [row]=await sql`update pms_private.preview_invite i set digest=${digest(code)},expires_at=now()+interval '24 hours' from venue_staff_users u where i.email=${email} and i.email=u.email and u.role='manager' and not u.enabled and i.activated_at is null and (i.digest is null or i.expires_at<now()) returning i.email`;
+ if(!row)redirect('/operations/setup?error=1');
+ const ok=await inviteLodgeManager(code).catch(()=>false);
+ if(!ok)await sql`update pms_private.preview_invite set digest=null,expires_at=null where email=${email} and digest=${digest(code)}`;
+ await sql`insert into venue_staff_audit(actor,action) values(${user.email},${ok?'Outlook accepted Olivia setup invitation':'Olivia invitation unconfirmed, code invalidated'})`;
+ redirect('/operations/setup?'+(ok?'invited=1':'error=1'));
+}
