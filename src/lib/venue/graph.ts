@@ -428,3 +428,18 @@ export async function verifyEmptyDraft(event=false){
  return final.status===404?'verified':'recheck_'+final.status;
  }catch(error){return phase+'_'+(error instanceof GraphError?error.status:'unknown')}
 }
+
+export async function lodgeDeliveryCheck(send:boolean){
+ const email='contact@horseheadlakelodge.com';
+ if(outlookDiscoveryBlockers().length||process.env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()!==email)return 'blocked';
+ const subject='Horsehead internal delivery check HHL-20261221';
+ if(send){
+ const r=await fetch(mailbox()+'/sendMail',{method:'POST',redirect:'error',signal:timeout(),headers:{Authorization:'Bearer '+await accessToken(),'Content-Type':'application/json'},body:JSON.stringify({saveToSentItems:true,message:{subject,body:{contentType:'HTML',content:'<h2>Horsehead Lake Lodge</h2><p>Internal delivery test from the lodge desk. No guest or reservation is involved. No reply needed.</p>'},toRecipients:[{emailAddress:{address:email}}]}})});
+ if(!r.ok)return 'rejected_'+r.status;
+ }
+ const found=await Promise.all(['inbox','sentitems'].map(async folder=>{
+ const data=await graph<{value:{id:string;subject:string;from?:Address;toRecipients?:Address[]}[]}>(mailbox()+'/mailFolders/'+folder+'/messages?'+new URLSearchParams({'$filter':"subject eq '"+subject+"'",'$select':'id,subject,from,toRecipients'}));
+ return data.value.some(m=>m.subject===subject&&m.from?.emailAddress?.address?.toLowerCase()===email&&m.toRecipients?.some(a=>a.emailAddress?.address?.toLowerCase()===email));
+ }));
+ return found.every(Boolean)?'both_verified':found[1]?'sent_only':found[0]?'inbox_only':'pending';
+}
