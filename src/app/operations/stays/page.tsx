@@ -1,3 +1,4 @@
+import {productionDesk} from '@/lib/venue/access';
 import type {Metadata} from 'next';
 import {redirect} from 'next/navigation';
 import {currentStaff} from '@/lib/venue/access';
@@ -19,7 +20,7 @@ const active=(r:Stay)=>['new','modified'].includes(r.source_status);
 const clashes=(a:Stay,b:Stay)=>a.reservation_id!==b.reservation_id&&a.listing_id===b.listing_id&&a.arrival<b.departure&&a.departure>b.arrival;
 export default async function StayReview({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
  const staff=await currentStaff();
- if(!staff||staff.role==='staff'||staff.email==='bootstrap'||!previewShadowAllowed())redirect('/operations');
+ if(!staff||staff.role==='staff'||staff.email==='bootstrap'||(!productionDesk()&&!previewShadowAllowed()))redirect('/operations');
  const rows=await database()<Stay[]>`select d.*,g.guest,(select reason from pms_private.migration_payment_review x where x.reservation_id=d.reservation_id and resolved_at is null) reason,ref group_ref,'2026-12-18' observed_on,'USD' currency,(paid::numeric+remaining::numeric)::text gross from pms_private.desk_stays d left join pms_private.lodge_stay_guest g on g.stay_id=d.reservation_id left join pms_private.desk_groups on id=reservation_id order by arrival,listing_id,reservation_id`;
  if(!rows.length)return <section className="content-width venue-tool">No Hostaway snapshot available.</section>;
  const params=await searchParams;
