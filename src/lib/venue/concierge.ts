@@ -30,11 +30,11 @@ export function screen(body: string): Intent {
   return { topics: found.length ? found : ['general'], day: iso.length === 1 ? iso[0] : null };
 }
 
-export async function interpret(message: string, probe=false): Promise<Intent & {modelUsed?:boolean}> {
+export async function interpret(message: string, probe=false): Promise<Intent & {modelUsed?:boolean;diagnostic?:string}> {
   if(probe)message='Could we visit the venue for a tour and see how many guests fit?';
   const fallback = screen(message);
   const key = process.env.OPENAI_API_KEY;
-  const model = process.env.HORSEHEAD_OPENAI_MODEL;
+  const model = process.env.HORSEHEAD_OPENAI_MODEL?.trim() || 'gpt-4.1-mini';
   if ((!probe && process.env.VERCEL_ENV==='preview')||!key || !model || fallback.topics.includes('escalate')) return fallback;
   const sanitized = message.replace(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}/ig, '[email]')
     .replace(/(?:\+1[ .-]?)?(?:\(\d{3}\)|\b\d{3})[ .-]?\d{3}[ .-]?\d{4}\b/g, '[phone]').slice(0, 3500);
@@ -54,7 +54,7 @@ export async function interpret(message: string, probe=false): Promise<Intent & 
         } },
       }),
     });
-    if (!result.ok) return fallback;
+    if (!result.ok) return probe?{...fallback,diagnostic:'HTTP '+result.status}:fallback;
     const data: { output?: { content?: { type: string; text?: string }[] }[] } = await result.json();
     const text = data.output?.flatMap(i => i.content ?? []).find(c => c.type === 'output_text')?.text;
     if (!text) return fallback;
