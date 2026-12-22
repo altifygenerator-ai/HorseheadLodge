@@ -438,8 +438,8 @@ export async function lodgeDeliveryCheck(send:boolean){
  if(!r.ok)return 'rejected_'+r.status;
  }
  const found=await Promise.all(['inbox','sentitems'].map(async folder=>{
- const data=await graph<{value:{id:string;subject:string;from?:Address;toRecipients?:Address[]}[]}>(mailbox()+'/mailFolders/'+folder+'/messages?'+new URLSearchParams({'$filter':"subject eq '"+subject+"'",'$select':'id,subject,from,toRecipients'}));
- return data.value.some(m=>m.subject===subject&&m.from?.emailAddress?.address?.toLowerCase()===email&&m.toRecipients?.some(a=>a.emailAddress?.address?.toLowerCase()===email));
+ const data=await graph<{value:{id:string;subject:string;from?:Address;toRecipients?:Address[]}[]}>(mailbox()+'/mailFolders/'+folder+'/messages?'+new URLSearchParams({'$orderby':'receivedDateTime desc','$top':'50','$select':'id,subject,from,toRecipients'}));
+ return data.value.some(m=>m.subject?.endsWith(subject)&&m.from?.emailAddress?.address?.toLowerCase()===email&&m.toRecipients?.some(a=>a.emailAddress?.address?.toLowerCase()===email));
  }));
  return found.every(Boolean)?'both_verified':found[1]?'sent_only':found[0]?'inbox_only':'pending';
 }
