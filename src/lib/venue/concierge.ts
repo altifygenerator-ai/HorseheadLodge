@@ -30,11 +30,12 @@ export function screen(body: string): Intent {
   return { topics: found.length ? found : ['general'], day: iso.length === 1 ? iso[0] : null };
 }
 
-export async function interpret(message: string): Promise<Intent> {
+export async function interpret(message: string, probe=false): Promise<Intent & {modelUsed?:boolean}> {
+  if(probe)message='Could we visit the venue for a tour and see how many guests fit?';
   const fallback = screen(message);
   const key = process.env.OPENAI_API_KEY;
   const model = process.env.HORSEHEAD_OPENAI_MODEL;
-  if (process.env.VERCEL_ENV==='preview'||!key || !model || fallback.topics.includes('escalate')) return fallback;
+  if ((!probe && process.env.VERCEL_ENV==='preview')||!key || !model || fallback.topics.includes('escalate')) return fallback;
   const sanitized = message.replace(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}/ig, '[email]')
     .replace(/(?:\+1[ .-]?)?(?:\(\d{3}\)|\b\d{3})[ .-]?\d{3}[ .-]?\d{4}\b/g, '[phone]').slice(0, 3500);
   try {
@@ -60,7 +61,7 @@ export async function interpret(message: string): Promise<Intent> {
     const classified: Intent = JSON.parse(text);
     const all = Array.from(new Set([...fallback.topics, ...classified.topics.filter(t => topics.includes(t))]));
     const day = fallback.day; // Never accept a date invented by the classifier.
-    return { topics: all, day };
+    return { topics: all, day, modelUsed: classified.topics.includes("tours") && classified.topics.includes("capacity") };
   } catch {
     return fallback;
   }
