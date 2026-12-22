@@ -1,3 +1,4 @@
+import {renderLodgeMail} from './lodge-mail';
 type Address = { emailAddress?: { address?: string; name?: string } };
 export type Mail = {
   hasAttachments?: boolean;
@@ -148,7 +149,7 @@ export async function removeTour(id: string) {
 export async function createDraft(to: string, subject: string, text: string, replyToId?: string) {
   const drafts = mailbox() + '/messages';
   const content = {
-    body: { contentType: 'Text', content: text },
+    body: { contentType: 'HTML', content: renderLodgeMail(replyToId?'inquiry':/deposit received/i.test(subject)?'deposit':/your horsehead lake lodge tour/i.test(subject)?'tour':'followup',text).html },
     toRecipients: [{ emailAddress: { address: to } }],
   };
   if (!replyToId) return graph<{ id: string }>(drafts, 'POST', { subject, ...content });
@@ -446,6 +447,6 @@ export async function lodgeDeliveryCheck(send:boolean){
 
 export async function inviteLodgeManager(code:string){
  if(process.env.VERCEL_ENV!=='production'||process.env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()!=='contact@horseheadlakelodge.com'||! /^[a-f0-9]{48}$/.test(code))return false;
- const result=await fetch(mailbox()+'/sendMail',{method:'POST',redirect:'error',signal:timeout(),headers:{Authorization:'Bearer '+await accessToken(),'Content-Type':'application/json'},body:JSON.stringify({saveToSentItems:true,message:{subject:'Set up your Horsehead Lake Lodge staff login',body:{contentType:'HTML',content:'<h2>Horsehead Lake Lodge</h2><p>Hi Olivia,</p><p><a href="https://horseheadlodge.vercel.app/operations/setup">Set up your staff login</a> using your Horsehead email address and the one-time code below. Choose a password of at least 14 characters.</p><p><strong>'+code+'</strong></p><p>The code expires in 24 hours. Keep it private. If you weren’t expecting this message, please check with Jake.</p>'},toRecipients:[{emailAddress:{address:'olivia@horseheadlakelodge.com'}}]}})});
+ const result=await fetch(mailbox()+'/sendMail',{method:'POST',redirect:'error',signal:timeout(),headers:{Authorization:'Bearer '+await accessToken(),'Content-Type':'application/json'},body:JSON.stringify({saveToSentItems:true,message:{subject:'Set up your Horsehead Lake Lodge staff login',body:{contentType:'HTML',content:renderLodgeMail('invite','Hi Olivia,\n\nUse your Horsehead email address and the one-time code below to set your password. Choose at least 14 characters.\n\n'+code+'\n\nThis code expires in 24 hours. Keep it private. If you weren’t expecting this invitation, please check with Jake.').html},toRecipients:[{emailAddress:{address:'olivia@horseheadlakelodge.com'}}]}})});
  return result.status===202;
 }
