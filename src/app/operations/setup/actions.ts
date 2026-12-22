@@ -1,11 +1,12 @@
 'use server';
+import {productionDesk} from '@/lib/venue/access';
 import {activateAccount,staffAuthReady} from '@/lib/venue/staff-auth';
 import {currentStaff} from '@/lib/venue/access';
 import {database} from '@/lib/venue/db';
 import {randomBytes,createHash,scrypt} from 'node:crypto';
 import {promisify} from 'node:util';
 import {redirect} from 'next/navigation';
-const preview=()=>process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration';
+const preview=()=>(productionDesk()||(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'));
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
 export async function issue(_:string,f:FormData){
  const user=await currentStaff();
