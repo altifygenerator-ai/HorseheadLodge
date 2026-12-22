@@ -1,3 +1,4 @@
+import {productionDesk} from '@/lib/venue/access';
 import Timeline from './Timeline';
 import {redirect} from 'next/navigation';
 import Link from 'next/link';
@@ -26,7 +27,7 @@ async function loadCalendar(start:string,end:string){
 }
 export default async function Calendar({searchParams}:{searchParams:Promise<{day?:string;view?:string;result?:string}>}){
  const user=await currentStaff();
- if(!user||user.role==='staff'||user.email==='bootstrap'||process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')redirect('/operations');
+ if(!user||user.role==='staff'||user.email==='bootstrap'||(!productionDesk()&&(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')))redirect('/operations');
  const q=await searchParams;
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'}).format(new Date());
  const day=q.day&&validDay(q.day)?q.day:today;
