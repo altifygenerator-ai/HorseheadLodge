@@ -1,3 +1,4 @@
+import {newestInquiry,reviewReason} from './inquiry-guide';
 import { randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock } from './db';
 import { archivedReplies, calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, previewLeadFolders, projectTour, removeTour, sendDraft } from './graph';
@@ -272,7 +273,9 @@ async function reply(job: Job, lead: Lead, message: Message) {
     await changeTourStatus(update[2], update[1].toLowerCase() === 'confirm' ? 'confirmed' : 'canceled', lead.email);
     return finish(job, 'skipped');
   }
-  const answer = await composeReply(lead.email, message.body);
+  const fresh=newestInquiry(message.body);
+  const manual=!fresh||!!reviewReason(fresh);
+  const answer = manual ? {review:true,text:'',facts:[],windows:[]} : await composeReply(lead.email, fresh);
   await database().begin(async tx => {
     if (answer.review) {
       await activity(tx, lead.id, 'review_requested', { messageId: message.id });
@@ -286,6 +289,7 @@ async function reply(job: Job, lead: Lead, message: Message) {
       where id=${job.id} and lease_token=${job.lease_token}`;
     await activity(tx, lead.id, 'reply_sourced', { messageId: message.id, facts: answer.facts, windows: answer.windows });
   });
+  if(answer.review)return finish(job, 'skipped');
   return prepare(job, lead.email, subject, answer.text, message.outlook_id ?? undefined);
 }
 
