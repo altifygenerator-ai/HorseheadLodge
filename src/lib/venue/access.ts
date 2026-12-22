@@ -22,7 +22,7 @@ export async function currentStaff():Promise<StaffIdentity|null> {
   const session=(await cookies()).get('horsehead-operations')?.value;
   if(!secret||!session||session.length>1500)return null;
   const [data,mac,...extra]=session.split('.');
-  if(extra.length||!mac||!sameSecret(mac,signature(data,secret)))return null;
+  if(extra.length||!mac||!sameSecret(mac,signature(process.env.VERCEL_ENV==='production'?'production:'+data:data,secret)))return null;
   try{
     const claim=JSON.parse(Buffer.from(data,'base64url').toString('utf8'));
     if(!Number.isFinite(claim.until)||claim.until<=Date.now())return null;
@@ -72,7 +72,7 @@ export async function signIn(password:string,email='') {
     await tx`insert into venue_staff_audit(actor,action) values(${identity!.email},'sign_in')`;
   });
   const data=Buffer.from(JSON.stringify({email:identity.email,version:identity.session_version,until:Date.now()+8*60*60*1000})).toString('base64url');
-  (await cookies()).set('horsehead-operations',data+'.'+signature(data,secret),{
+  (await cookies()).set('horsehead-operations',data+'.'+signature(process.env.VERCEL_ENV==='production'?'production:'+data:data,secret),{
     httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',path:'/operations',maxAge:8*60*60,
   });
   return true;
