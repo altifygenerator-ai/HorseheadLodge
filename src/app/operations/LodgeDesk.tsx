@@ -18,7 +18,7 @@ async function suggest(key:string){
  const question=[m.subject,String(m.body||'').split(/\n(?:From:|On .+wrote:|>)/i)[0]].join(' ').slice(0,3500);
  const {topics}=process.env.VERCEL_ENV==='production'&&process.env.HHL_AI_INBOX==='true'?await interpret(question):screen(question);
  if(topics.includes('escalate')||/\b(invoice|payment|credit card|balance|paid|wire transfer)\b/i.test(question))return 'Personal review needed. Check the conversation and payment history before responding.';
- const facts=await sql`select answer from venue_facts where enabled and topic=any(${topics.filter(t=>['capacity','lodging','general','pricing'].includes(t)&&!(t==='pricing'&&(topics.includes('availability')||/\d{4}/.test(question)))}::text[]) order by topic`;
+ const facts=await sql`select answer from venue_facts where enabled and topic=any(${topics.filter(t=>['capacity','lodging','general','pricing'].includes(t)&&!(t==='pricing'&&(topics.includes('availability')||/\d{4}/.test(question))))}::text[]) order by topic`;
  const parts=facts.map(x=>String(x.answer));
  if(topics.includes('tours'))parts.push('What day and time would you prefer for a tour? We’ll check the schedule and confirm with you.');
  if(topics.includes('availability')||!parts.length)parts.push('Could you share your preferred dates and approximate guest count so we can check the options for you?');
