@@ -1,3 +1,4 @@
+import {productionDesk} from '@/lib/venue/access';
 import Agenda from './Agenda';
 import LodgeDesk from './LodgeDesk';
 import css from './desk.module.css';
@@ -42,7 +43,7 @@ export default async function Operations({ searchParams }: { searchParams: Promi
     <form action="/operations/login" method="post" className="venue-form">
       {notice.error && <p role="alert">{notice.error==='unavailable'?'Sign-in is temporarily unavailable. Please try again.':'Check your sign-in details.'}</p>}
       <label>Email<input name="email" autoComplete="username" type="email" required={process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='true'} /></label><label>Password<input name="secret" type="password" autoComplete="current-password" required /></label>
-      <button className="button button-dark">Sign in</button>{process.env.VERCEL_ENV==='preview'&&<a href="/operations/setup">Activate staff login</a>}
+      <button className="button button-dark">Sign in</button>{(productionDesk()||process.env.VERCEL_ENV==='preview')&&<a href="/operations/setup">Activate staff login</a>}
     </form>
   </section>;
   // A stalled query must not strand an authenticated owner on a blank page.
@@ -132,7 +133,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
   const activeRanges = new Set(windows.map(w => w.start.slice(0,10) + '/' + w.finish.slice(0,10)));
   const publishedWindows = upcomingPublishedWindows().filter(w => !activeRanges.has(w.start + '/' + w.end));
   const publishedYears = [...new Set(publishedWindows.map(w => w.start.slice(0,4)))];
-  const previewOps=process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'&&staff.email!=='bootstrap';
+  const previewOps=(productionDesk()||(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'))&&staff.email!=='bootstrap';
   const captures=previewOps&&owner&&tab==='tools'?await sql`select source,count(*)::int as n from pms_private.outlook_capture group by source`:[];
   const [poll]=previewOps?await sql<{stamp:string;recent:boolean}[]>`
     select to_char(max(finished_at) at time zone 'America/Chicago','Mon DD, YYYY HH24:MI') stamp,
