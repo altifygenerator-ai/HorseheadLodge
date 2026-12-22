@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
 import { database } from './db';
 
+export const productionDesk=()=>process.env.VERCEL_ENV==='production'&&process.env.HHL_STAFF_DESK==='true'&&process.env.HORSEHEAD_SEND_MODE==='shadow'&&process.env.NEXT_PUBLIC_SITE_LIVE==='false'&&process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false'&&!!process.env.DATABASE_URL&&(process.env.HORSEHEAD_STAFF_SECRET?.length||0)>=32;
 const previewAccess=()=>process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration';
 const scrypt=promisify(scryptCallback);
 export function sameSecret(given: string, secret: string | undefined) {
@@ -29,7 +30,7 @@ export async function currentStaff():Promise<StaffIdentity|null> {
       const [count]=await database()`select count(*)::int as n from venue_staff_users`;
       return count.n===0?{email:'bootstrap',name:'Setup administrator',role:'owner',session_version:0}:null;
     }
-    const [user]=await database()<StaffIdentity[]>`select email,name,role,session_version from venue_staff_users where email=${claim.email} and enabled and (${previewAccess()} or not exists(select 1 from pms_private.preview_invite i where i.email=venue_staff_users.email))`;
+    const [user]=await database()<StaffIdentity[]>`select email,name,role,session_version from venue_staff_users where email=${claim.email} and enabled and (${previewAccess()} or (${productionDesk()} and exists(select 1 from pms_private.preview_invite approved where approved.email=venue_staff_users.email and approved.activated_at is not null)) or not exists(select 1 from pms_private.preview_invite i where i.email=venue_staff_users.email))`;
     return user&&user.session_version===claim.version?user:null;
   }catch{return null;}
 }
@@ -58,7 +59,7 @@ export async function signIn(password:string,email='') {
     const [count]=await sql`select count(*)::int as n from venue_staff_users`;
     if(count.n===0&&sameSecret(password,secret))identity={email:'bootstrap',name:'Setup administrator',role:'owner',session_version:0};
   } else {
-    const [user]=await sql<(StaffIdentity&{password_hash:string})[]>`select * from venue_staff_users where email=${address} and enabled and (${previewAccess()} or not exists(select 1 from pms_private.preview_invite i where i.email=venue_staff_users.email))`;
+    const [user]=await sql<(StaffIdentity&{password_hash:string})[]>`select * from venue_staff_users where email=${address} and enabled and (${previewAccess()} or (${productionDesk()} and exists(select 1 from pms_private.preview_invite approved where approved.email=venue_staff_users.email and approved.activated_at is not null)) or not exists(select 1 from pms_private.preview_invite i where i.email=venue_staff_users.email))`;
     // Perform equivalent work even for an unknown username.
     const hash=user?.password_hash??'scrypt:'+('00'.repeat(16))+':'+('00'.repeat(64));
     if(user&&hash.startsWith('supabase:')){
