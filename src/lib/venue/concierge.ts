@@ -30,15 +30,17 @@ export function screen(body: string): Intent {
   return { topics: found.length ? found : ['general'], day: iso.length === 1 ? iso[0] : null };
 }
 
-export async function interpret(message: string, probe=false): Promise<Intent & {modelUsed?:boolean;diagnostic?:string}> {
+export async function interpret(message: string, probe=false, desk=false): Promise<Intent & {modelUsed?:boolean;diagnostic?:string}> {
   if(probe)message='Could we visit the venue for a tour and see how many guests fit?';
   const fallback = screen(message);
   const key = process.env.OPENAI_API_KEY;
   const model = process.env.HORSEHEAD_OPENAI_MODEL?.trim() || 'gpt-4.1-mini';
-  if ((!probe && process.env.VERCEL_ENV==='preview')||!key || !model || fallback.topics.includes('escalate')) return fallback;
-  const sanitized = message.replace(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}/ig, '[email]')
+  if ((!probe && !desk && process.env.VERCEL_ENV==='preview')||!key || !model || fallback.topics.includes('escalate')) return fallback;
+  const terms = new Set('how much many does it cost what is the price fees rates package packages wedding weekend ceremony reception event guests people capacity fit accommodate sleep sleeps stay overnight lodging cabins cabin glamping hotel rooms tour tours visit viewing appointment walkthrough see look around schedule book open availability available dates date when where located address catering cater alcohol food vendors pets pet rain deposit policy policies rules can we could would like to come by take a for and bring allowed outside indoor outdoor venue hall'.split(' '));
+  const sanitized = desk ? (message.toLowerCase().match(/[a-z]+/g)||[]).filter(w=>terms.has(w)).slice(0,70).join(' ') : message.replace(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}/ig, '[email]')
     .replace(/(?:\+1[ .-]?)?(?:\(\d{3}\)|\b\d{3})[ .-]?\d{3}[ .-]?\d{4}\b/g, '[phone]').slice(0, 3500);
   try {
+    if(desk&&!sanitized)return fallback;
     const result = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       signal: AbortSignal.timeout(8_000),
@@ -61,7 +63,7 @@ export async function interpret(message: string, probe=false): Promise<Intent & 
     const classified: Intent = JSON.parse(text);
     const all = Array.from(new Set([...fallback.topics, ...classified.topics.filter(t => topics.includes(t))]));
     const day = fallback.day; // Never accept a date invented by the classifier.
-    return { topics: all, day, modelUsed: classified.topics.includes("tours") && classified.topics.includes("capacity") };
+    return { topics: all, day, modelUsed: probe ? classified.topics.includes("tours") && classified.topics.includes("capacity") : classified.topics.length>0 };
   } catch {
     return fallback;
   }
