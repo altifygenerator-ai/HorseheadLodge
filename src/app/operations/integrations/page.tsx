@@ -8,7 +8,17 @@ async function liveBooks(form:FormData){
  await database()`insert into pms_private.qbo_live_start(ticket_hash,actor,task) values(${qboDigest('sha256').update(ticket).digest('hex')},${owner.email},${task})`;
  redirect('https://jfvogwrrvvgzllnrxkgn.supabase.co/functions/v1/horsehead-books/start?ticket='+ticket);
 }
-import {verifyEmptyDraft} from '@/lib/venue/graph';
+async function internalDelivery(form:FormData){
+ 'use server';
+ const staff=await currentStaff();
+ if(staff?.role!=='owner'||staff.email==='bootstrap')redirect('/operations');
+ const sql=database();
+ const once=form.get('send')==='yes'?(await sql`insert into pms_private.lodge_delivery_once(id) values(true) on conflict do nothing returning id`).length>0:false;
+ const outcome=await lodgeDeliveryCheck(once).catch(()=>'check_again');
+ await sql`insert into venue_staff_audit(actor,action) values(${staff.email},${'Internal delivery '+outcome})`;
+ redirect('/operations/integrations?result=draft&stage='+outcome);
+}
+import {lodgeDeliveryCheck,verifyEmptyDraft} from '@/lib/venue/graph';
 async function probe(form:FormData){
  'use server';
  const staff=await currentStaff();
@@ -72,7 +82,7 @@ export default async function Integrations({searchParams}:{searchParams:Promise<
    where r.staff_email=${staff.email} and r.account_id=b.account_id and r.payment_intent_id=b.intent_id
    order by r.created_at desc limit 10`;
  }catch{/* Show unavailable rather than fabricated success. */}
- return <section className="content-width venue-tool"><Link href="/operations">Back to operations</Link><h1>Integration diagnostics</h1>
+ return <section className="content-width venue-tool"><Link href="/operations">Back to operations</Link><h1>Integration diagnostics</h1><form action={internalDelivery}><button name="send" value="yes" className="button">Send one internal Outlook test</button> <button className="button" name="send" value="no">Check Inbox and Sent Items</button></form>
  <section><h2>QuickBooks Online · Horsehead</h2>
  <p>Check live invoices and payments. This check won’t send invoices or change balances.</p>
  {liveCheck&&<p>Last comparison {new Date(liveCheck.checked_at).toLocaleString('en-US',{timeZone:'America/Chicago'})} CT · {liveCheck.matched} unchanged · {liveCheck.differences} differences from import</p>}
