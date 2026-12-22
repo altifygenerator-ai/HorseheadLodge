@@ -1,3 +1,29 @@
+import Concierge from './Concierge';
+import {currentStaff} from '@/lib/venue/access';
+import {screen,interpret} from '@/lib/venue/concierge';
+async function probeAI(){
+ 'use server';
+ if((await currentStaff())?.role!=='owner')return 'Owner access required.';
+ const missing=[!process.env.OPENAI_API_KEY?'OpenAI API key':'',!process.env.HORSEHEAD_OPENAI_MODEL?'model name':''].filter(Boolean);
+ if(missing.length)return 'Missing '+missing.join(' and ')+'. Using approved answers only.';
+ return (await interpret('',true)).modelUsed?'AI verified for tours and capacity. No customer data used.':'Model check failed. Using approved answers only.';
+}
+async function suggest(key:string){
+ 'use server';
+ const staff=await currentStaff();
+ if(!staff||staff.email==='bootstrap'||!/^\w{32}$/.test(key))return 'Sign in again.';
+ const sql=database();
+ const [m]=await sql`select subject,body from pms_private.desk_correspondence where md5(thread)=${key} and side='Received' order by stamp desc limit 1`;
+ if(!m)return 'No incoming message available.';
+ const question=[m.subject,String(m.body||'').split(/\n(?:From:|On .+wrote:|>)/i)[0]].join(' ').slice(0,3500);
+ const {topics}=process.env.VERCEL_ENV==='production'&&process.env.HHL_AI_INBOX==='true'?await interpret(question):screen(question);
+ if(topics.includes('escalate')||/\b(invoice|payment|credit card|balance|paid|wire transfer)\b/i.test(question))return 'Personal review needed. Check the conversation and payment history before responding.';
+ const facts=await sql`select answer from venue_facts where enabled and topic=any(${topics.filter(t=>['capacity','lodging','general','pricing'].includes(t)&&!(t==='pricing'&&(topics.includes('availability')||/\d{4}/.test(question)))}::text[]) order by topic`;
+ const parts=facts.map(x=>String(x.answer));
+ if(topics.includes('tours'))parts.push('What day and time would you prefer for a tour? We’ll check the schedule and confirm with you.');
+ if(topics.includes('availability')||!parts.length)parts.push('Could you share your preferred dates and approximate guest count so we can check the options for you?');
+ return ['Draft for review · Nothing sent','Thanks for reaching out to Horsehead Lake Lodge!',...parts,'The Horsehead Lake Lodge team'].join('\\n\\n');
+}
 import Reports from './Reports';
 import Agenda from './Agenda';
 import {validDay} from '@/lib/pms/calendar.mjs';
@@ -81,9 +107,9 @@ export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,
  if(tab==='history'){
  if((from&&!validDay(from))||(to&&!validDay(to))||(from&&to&&from>to))return <p role="alert">Check the date range. <a href="?tab=history">Reset dates</a></p>;
  const mail=await sql`select md5(thread) as thread_key,subject,side,body,to_char(stamp at time zone 'America/Chicago','Mon DD, YYYY FMHH12:MI AM') sent from pms_private.desk_correspondence where (${side}::text='' or side=${side}) and (stamp at time zone 'America/Chicago')::date between ${from||'2000-01-01'}::date and ${to||'2099-12-31'}::date and (${conversation}::text='' or md5(thread)=${conversation}) and (${q}::text='' or strpos(lower(concat_ws(' ',subject,body)),lower(${q}))>0) order by stamp desc limit 25 offset ${(page-1)*25}`;
- return <><h2>Business email</h2>{conversation&&<p role="status">Conversation history · Use Check Outlook replies to refresh. <a href="?tab=history">All messages</a></p>}<form><input type="hidden" name="tab" value="history"/><label>Name, cabin or message text<input name="q" defaultValue={q}/></label>
+ return <><h2>Business email</h2><details><summary>Concierge</summary><p>Open a received message to prepare a reply to the latest inquiry in that conversation. Check dates and rates before sending in Outlook.</p>{(await currentStaff())?.role==='owner'&&<Concierge run={probeAI} label="Test AI with sample inquiry"/>}</details>{conversation&&<p role="status">Conversation history · Use Check Outlook replies to refresh. <a href="?tab=history">All messages</a></p>}<form><input type="hidden" name="tab" value="history"/><label>Name, cabin or message text<input name="q" defaultValue={q}/></label>
  <label>Direction<select name="side" defaultValue={side}><option value="">Both</option><option>Sent</option><option>Received</option></select></label>
- <label>From<input type="date" name="from" defaultValue={from}/></label><label>Through<input type="date" name="to" defaultValue={to}/></label><button>Search</button></form><p>Approved lead folders and matching Outlook conversations · Central time</p>{mail.map((m,i)=><details key={i}><summary>{m.side} · {m.subject||'No subject'} · {m.sent}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p>{m.thread_key&&<form action={checkConversation}><input type="hidden" name="key" value={m.thread_key}/><button>Check Outlook replies</button></form>}</details>)}{!mail.length&&<p>No matching mail.</p>}
+ <label>From<input type="date" name="from" defaultValue={from}/></label><label>Through<input type="date" name="to" defaultValue={to}/></label><button>Search</button></form><p>Approved lead folders and matching Outlook conversations · Central time</p>{mail.map((m,i)=><details key={i}><summary>{m.side} · {m.subject||'No subject'} · {m.sent}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p>{m.thread_key&&m.side==='Received'&&<Concierge run={suggest.bind(null,String(m.thread_key))} label="Prepare reply"/>}{m.thread_key&&<form action={checkConversation}><input type="hidden" name="key" value={m.thread_key}/><button>Check Outlook replies</button></form>}</details>)}{!mail.length&&<p>No matching mail.</p>}
  {mail.length===25&&<a href={'?tab=history&q='+encodeURIComponent(q)+'&conversation='+encodeURIComponent(conversation)+'&from='+from+'&to='+to+'&side='+encodeURIComponent(side)+'&page='+(page+1)}>Older messages</a>}</>}
  return null
 }
