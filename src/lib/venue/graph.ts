@@ -197,8 +197,8 @@ type DiscoveryReader = (url:string)=>Promise<unknown>;
 /** Fixed diagnostic labels: never expose credential values or token responses. */
 export function outlookDiscoveryBlockers(env:DiscoveryEnv=process.env):string[]{
   const checks:Record<string,boolean>={
-    VERCEL_ENV:env.VERCEL_ENV==='preview',
-    VERCEL_GIT_COMMIT_REF:env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration',
+    VERCEL_ENV:env.VERCEL_ENV==='preview'||(env.VERCEL_ENV==='production'&&env.HHL_STAFF_DESK==='true'&&env.HORSEHEAD_SMS_MODE==='shadow'),
+    VERCEL_GIT_COMMIT_REF:env.VERCEL_GIT_COMMIT_REF===(env.VERCEL_ENV==='production'?'main':'feature/horsehead-staging-integration'),
     HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false',
     NEXT_PUBLIC_SITE_LIVE:env.NEXT_PUBLIC_SITE_LIVE==='false',
     NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false',
@@ -391,7 +391,7 @@ export async function threadActivity(id:string,received:Date,known?:string){
 }
 
 export async function archivedReplies(folder:'inbox'|'sentitems',thread:string){
- if(process.env.VERCEL_ENV!=='preview'||!thread||thread.length>512)throw Error('Invalid thread');
+ if(!outlookDiscoveryEnabled()||!thread||thread.length>512)throw Error('Invalid thread');
  const params=new URLSearchParams({'$filter':"conversationId eq '"+thread.replaceAll("'","''")+"'",
  '$select':'id,conversationId,internetMessageId,hasAttachments,subject,body,receivedDateTime,from,isDraft','$top':'50'});
  const rows=await list<Mail>(mailbox()+'/mailFolders/'+folder+'/messages?'+params,200);
@@ -400,7 +400,7 @@ export async function archivedReplies(folder:'inbox'|'sentitems',thread:string){
 }
 
 export async function verifyEmptyDraft(event=false){
- if(outlookDiscoveryBlockers().length)return 'blocked';
+ if(process.env.VERCEL_ENV!=='preview'||outlookDiscoveryBlockers().length)return 'blocked';
  const nonce=crypto.randomUUID(),subject='Horsehead internal connection check '+nonce;
  let phase='setup';
  try{
@@ -432,7 +432,7 @@ export async function verifyEmptyDraft(event=false){
 
 export async function lodgeDeliveryCheck(send:boolean){
  const email='contact@horseheadlakelodge.com';
- if(outlookDiscoveryBlockers().length||process.env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()!==email)return 'blocked';
+ if(process.env.VERCEL_ENV!=='preview'||outlookDiscoveryBlockers().length||process.env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()!==email)return 'blocked';
  const subject='Horsehead internal delivery check HHL-20261221';
  if(send){
  const r=await fetch(mailbox()+'/sendMail',{method:'POST',redirect:'error',signal:timeout(),headers:{Authorization:'Bearer '+await accessToken(),'Content-Type':'application/json'},body:JSON.stringify({saveToSentItems:true,message:{subject,body:{contentType:'HTML',content:'<h2>Horsehead Lake Lodge</h2><p>Internal delivery test from the lodge desk. No guest or reservation is involved. No reply needed.</p>'},toRecipients:[{emailAddress:{address:email}}]}})});
