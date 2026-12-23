@@ -1,4 +1,4 @@
-import {renderLodgeMail} from './lodge-mail';
+import {renderLodgeMail} from './lodge-mail.ts';
 type Address = { emailAddress?: { address?: string; name?: string } };
 export type Mail = {
   hasAttachments?: boolean;
