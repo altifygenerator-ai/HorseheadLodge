@@ -1,0 +1,8 @@
+-- Disposable-only minimal interfaces for production supplemental inventory.
+create role horsehead_runtime;
+create table pms_private.lodge_busy(resource_id text,provider text,uid text,first_day date,last_day date);
+create table pms_private.lodge_feeds(resource_id text,provider text,url text,checked_at timestamptz,problem boolean not null default false);
+create table pms_private.desk_closed(resource_id text,arrival date,departure date);
+create table pms_private.rehearsal_block(resource_id text,arrival date,departure date,released_at timestamptz);
+create table pms_private.lodge_agenda(starts_at timestamptz,ends_at timestamptz);
+create table public.venue_event_windows(resources text[],state text,starts_at timestamptz,ends_at timestamptz,expires_at timestamptz);

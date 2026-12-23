@@ -29,5 +29,5 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: fixture
         run: |
-          psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f tests/pms-holds.sql -f tests/pms-timed-holds.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f tests/pms-operations.sql -f docs/PMS-WEBHOOK-INBOX-DRAFT.sql -f tests/pms-webhook-inbox.sql -f docs/PMS-QBO-SANDBOX-DRAFT.sql -f docs/PMS-SHADOW-REVIEW-DRAFT.sql -f docs/PMS-SANDBOX-CHECKOUT-DRAFT.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f tests/pms-holds.sql -f tests/pms-timed-holds.sql -f tests/native-inventory-guard-fixture.sql -f docs/sql/native-inventory-guard.sql -f tests/pms-holds.sql -f tests/pms-timed-holds.sql -f tests/native-inventory-guard.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f tests/pms-operations.sql -f docs/PMS-WEBHOOK-INBOX-DRAFT.sql -f tests/pms-webhook-inbox.sql -f docs/PMS-QBO-SANDBOX-DRAFT.sql -f docs/PMS-SHADOW-REVIEW-DRAFT.sql -f docs/PMS-SANDBOX-CHECKOUT-DRAFT.sql
           bash tests/pms-concurrency.sh
