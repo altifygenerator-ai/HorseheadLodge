@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import {staffForwardConfig} from './sms-forward-policy.mjs';
 import { database, activity, type Transaction } from './db';
 
 export const normalizePhone = (input: string) => {
@@ -130,6 +131,34 @@ export function prepareInternalSmsAlert(input:{phone:string;verified:boolean;con
     if(u.protocol!=='https:'||u.pathname!=='/'||u.search||u.hash||u.username||u.password)return null;
     return {to:phone,body:'Horsehead Lake Lodge: A guest text needs your review. Open the staff desk: '+u.origin+'/operations/sms-handoff'};
   }catch{return null;}
+}
+// Called only after a verified provider inbound webhook commits. The manager
+// alert stays visible in the PMS even if optional Twilio forwarding fails.
+export async function forwardScottAlert(sid:string,fetcher=fetch){
+  const config=staffForwardConfig();if(!config||!smsConfigured()||!/^SM[a-f0-9]{32}$/i.test(sid))return 'disabled';
+  const sql=database();
+  const [claimed]=await sql`update pms_private.sms_handoff_alert a set forward_state='submission_pending',forward_attempted_at=now()
+    from venue_sms_messages m where m.id=a.message_id and m.provider_sid=${sid} and m.direction='inbound'
+    and a.phone<>${config.to} and a.forward_state='pending' and a.acknowledged_at is null
+    and a.created_at>=${config.activatedAt} and a.created_at>now()-interval '2 minutes'
+    and not exists(select 1 from venue_sms_contacts c where c.phone=${config.to} and c.opted_out_at is not null)
+    returning a.message_id`;
+  if(!claimed)return 'skipped';
+  try{
+   const account=process.env.HORSEHEAD_TWILIO_ACCOUNT_SID!,token=process.env.HORSEHEAD_TWILIO_AUTH_TOKEN!;
+   const result=await fetcher('https://api.twilio.com/2010-04-01/Accounts/'+account+'/Messages.json',{
+     method:'POST',signal:AbortSignal.timeout(5000),redirect:'error',
+     headers:{authorization:'Basic '+Buffer.from(account+':'+token).toString('base64'),'content-type':'application/x-www-form-urlencoded'},
+     body:new URLSearchParams({To:config.to,MessagingServiceSid:process.env.HORSEHEAD_TWILIO_MESSAGING_SERVICE_SID!,Body:config.body})
+   });
+   if(!result.ok)throw Error('Staff notification rejected');
+   const sent=await result.json();if(!/^SM[a-f0-9]{32}$/i.test(sent.sid??''))throw Error('Staff notification outcome unknown');
+   await sql`update pms_private.sms_handoff_alert set forward_state='submitted',forward_sid=${sent.sid} where message_id=${claimed.message_id} and forward_state='submission_pending'`;
+   return 'submitted';
+  }catch{
+   await sql`update pms_private.sms_handoff_alert set forward_state='uncertain' where message_id=${claimed.message_id} and forward_state='submission_pending'`.catch(()=>{});
+   return 'uncertain';
+  }
 }
 // Save a durable attempt BEFORE contacting the provider. If the worker crashes
 // or a network result is ambiguous, never resend automatically; use callbacks

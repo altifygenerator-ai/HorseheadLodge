@@ -6,7 +6,7 @@ import {bookTour,changeTourStatus,recordInquiry,tourAvailability,eventAvailabili
 import {screen,composeReply} from '../src/lib/venue/concierge';
 import {identifyMail} from '../src/lib/venue/intake';
 import {followUpDays} from '../src/lib/venue/followups';
-import {acknowledgeSmsHandoff,deliverSms,leadAutomationPaused,normalizePhone,prepareInternalSmsAlert,receiveSms,resumeSmsHandoff,smsStatus,validateTwilioSignature} from '../src/lib/venue/sms';
+import {acknowledgeSmsHandoff,deliverSms,forwardScottAlert,leadAutomationPaused,normalizePhone,prepareInternalSmsAlert,receiveSms,resumeSmsHandoff,smsStatus,validateTwilioSignature} from '../src/lib/venue/sms';
 import {pollMailbox,runJobs} from '../src/lib/venue/worker';
 import {reviewCalendar} from '../src/lib/venue/calendar-review';
 
@@ -101,6 +101,26 @@ async function main(){
  assert.equal(handoff.resumed_at,null);
  const [alert]=await sql`select count(*)::int as n from pms_private.sms_handoff_alert where phone=${msg.phone}`;
  assert.equal(alert.n,1);
+ // Explicitly isolated staff-forwarding transport, not guest delivery.
+ const forwardEnv={VERCEL_ENV:'production',HORSEHEAD_SEND_MODE:'live',HORSEHEAD_SMS_MODE:'live',HORSEHEAD_SMS_FORWARD_MODE:'live',HORSEHEAD_SMS_FORWARD_VERIFIED:'true',HORSEHEAD_SMS_FORWARD_CONSENTED:'true',HORSEHEAD_SMS_FORWARD_SCOTT_PHONE:'+12025550199',HORSEHEAD_SMS_FORWARD_ACTIVATED_AT:new Date(Date.now()-30000).toISOString(),HORSEHEAD_SMS_FORWARD_DESK_ORIGIN:'https://desk.example.invalid'};
+ const priorForwardEnv=Object.fromEntries(Object.keys(forwardEnv).map(k=>[k,process.env[k]]));
+ Object.assign(process.env,forwardEnv);
+ let forwards=0;
+ const forwardMock:typeof fetch=async(input,options)=>{
+  forwards++;assert.equal(new URL(String(input)).hostname,'api.twilio.com');
+  const body=options?.body as URLSearchParams;
+  assert.equal(body.get('To'),'+12025550199');
+  assert.match(body.get('Body')||'',/guest text needs your review/);
+  assert.doesNotMatch(body.get('Body')||'',/wedding plans|12025550101/);
+  return Response.json({sid:'SM'+'9'.repeat(32)});
+ };
+ assert.equal(await forwardScottAlert(msg.sid,forwardMock),'submitted');
+ assert.equal(await forwardScottAlert(msg.sid,forwardMock),'skipped');
+ assert.equal(forwards,1);
+ const [forwarded]=await sql`select forward_state,forward_sid from pms_private.sms_handoff_alert where phone=${msg.phone}`;
+ assert.equal(forwarded.forward_state,'submitted');assert.equal(forwarded.forward_sid,'SM'+'9'.repeat(32));
+ for(const [key,value] of Object.entries(priorForwardEnv)){if(value===undefined)delete process.env[key];else process.env[key]=value;}
+ console.log('PASS staff notification at most once, verified destination and no guest text forwarded');
  const [old]=await sql`select status from venue_jobs where job_key='old-followup'`;
  assert.equal(old.status,'skipped');
  const [autoReply]=await sql`select count(*)::int n from venue_jobs where kind='sms_reply' and lead_id=${lead.id}`;

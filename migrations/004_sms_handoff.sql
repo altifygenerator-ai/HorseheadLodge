@@ -18,6 +18,12 @@ create table if not exists pms_private.sms_handoff_alert (
  acknowledged_by text,
  check ((acknowledged_at is null)=(acknowledged_by is null))
 );
+-- Optional internal Scott alert delivery. Pending work is recent-only and
+-- never retried after an ambiguous provider submission.
+alter table pms_private.sms_handoff_alert add column if not exists forward_state text not null default 'pending' check(forward_state in ('pending','submission_pending','submitted','uncertain'));
+alter table pms_private.sms_handoff_alert add column if not exists forward_attempted_at timestamptz;
+alter table pms_private.sms_handoff_alert add column if not exists forward_sid text;
+create unique index if not exists sms_handoff_forward_sid on pms_private.sms_handoff_alert(forward_sid) where forward_sid is not null;
 alter table pms_private.sms_handoff enable row level security;
 alter table pms_private.sms_handoff_alert enable row level security;
 revoke all on pms_private.sms_handoff,pms_private.sms_handoff_alert from public;

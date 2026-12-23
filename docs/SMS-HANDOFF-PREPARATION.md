@@ -20,9 +20,8 @@ handoff inbox, not a new messaging channel or permission to contact customers.
 - The optional AlertBadge component displays new alerts on a signed-in
   manager/owner desk (refresh interval 15 seconds). The underlying queue is
   created in the inbound transaction, independent of the email or SMS worker.
-- The optional forwarding payload helper only prepares generic text for an
-  explicitly verified and consented manager phone; it performs no provider
-  request. Do not configure or send it without separate approval and verification.
+- The optional forwarding adapter can send a generic staff alert to an
+  explicitly verified and consented manager phone, but only after all live flags and the separate forwarding switch are enabled with approval. It is disabled by default. A durable claim prevents retrying an uncertain submission.
   No guest message content, name, number or email is included in the payload.
 
 ## Deployment prerequisites (future approval)
@@ -40,8 +39,7 @@ handoff inbox, not a new messaging channel or permission to contact customers.
    numbers or an explicitly authorized internal recipient for validation only.
 4. The live worker must not activate until Scott’s destination and consent,
    communication templates/timing, opt-out handling, failure recovery, quota
-   and cost are reviewed. The current optional forwarding helper is deliberately
-   disconnected from delivery.
+   and cost are reviewed. Set HORSEHEAD_SMS_FORWARD_MODE=live, HORSEHEAD_SMS_FORWARD_SCOTT_PHONE, HORSEHEAD_SMS_FORWARD_VERIFIED=true, HORSEHEAD_SMS_FORWARD_CONSENTED=true, HORSEHEAD_SMS_FORWARD_ACTIVATED_AT (UTC instant) and HORSEHEAD_SMS_FORWARD_DESK_ORIGIN only after explicit approval; the adapter never replays earlier alerts. The alert contains a secure desk link, not guest text or PII. Scott views the actual reply in the PMS; normal replies from his own verified notification number cannot loop.
 
 The worker rechecks handoff and job lease before external send. A provider
 submission already accepted before a new text is received cannot be recalled;

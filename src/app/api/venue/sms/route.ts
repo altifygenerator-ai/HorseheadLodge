@@ -1,4 +1,5 @@
-import { normalizePhone, receiveSms, smsCallbackUrl, smsConfigured, smsStatus, validateTwilioSignature } from '@/lib/venue/sms';
+import { normalizePhone, receiveSms, forwardScottAlert, smsCommand, smsCallbackUrl, smsConfigured, smsStatus, validateTwilioSignature } from '@/lib/venue/sms';
+import {staffForwardConfig} from '@/lib/venue/sms-forward-policy.mjs';
 import { uuidValid } from '@/lib/venue/operations';
 
 export const dynamic='force-dynamic';
@@ -22,6 +23,13 @@ export async function POST(request:Request) {
   }
   const phone=normalizePhone(params.get('From')??'');
   if(!phone || params.get('MessagingServiceSid')!==process.env.HORSEHEAD_TWILIO_MESSAGING_SERVICE_SID)return new Response(null,{status:400});
-  await receiveSms({phone,sid,body:params.get('Body')??'',optOutType:params.get('OptOutType')??undefined});
+  const body=params.get('Body')??'',optOutType=params.get('OptOutType')??undefined;
+  const staff=staffForwardConfig();
+  // Never loop a normal staff reply back to the manager notification number.
+  // Provider STOP/START/HELP commands still update the local suppression record.
+  if(!staff||phone!==staff.to||smsCommand(body,optOutType)){
+   await receiveSms({phone,sid,body,optOutType});
+   await forwardScottAlert(sid).catch(()=>{}); // durable inbox still records the reply
+  }
   return new Response('<?xml version="1.0" encoding="UTF-8"?><Response/>',{headers:{'content-type':'text/xml'}});
 }
