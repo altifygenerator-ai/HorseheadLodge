@@ -26,7 +26,7 @@ import {syncWindows,checkThreads} from './shadow-calendar';
 
 export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
   if (!graphConfigured()) return 0;
-  if(process.env.VERCEL_ENV==='preview'){
+  if(process.env.VERCEL_ENV==='preview'||process.env.HHL_STAFF_DESK==='true'){
     if(!previewShadowAllowed())throw Error('Preview Outlook intake disabled.');
     const start=await previewShadowStart();
     if(!start)return 0;
