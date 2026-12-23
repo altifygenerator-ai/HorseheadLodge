@@ -44,8 +44,9 @@ export async function POST(request:Request){
   const password=String(form.get('secret')??'');
   if(!await signIn(password,email))return back('/operations?error=login');
   return back('/operations');
- }catch{
-  console.error('Horsehead staff login unavailable');
+  }catch(error){
+  const code=String((error as {code?:string})?.code||'');
+  console.error('Horsehead staff login unavailable', ['28P01','28000','3D000','42501','42P01','ENOTFOUND','ECONNRESET','ECONNREFUSED','CONNECT_TIMEOUT','ERR_INVALID_URL','ETIMEDOUT','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_VERIFY_LEAF_SIGNATURE'].includes(code)?code:'other');
   return back('/operations?error=unavailable');
  }
 }
