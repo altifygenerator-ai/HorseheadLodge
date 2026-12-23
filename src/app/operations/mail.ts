@@ -6,7 +6,7 @@ import {previewShadowAllowed,previewShadowStart} from '@/lib/venue/outlook-shado
 import {archivedReplies} from '@/lib/venue/graph';
 export async function checkConversation(f:FormData){
  const staff=await currentStaff();
- if(!staff||staff.role==='staff'||staff.email==='bootstrap'||!previewShadowAllowed()||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration'||!await previewShadowStart())redirect('/operations');
+ if(!staff||staff.role==='staff'||staff.email==='bootstrap'||!previewShadowAllowed()||!await previewShadowStart())redirect('/operations');
  const sql=database(),key=String(f.get('key')||'');
  const [match]=await sql`select thread from pms_private.desk_threads where md5(thread)=${key} limit 1`;
  if(!match)redirect('/operations?tab=history&error=missing');
