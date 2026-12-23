@@ -20,8 +20,10 @@ Snapshot: December 23, 2026. This checklist distinguishes verified production be
 - [ ] Horsehead AI Concierge: draft-only provenance and suppression safeguards, approved facts, manual verification of availability and dates; no automated customer delivery. Review production behavior after deployment.
 - [ ] Manager-only local lodging pause, dated restrictions, temporary venue hold and linked cabin expiry; verify isolated fixture tests and production permissions without writing a real guest booking.
 - [ ] Contact source linkage and native review queue: retain stable lineage, provisionally preserve distinct contacts unless identity evidence is corroborated, do not infer consent. Verify final transaction and counts.
-- [ ] Native cabin checkout: test payment/hold/idempotency path in sandbox. Confirm rate rules, taxes, cancellation terms, inventory activation and live payment approval separately.
-- [ ] Wedding invoice drafting, payment schedule, contract/deposit recognition, Stripe and QuickBooks synchronization: demonstrate read and write directions in sandbox with exact matching and replay protection. Do not use live test charges or alter current books.
+- [x] Native cabin checkout: isolated Stripe-mocked HTTP flow, inventory hold, payment reconciliation, idempotency and guest receipt tested. Owner price review drafted; production checkout remains disabled.
+- [ ] Confirm rate rules, taxes, cancellation terms, inventory activation and live payment approval separately.
+- [x] Stripe and QuickBooks historical provider sandbox scan: refunds, disputes, payments, payouts and split QBO deposits reconciled; zero scan errors, two older signed notifications still missing.
+- [ ] Wedding invoice drafting: link staff-reviewed payment milestones and agreement reference to exact event/native reservation; test no-provider local save. Live signed contract acceptance, invoice-to-native reservation confirmation and verified schedule policies remain separate. Do not use live test charges or alter current books.
 - [ ] Verify branded email previews and human review path; real guest delivery remains disabled.
 - [ ] Final staff workflow smoke tests, error/recovery checks and operational handoff.
 
@@ -32,3 +34,8 @@ Snapshot: December 23, 2026. This checklist distinguishes verified production be
 - [ ] Confirm event/cabin public rate and tax rules, payment terms and actual channel authority; keep public live flags disabled until explicit launch.
 - [ ] Verify that the PMS no longer requires Hostaway or VenueX after historical import and replacement external feeds.
 - [ ] Explicit approval before changing main domain, canceling services, enabling live automated customer communications or SMS.
+
+## Optional integrations after core readiness
+
+- [ ] Prepare Twilio configuration, shadow tests, consented email/SMS lead workflow and immediate staff handoff on an inbound text. Guest replies must be recorded and routed to Scott; forwarding destination requires verification. Do not activate real sends.
+- [ ] Prepare Cloudflare Turnstile server verification and public form protection with test keys; Jake will supply actual credentials. No DNS changes or live enforcement in this build stage.

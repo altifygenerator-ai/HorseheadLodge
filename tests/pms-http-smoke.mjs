@@ -184,6 +184,24 @@ async function main(){
      await hold('Overlapping fixture hold','overlap');
      const [venue]=await sql`select id,state,public_listing,expires_at from venue_event_windows where label='Fixture venue hold'`;
      assert.equal(venue.state,'held');assert.equal(venue.public_listing,false);assert.ok(venue.expires_at>new Date());
+     await page.goto(origin+'/operations?tab=invoices#draft');
+     await page.getByText('Local draft only. Saving won’t bill the guest, email them or hold dates.').waitFor();
+     const invoice=page.locator('form').filter({has:page.getByRole('button',{name:'Save draft',exact:true})});
+     await invoice.locator('input[name=name]').fill('Synthetic Fixture Guest');
+     await invoice.locator('input[name=email]').fill('fixture@example.test');
+     await invoice.locator('input[name=desc]').fill('Fixture deposit');
+     await invoice.locator('input[name=day]').fill('2031-10-04');
+     await invoice.locator('input[name=due]').fill('2031-09-01');
+     await invoice.locator('input[name=amount]').fill('250');
+     await invoice.locator('select[name=bookingLink]').selectOption('event:'+venue.id);
+     await invoice.locator('select[name=milestone]').selectOption('deposit');
+     await invoice.locator('input[name=contractRef]').fill('Fixture signed agreement');
+     await invoice.locator('input[name=contractVerified]').check();
+     await action(invoice.getByRole('button',{name:'Save draft',exact:true}),'/operations');
+     const [draft]=await sql`select event_window_id,payment_milestone,contract_reviewed_at,amount::text from pms_private.desk_drafts where customer='Synthetic Fixture Guest'`;
+     assert.equal(draft.event_window_id,venue.id);assert.equal(draft.payment_milestone,'deposit');assert.ok(draft.contract_reviewed_at);assert.equal(Number(draft.amount),250);
+     assert.equal((await sql`select count(*)::int n from pms_private.invoice_queue`)[0].n,0);
+     console.log('PASS linked local invoice milestone and staff contract review, no provider posting');
      await page.goto(origin+'/operations/availability');
      await page.getByRole('heading',{name:'Lodging availability'}).waitFor();
      await page.waitForLoadState('networkidle');
@@ -212,7 +230,20 @@ async function main(){
      await action(page.getByRole('button',{name:'Release venue hold'}),'/operations/windows','released');
      const [releasedVenue]=await sql`select state,expires_at from venue_event_windows where id=${venue.id}`;
      assert.equal(releasedVenue.state,'open');assert.equal(releasedVenue.expires_at,null);
-     console.log('PASS private venue hold, overlap rejection, linked cabin expiry and release');
+     // Activation is fixture-only; a native-sellable cabin must still be pausable.
+     await sql`update pms_private.resource set active=true where id='main-lodge'`;
+     await page.goto(origin+'/operations/availability');
+     await page.getByRole('checkbox',{name:'Main Lodge',exact:true}).check();
+     await page.selectOption('select[name=mode]','pause');
+     await page.selectOption('select[name=reason]','Maintenance');
+     await page.fill('input[name=detail]','Fixture pause active cabin');
+     page.once('dialog',dialog=>dialog.accept());
+     await action(page.getByRole('button',{name:'Save local restriction'}),'/operations/availability','saved');
+     const [pause]=await sql`select departure,released_at from pms_private.desk_closure where detail='Fixture pause active cabin'`;
+     assert.equal(pause.departure,null);assert.equal(pause.released_at,null);
+     page.once('dialog',dialog=>dialog.accept());
+     await action(page.getByRole('button',{name:'Release restriction'}),'/operations/availability','released');
+     console.log('PASS private venue hold, overlap, linked cabin expiry, release and active-cabin pause');
     }
     await page.goto(origin+'/operations');
     await action(page.getByRole('button',{name:'Sign out'}),'/operations');

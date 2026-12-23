@@ -25,7 +25,7 @@ async function save(f:FormData){
  return changed.length?'released':'invalid'
  }
  if(!reasons.includes(reason)||!detail||detail.length>120||!validDay(start)||start<today()||(!pause&&(!validDay(end)||end<=start))||![0,2,24,48].includes(hours)||(pause&&(hours||wedding||reason==='Wedding package'))||(!wedding&&reason==='Wedding package'))return 'invalid';
- const units=await tx`select id from pms_private.resource where id<>'event-venue' and not active order by id for update`;
+ const units=await tx`select id from pms_private.resource where kind='lodging' and id<>'event-venue' order by id for update`;
  const ids=f.get('all')?units.map(u=>String(u.id)):Array.from(new Set(f.getAll('unit').map(String)));
  if(!ids.length||ids.some(id=>!units.some(u=>u.id===id))||(f.get('all')&&units.length!==8))return 'invalid';
  const batch=randomUUID();
@@ -55,7 +55,7 @@ export default async function Availability({searchParams}:{searchParams:Promise<
  <h2>Pause rentals or reserve nights</h2>
  <form action={save}><fieldset><legend>Accommodations</legend>
  <label><input type="checkbox" name="all"/> All eight accommodations (overrides selection)</label>
- <div className="filters">{units.map(u=><label key={u.id}><input type="checkbox" name="unit" value={u.id} disabled={u.active}/>{u.name}</label>)}</div></fieldset>
+ <div className="filters">{units.map(u=><label key={u.id}><input type="checkbox" name="unit" value={u.id} />{u.name}</label>)}</div></fieldset>
  <div className="filters"><label>Restriction<select name="mode"><option value="dates">Specific nights</option><option value="pause">Pause from today</option></select></label>
  <label>Reason<select name="reason" required defaultValue=""><option value="" disabled>Select reason</option>{reasons.map(x=><option key={x}>{x}</option>)}</select></label>
  <label>Event or reason details<input name="detail" maxLength={120} required/></label>
