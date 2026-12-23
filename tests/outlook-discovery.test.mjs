@@ -197,6 +197,7 @@ test('scheduler scope diagnostics are specific, redacted and cannot authorize in
 // These test deterministic review/draft policy, not model training or delivery.
 import {newestInquiry,reviewReason,draftCopy} from '../src/lib/venue/inquiry-guide.ts';
 import {review as reviewShadow} from '../src/lib/venue/shadow-review.ts';
+import {isAutomaticMail} from '../src/lib/venue/intake.ts';
 import {renderLodgeMail,subjects} from '../src/lib/venue/lodge-mail.ts';
 test('historical inquiry themes: date, guest count, pricing and exceptions stay in review',()=>{
  const seed=[{topic:'pricing',answer:'Approved starting price.'},{topic:'capacity',answer:'Approved capacity.'}];
@@ -222,4 +223,22 @@ test('all lodge mail templates render safe branded HTML and plain text without s
  const guest=renderLodgeMail('inquiry','Thanks for reaching out.');assert.doesNotMatch(guest.html,/Set up staff login/);
  const invite=renderLodgeMail('invite','Fixture invitation.');assert.match(invite.html,/Set up staff login/);
  assert.throws(()=>renderLodgeMail('invoice','{{missing}}'));
+});
+
+test('provider notices and footer unsubscribe do not establish guest opt-out',()=>{
+ const cases=[
+  ['Wedding inquiry','Can we schedule a tour?\nUnsubscribe','fixture@example.test',true,'Review contact preferences'],
+  ['Wedding inquiry','Venue inquiry\nUnsubscribe','',false,'Review contact preferences'],
+  ['Wedding inquiry','Can we tour?\nOn Fri, a sender wrote:\nPlease remove me.','fixture@example.test',false,'Review contact preferences'],
+  ['Wedding inquiry','Please remove me.','fixture@example.test',false,'Suppress contact'],
+  ['Wedding inquiry','Please unsubscribe me.','fixture@example.test',true,'Review contact preferences'],
+  ['unsubscribe','Please unsubscribe me.','fixture@example.test',false,'Suppress contact']
+ ];
+ for(const [subject,body,address,automatic,decision] of cases){
+   const r=reviewShadow(subject,body,address,1,automatic,['tours']);
+   assert.equal(r.decision,decision);assert.equal(r.draft,null);
+ }
+ assert.equal(isAutomaticMail({internetMessageHeaders:[{name:'Auto-Submitted',value:'no'},{name:'Precedence',value:'normal'}]}),false);
+ assert.equal(isAutomaticMail({internetMessageHeaders:[{name:'Auto-Submitted',value:'auto-generated'}]}),true);
+ assert.equal(isAutomaticMail({internetMessageHeaders:[{name:'Precedence',value:'bulk'}]}),true);
 });

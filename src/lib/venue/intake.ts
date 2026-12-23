@@ -13,13 +13,16 @@ const providers = [
   ['i-do-society','HORSEHEAD_I_DO_SOCIETY_SENDERS'],
   ['website','HORSEHEAD_WEBSITE_FORM_SENDERS'],
 ] as const;
+// Shared provider metadata test: an ordinary Auto-Submitted: no header is not
+// itself proof of automation. Unknown sender/recipient checks still apply.
+export const isAutomaticMail=(item:Mail)=>Boolean(item.internetMessageHeaders?.some(({name,value})=>
+  (name.trim().toLowerCase()==='auto-submitted'&&value.trim().toLowerCase()!=='no')||
+  (name.trim().toLowerCase()==='precedence'&&['bulk','junk','list'].includes(value.trim().toLowerCase()))));
 export function identifyMail(item: Mail, env: Record<string,string|undefined> = process.env): { source:Source; email:string; name:string } | null {
   const address = item.from?.emailAddress?.address?.trim().toLowerCase() ?? '';
   const reply = item.replyTo?.[0]?.emailAddress?.address?.trim().toLowerCase() ?? '';
   const mailbox = env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase();
-  const automatic = item.internetMessageHeaders?.some(({name,value}) =>
-    (name.toLowerCase() === 'auto-submitted' && value.trim().toLowerCase() !== 'no') ||
-    (name.toLowerCase() === 'precedence' && ['bulk','junk','list'].includes(value.trim().toLowerCase())));
+  const automatic = isAutomaticMail(item);
   if (item.isDraft || !valid(address) ||
       /\b(?:out of office|automatic reply|undeliverable|delivery status notification)\b/i.test(item.subject ?? '')) return null;
   const subject = item.subject?.trim() ?? '';

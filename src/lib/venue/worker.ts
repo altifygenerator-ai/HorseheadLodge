@@ -4,7 +4,7 @@ import { activity, database, enqueue, inventoryLock } from './db';
 import { archivedReplies, calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, previewLeadFolders, projectTour, removeTour, sendDraft, OutlookScopeReviewError } from './graph';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, readOffer, recordInquiry, tourTime, uuidValid } from './operations';
 import { composeReply, screen } from './concierge';
-import { identifyFolderMail, identifyMail } from './intake';
+import { identifyFolderMail, identifyMail, isAutomaticMail } from './intake';
 import type { LeadFolderKey } from './graph';
 import { previewShadowAllowed, previewShadowStart } from './outlook-shadow';
 import { shadowStartValid } from './outlook-shadow-state';
@@ -135,7 +135,7 @@ async function pollFolder(initial:Date,folder:string,key?:LeadFolderKey) {
     if (!from) {ignored++;continue;}
     if(key){
       const subject=(item.subject??'').slice(0,180);
-      const automatic=!!item.internetMessageHeaders?.some(h=>/^(auto-submitted|precedence)$/i.test(h.name));
+      const automatic=isAutomaticMail(item);
       const body=item.body?.content??'';
       const intent=screen(subject+' '+body);
       const advice=reviewShadow(subject,body,from.email,item.replyTo?.length??0,automatic,intent.topics);
