@@ -6,3 +6,12 @@ create table pms_private.desk_closed(resource_id text,arrival date,departure dat
 create table pms_private.rehearsal_block(resource_id text,arrival date,departure date,released_at timestamptz);
 create table pms_private.lodge_agenda(starts_at timestamptz,ends_at timestamptz);
 create table public.venue_event_windows(resources text[],state text,starts_at timestamptz,ends_at timestamptz,expires_at timestamptz);
+-- Match the protected production interfaces even in the isolated fixture.
+alter table pms_private.lodge_busy enable row level security;
+alter table pms_private.lodge_feeds enable row level security;
+alter table pms_private.desk_closed enable row level security;
+alter table pms_private.rehearsal_block enable row level security;
+alter table pms_private.lodge_agenda enable row level security;
+alter table public.venue_event_windows enable row level security;
+revoke all on pms_private.lodge_busy,pms_private.lodge_feeds,pms_private.desk_closed,
+  pms_private.rehearsal_block,pms_private.lodge_agenda,public.venue_event_windows from public;
