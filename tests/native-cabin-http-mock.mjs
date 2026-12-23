@@ -6,7 +6,7 @@ globalThis.fetch=async function(input,init={}){
  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
  if(url.hostname!=='api.stripe.com')return original(input,init);
  if(url.protocol!=='https:'||!url.pathname.startsWith('/v1/')||new Headers(init.headers).get('authorization')!=='Bearer sk_test_native_fixture')throw Error('Unexpected Stripe fixture request');
- if(url.pathname==='/v1/account')return Response.json({id:'acct_native_fixture'});
+ if(url.pathname==='/v1/account')return Response.json({id:'acct_nativefixture'});
  if(url.pathname==='/v1/checkout/sessions'&&init.method==='POST'){
   const b=new URLSearchParams(init.body),id='cs_test_native_fixture';
   const s={id,livemode:false,mode:'payment',status:'open',payment_status:'unpaid',currency:'usd',

@@ -52,3 +52,13 @@ live checkout/chargeback/refund review, durable worker scheduling and guest
 recovery access (verified-email delivery/account management), abuse protection,
 staff visibility and operational acceptance. Do not activate customer email,
 public checkout, or discontinue existing services until explicitly approved.
+
+## Owner review
+
+The separate `native-cabin-owner-rates.sql` migration and owner-only
+`/operations/rates` screen allow Scott or an enabled owner to record
+draft price periods and verified terms (including tax and cleaning).
+Extra-guest, pet, seasonal and discount rules are captured as notes,
+not applied to checkout. This review register never enables a cabin,
+publishes a rate or inserts an active rate plan. No draft imports are
+seeded, and neither migration is authorized for production by this PR.
