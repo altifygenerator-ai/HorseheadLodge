@@ -1,14 +1,15 @@
-import {currentStaff} from '@/lib/venue/access';
+import {currentStaff,productionDesk} from '@/lib/venue/access';
 import {database,inventoryLock} from '@/lib/venue/db';
 import {redirect} from 'next/navigation';
 import {randomUUID} from 'node:crypto';
-import {validDay} from '@/lib/pms/calendar.mjs';
+import {validDay,pinnedCalendarReadAllowed} from '@/lib/pms/calendar.mjs';
 export const dynamic='force-dynamic';
 export const metadata={title:'Lodging availability',robots:{index:false}};
 const reasons=['Wedding package','Complimentary stay','Private event','Owner use','Maintenance','Property closure','Other'];
 async function guard(){
  const s=await currentStaff();
- if(!s||s.role==='staff'||s.email==='bootstrap'||process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration'||process.env.NEXT_PUBLIC_SITE_LIVE!=='false'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE!=='false')redirect('/operations');
+ const preview=process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'&&process.env.NEXT_PUBLIC_SITE_LIVE==='false'&&process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false';
+ if(!s||s.role==='staff'||s.email==='bootstrap'||!(preview||(productionDesk()&&pinnedCalendarReadAllowed())))redirect('/operations');
  return s;
 }
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'}).format(new Date());
@@ -28,7 +29,10 @@ async function save(f:FormData){
  const ids=f.get('all')?units.map(u=>String(u.id)):Array.from(new Set(f.getAll('unit').map(String)));
  if(!ids.length||ids.some(id=>!units.some(u=>u.id===id))||(f.get('all')&&units.length!==8))return 'invalid';
  const batch=randomUUID();
- for(const id of ids)await tx`insert into pms_private.desk_closure(batch,resource_id,actor,reason,detail,arrival,departure,wedding,expires_at) values(${batch},${id},${s.email},${reason},${detail},${start}::date,${pause?null:end}::date,${wedding||null}::uuid,case when ${hours}::int>0 then now()+make_interval(hours=>${hours}::int) end)`;
+ const event=wedding?(await tx`select state,expires_at from venue_event_windows where id=${wedding}::uuid and (state='booked' or (state='held' and expires_at>now())) for update`)[0]:null;
+ if(wedding&&!event)return 'invalid';
+ const deadline=event?.state==='held'?event.expires_at:null;
+ for(const id of ids)await tx`insert into pms_private.desk_closure(batch,resource_id,actor,reason,detail,arrival,departure,wedding,expires_at) values(${batch},${id},${s.email},${reason},${detail},${start}::date,${pause?null:end}::date,${wedding||null}::uuid,least(${deadline}::timestamptz,case when ${hours}::int>0 then now()+make_interval(hours=>${hours}::int) end))`;
  return 'saved';
  });
  }catch(e){result=['23505','23P01'].includes(String((e as {code?:string}).code))?'conflict':'error'}
@@ -41,7 +45,7 @@ export default async function Availability({searchParams}:{searchParams:Promise<
  const weddings=await sql`select id,label,starts_at from venue_event_windows where ends_at>now() and (state='booked' or (state='held' and expires_at>now())) order by starts_at`;
  const notices:Record<string,string>={saved:'Saved locally. Confirm restrictions in each sales channel.',released:'Local restriction released. Other blocks still apply.',invalid:'Check the selection, dates, reason and event. A pause cannot expire or be attached to a wedding.',conflict:'A stay, block or prior pause conflicts. Nothing was added.',error:'Save failed. Check the calendar before retrying.'};
  return <section><h1>Lodging availability</h1>
- <p role="alert">Preview only. Existing bookings stay in place. Pause or reopen each external listing separately. A calendar feed cannot guarantee an indefinite pause.</p>
+ <p role="alert">Local PMS restrictions protect these dates. Existing bookings stay in place. Verify Airbnb, Vrbo and other external listings separately until direct connections are configured. A calendar feed cannot guarantee an indefinite pause.</p>
  {result&&Object.hasOwn(notices,result)&&<p role="status">{notices[result]}</p>}
  <a href="/operations/calendar">Review calendar</a> · <a href="/operations/stays">Reservations</a>
  <div className="ledger"><table><thead><tr><th>Accommodation</th><th>Local restrictions</th><th>External status</th></tr></thead><tbody>
@@ -56,7 +60,7 @@ export default async function Availability({searchParams}:{searchParams:Promise<
  <label>Reason<select name="reason" required defaultValue=""><option value="" disabled>Select reason</option>{reasons.map(x=><option key={x}>{x}</option>)}</select></label>
  <label>Event or reason details<input name="detail" maxLength={120} required/></label>
  <label>Wedding<select name="wedding"><option value="">No linked event</option>{weddings.map(w=><option key={w.id} value={w.id}>{w.label} · {new Date(w.starts_at).toLocaleDateString('en-US',{timeZone:'America/Chicago'})}</option>)}</select></label></div>
- <p>Wedding packages require a held or booked event. Choose the accommodation nights independently. Departure is excluded. Pauses ignore dates. No charges or invoices are created.</p>
+ <p>Wedding packages require a held or booked event. Linked cabin holds expire no later than a temporary venue hold. Choose the accommodation nights independently. Departure is excluded. Pauses ignore dates. No charges or invoices are created.</p>
  <div className="filters"><label>Arrival<input type="date" name="start" min={today()}/></label><label>Departure<input type="date" name="end" min={today()}/></label>
  <label>Temporary hold<select name="hours"><option value="0">No early expiry</option>{[2,24,48].map(h=><option key={h} value={h}>{h} hours</option>)}</select></label><button>Save local restriction</button></div></form></section>
 }

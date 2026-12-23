@@ -52,7 +52,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  return <section className={styles.wrap}>
 
  <h1>Lodge calendar</h1><a href="/operations/availability">Manage cabin restrictions</a> · {user.role==="owner"&&<Link href="/operations/channels">Calendar connections</Link>}
- <p className={styles.note}><strong>Preview · December 18, 2026 import.</strong> Updated Hostaway and channel blocks supplement the historical snapshot. Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
+ <p className={styles.note}><strong>{productionDesk()?"Staff calendar · current PMS records":"Preview calendar"}</strong> Updated channel blocks supplement the imported records. Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
  {q.result&&Object.hasOwn(notices,q.result)&&<p role="status">{notices[q.result]}</p>}
  <div className={styles.bar}>
  <Link href={link(prev,view)} aria-label="Previous period">‹</Link>
@@ -61,7 +61,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  <Link href={link(today,view)}>Today</Link>
  {['day','week','month'].map(v=><Link key={v} href={link(day,v)} aria-current={view===v?'page':undefined}>{v}</Link>)}
  </div>
- <form className="filters"><label>Go to date<input type="date" name="day" defaultValue={day} required/></label><input type="hidden" name="view" value={view}/><button>Go</button><Link href="/operations/stays">Search stays</Link><a href="#wedding">Hold dates</a></form>
+ <form className="filters"><label>Go to date<input type="date" name="day" defaultValue={day} required/></label><input type="hidden" name="view" value={view}/><button>Go</button><Link href="/operations/stays">Search stays</Link><a href={productionDesk()?"/operations/availability":"#wedding"}>Hold cabin dates</a></form>
  <Timeline key={start+view} units={units.map(u=>({id:u.id,name:u.name}))} items={items} days={days} today={today} focusDay={day}/>
  
  <details open={view!=='month'}><summary>Arrivals and departures</summary>
@@ -81,7 +81,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  {agenda.map((a,i)=><p key={i}><strong>{clock(new Date(a.starts_at))} · {a.name||'Busy time'}</strong> · {a.origin} · {a.note}</p>)}
  <details><summary>Calendar source entries</summary>
  {events.length?events.map((e,i)=><p key={i}>{e.label} · {clock(new Date(e.starts_at))} – {clock(new Date(e.ends_at))}</p>):<p>No recorded events or tours in this period. Verify changes in Outlook.</p>}
- </details><><h2 id="wedding">Hold wedding dates</h2>
+ </details>{productionDesk()?<><h2 id="wedding">Manage wedding dates and cabin restrictions</h2><p>Review the wedding ledger first. Private date offers do not themselves reserve inventory. Use a temporary private venue hold to reserve event dates, then allocate linked cabin nights separately.</p><p><Link href="/operations/windows">Private wedding date offers</Link> · <Link href="/operations/availability">Reserve or pause cabin dates</Link></p></>:<><h2 id="wedding">Hold wedding dates</h2>
  <p>Shop House and Enclave are view only. Use up to 31 nights. Select every affected space, including any cabins needed for a wedding. A conflict rejects the entire group. Select Event venue for weddings. The departure date is excluded. Preview holds remain until released and are never exported.</p>
  <form action={changeBlock}><label>Wedding name <input name="party" maxLength={90} required={user.role!=='owner'} placeholder="Couple or event"/></label>
  <div className={styles.bar}><label>Arrival <input name="arrival" type="date" defaultValue={day} required/></label><label>Departure <input name="departure" type="date" defaultValue={step(day,1)} required/></label></div>
@@ -90,7 +90,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  {batches.map(b=>{const rows=entries.filter(e=>e.batch===b);return <form className={styles.bar} key={b} action={changeBlock}>
  <input type="hidden" name="day" value={day}/><input type="hidden" name="release" value={b}/>
  <span>{rows[0].party||'Preview hold'} · {rows[0].first_day} to {rows[0].last_day} · {rows.map(e=>units.find(u=>u.id===e.resource_id)?.name).join(', ')}</span><button>Release group</button></form>})}
- </>{user.role==='owner'&&<details><summary>Historical package dates · {archive.length} in view</summary>
+ </>}{user.role==='owner'&&<details><summary>Historical package dates · {archive.length} in view</summary>
  <p>Published {publishedCalendar.capturedOn}. These are archived offers. They never block inventory or set rates.</p>
  {archive.map((w,i)=><p key={i}>{w.start} – {w.end} · Website ${w.priceCents/100}{w.otherVenueXDayTagCents?.length?' · Check VenueX day tags $'+w.otherVenueXDayTagCents.map(n=>n/100).join(', $'):''}</p>)}</details>}
  </section>;
