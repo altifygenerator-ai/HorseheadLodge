@@ -49,6 +49,6 @@ jobs:
       - run: |
           psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f docs/PMS-WEBHOOK-INBOX-DRAFT.sql -f docs/PMS-QBO-SANDBOX-DRAFT.sql -f docs/PMS-SHADOW-REVIEW-DRAFT.sql -f docs/PMS-SANDBOX-CHECKOUT-DRAFT.sql -f docs/PMS-SANDBOX-RECOVERY.sql
       - run: |
-          psql -X -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role; create role horsehead_runtime;" -f docs/PMS-REHEARSAL.sql -f tests/outlook-fixture.sql -f tests/http-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role; create role horsehead_runtime;" -f docs/PMS-REHEARSAL.sql -f tests/outlook-fixture.sql -f tests/http-fixture.sql -c "grant usage on schema pms_private to horsehead_runtime;" -f docs/sql/concierge-review-provenance.sql -f tests/concierge-review-provenance.sql
       - run: npm run build
       - run: node tests/pms-http-smoke.mjs

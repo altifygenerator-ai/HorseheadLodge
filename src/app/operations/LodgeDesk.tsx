@@ -1,5 +1,6 @@
 import {newestInquiry,reviewReason,draftCopy} from '@/lib/venue/inquiry-guide';
 import Concierge from './Concierge';
+import {draftGate} from '@/lib/venue/concierge-policy';
 import {currentStaff} from '@/lib/venue/access';
 import {screen,interpret} from '@/lib/venue/concierge';
 async function probeAI(){
@@ -11,14 +12,26 @@ async function probeAI(){
  if(test.diagnostic)return 'AI service returned '+test.diagnostic+'. Using approved answers only.';
  return test.modelUsed?'AI verified for tours and capacity. No customer data used.':'Model check failed. Using approved answers only.';
 }
-async function suggest(key:string){
+async function suggest(key:string,verified:boolean){
  'use server';
  const staff=await currentStaff();
  if(!staff||staff.email==='bootstrap'||!/^\w{32}$/.test(key))return 'Sign in again.';
  const sql=database();
- const [m]=await sql`select subject,body,side,exists(select 1 from pms_private.desk_correspondence h where h.thread=c.thread and h.side='Sent' and h.stamp<c.stamp) as replied from pms_private.desk_correspondence c where md5(thread)=${key} order by stamp desc,(side='Sent') desc limit 1`;
+ const [m]=await sql`with latest as (
+ select c.*,exists(select 1 from pms_private.desk_correspondence h where h.thread=c.thread and h.side='Sent' and h.stamp<c.stamp) as replied
+ from pms_private.desk_correspondence c where md5(thread)=${key} order by stamp desc,(side='Sent') desc limit 1
+ ) select l.subject,l.body,l.side,l.replied,coalesce(p.provenance,'unknown') as provenance,
+ (coalesce(p.suppressed,false) or exists(select 1 from pms_private.outlook_capture a
+ where (a.external_id=l.mid or a.thread_id=l.thread) and (a.decision='Suppress contact' or
+ exists(select 1 from pms_private.contact_suppression s where s.channel='email' and lower(s.normalized_destination)=lower(a.reply_address)) or
+ exists(select 1 from venue_leads v where lower(v.email)=lower(a.reply_address) and v.opted_out)))) as suppressed,
+ exists(select 1 from pms_private.outlook_capture a where a.external_id=l.mid and a.decision='Review contact preferences') as "contactReview",
+ (select a.thread_stop from pms_private.outlook_capture a where a.external_id=l.mid order by a.received_at desc limit 1) as "threadStop",
+ (select a.decision from pms_private.outlook_capture a where a.external_id=l.mid order by a.received_at desc limit 1) as "capturedDecision"
+ from latest l left join pms_private.desk_concierge_provenance p on p.mid=l.mid`;
  if(!m)return 'No incoming message available.';
- if(m.side!=='Received')return 'A reply is already recorded. Check Sent Items before following up.';
+ const hold=draftGate({side:m.side,provenance:m.provenance,verified:verified===true,suppressed:m.suppressed,contactReview:m.contactReview,threadStop:m.threadStop,capturedDecision:m.capturedDecision});
+ if(hold)return hold;
  const fresh=newestInquiry(String(m.body||''));
  if(!fresh)return 'Open the original message in Outlook before replying.';
  const question=String(m.subject||'').slice(0,180)+' '+fresh;
@@ -44,7 +57,7 @@ const when=(d:string)=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{mont
 export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,side}:{from:string;to:string;side:string;conversation:string,tab:string,q:string,page:number,filter:string}){
  const sql=database();
  const alerts=['home','invoices','events'].includes(tab)?await sql`select * from pms_private.lodge_alerts where reason like 'Date conflict%' order by arrival`:[];
- const warning=alerts.length>0?<div className={css.warn}><strong>Wedding dates need confirmation · Invoice 1839</strong><p>Keep both Main Lodge stays blocked. Verify the signed dates and guest before collecting payment.</p>{alerts.map(a=><a key={a.reservation_id} href={'/operations/stays?ref='+a.reservation_id}>{when(a.arrival)} – {when(a.departure)}  </a>)}</div>:null;
+ const warning=alerts.length>0?<div className={css.warn}><strong>Reservation dates or payment links need review</strong><p>Keep the affected nights blocked. Verify the signed agreement and invoice before collecting payment or changing availability.</p>{alerts.map(a=><p key={a.reservation_id}><a href={'/operations/stays?ref='+a.reservation_id}>{a.name} · {when(a.arrival)} – {when(a.departure)}</a><br/><small>{a.reason}</small></p>)}</div>:null;
  if(tab==='search'){
  const rows=await sql`select * from (select 'Reservation' as kind,concat_ws(' · ',guest,arrival,channel) as label,reservation_id as ref from pms_private.desk_stays left join pms_private.lodge_stay_guest on stay_id=reservation_id where strpos(lower(concat_ws(' ',guest,reservation_id)),lower(${q}))>0 order by arrival desc limit 10) a union all
  (select 'Invoice',concat_ws(' · ',customer,'#'||doc,'Open $'||open_balance),doc from pms_private.lodge_live_register where strpos(lower(concat_ws(' ',customer,doc)),lower(${q}))>0 order by due desc limit 10) union all
@@ -119,9 +132,9 @@ export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,
  if(tab==='history'){
  if((from&&!validDay(from))||(to&&!validDay(to))||(from&&to&&from>to))return <p role="alert">Check the date range. <a href="?tab=history">Reset dates</a></p>;
  const mail=await sql`select md5(thread) as thread_key,subject,side,body,to_char(stamp at time zone 'America/Chicago','Mon DD, YYYY FMHH12:MI AM') sent from pms_private.desk_correspondence where (${side}::text='' or side=${side}) and (stamp at time zone 'America/Chicago')::date between ${from||'2000-01-01'}::date and ${to||'2099-12-31'}::date and (${conversation}::text='' or md5(thread)=${conversation}) and (${q}::text='' or strpos(lower(concat_ws(' ',subject,body)),lower(${q}))>0) order by stamp desc limit 25 offset ${(page-1)*25}`;
- return <><h2>Business email</h2><details><summary>Concierge</summary><p>Open a received message to prepare a reply to the latest inquiry in that conversation. Check dates and rates before sending in Outlook.</p>{(await currentStaff())?.role==='owner'&&<Concierge run={probeAI} label="Test AI with sample inquiry"/>}</details>{conversation&&<p role="status">Conversation history · Use Check Outlook replies to refresh. <a href="?tab=history">All messages</a></p>}<form><input type="hidden" name="tab" value="history"/><label>Name, cabin or message text<input name="q" defaultValue={q}/></label>
+ return <><h2>Business email</h2><details><summary>Concierge</summary><p>Horsehead AI Concierge prepares drafts for staff review only. Confirm the latest guest inquiry and sender in Outlook; check dates and rates before sending manually in Outlook. A sender domain or sent folder is not proof of employee or automation authorship.</p>{(await currentStaff())?.role==='owner'&&<Concierge run={probeAI} label="Test AI with sample inquiry"/>}</details>{conversation&&<p role="status">Conversation history · Use Check Outlook replies to refresh. <a href="?tab=history">All messages</a></p>}<form><input type="hidden" name="tab" value="history"/><label>Name, cabin or message text<input name="q" defaultValue={q}/></label>
  <label>Direction<select name="side" defaultValue={side}><option value="">Both</option><option>Sent</option><option>Received</option></select></label>
- <label>From<input type="date" name="from" defaultValue={from}/></label><label>Through<input type="date" name="to" defaultValue={to}/></label><button>Search</button></form><p>Approved lead folders and matching Outlook conversations · Central time</p>{mail.map((m,i)=><details key={i}><summary>{m.side} · {m.subject||'No subject'} · {m.sent}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p>{m.thread_key&&m.side==='Received'&&<Concierge run={suggest.bind(null,String(m.thread_key))} label="Prepare reply"/>}{m.thread_key&&<form action={checkConversation}><input type="hidden" name="key" value={m.thread_key}/><button>Check Outlook replies</button></form>}</details>)}{!mail.length&&<p>No matching mail.</p>}
+ <label>From<input type="date" name="from" defaultValue={from}/></label><label>Through<input type="date" name="to" defaultValue={to}/></label><button>Search</button></form><p>Approved lead folders and matching Outlook conversations · Central time</p>{mail.map((m,i)=><details key={i}><summary>{m.side} · {m.subject||'No subject'} · {m.sent}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p>{m.thread_key&&m.side==='Received'&&<Concierge run={suggest.bind(null,String(m.thread_key))} label="Prepare reply" verifySender/>}{m.thread_key&&<form action={checkConversation}><input type="hidden" name="key" value={m.thread_key}/><button>Check Outlook replies</button></form>}</details>)}{!mail.length&&<p>No matching mail.</p>}
  {mail.length===25&&<a href={'?tab=history&q='+encodeURIComponent(q)+'&conversation='+encodeURIComponent(conversation)+'&from='+from+'&to='+to+'&side='+encodeURIComponent(side)+'&page='+(page+1)}>Older messages</a>}</>}
  return null
 }
