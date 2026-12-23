@@ -4,8 +4,8 @@ import {randomBytes,createHash} from 'node:crypto';
 import {redirect} from 'next/navigation';
 import {database} from '@/lib/venue/db';
 import {currentStaff} from '@/lib/venue/access';
-import {previewShadowAllowed} from '@/lib/venue/outlook-shadow';
 const live=()=>productionDesk()&&process.env.HHL_ENABLE_INVOICE_POSTING==='true';
+const localDraftDesk=()=>productionDesk()||(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'&&process.env.HORSEHEAD_SEND_MODE==='shadow'&&process.env.HORSEHEAD_SMS_MODE==='shadow'&&process.env.NEXT_PUBLIC_SITE_LIVE==='false'&&process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false'&&process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false');
 export async function checkDraft(f:FormData){
  const s=await currentStaff();
  const draft=String(f.get('draft')),issue=f.get('action')==='issue',item=String(f.get('item')||'');
@@ -25,7 +25,7 @@ export async function checkDraft(f:FormData){
 }
 export async function draftInvoice(f:FormData){
  const s=await currentStaff();
- if(!s||s.role==='staff'||s.email==='bootstrap'||(!live()&&((!productionDesk()&&(!previewShadowAllowed()||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')))))redirect('/operations');
+ if(!s||s.role==='staff'||s.email==='bootstrap'||!localDraftDesk())redirect('/operations');
  const field=(n:string)=>String(f.get(n)||'').trim(),linked=field('bookingLink'),milestone=field('milestone'),contract=field('contractRef'),verified=field('contractVerified')==='yes',name=field('name'),email=field('email').toLowerCase(),desc=field('desc'),amount=field('amount'),day=field('day'),due=field('due');
  const valid=(d:string)=>/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
  if(!name||name.length>100||!desc||desc.length>300||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!/^\d{1,8}(\.\d{1,2})?$/.test(amount)||Number(amount)<=0||!valid(day)||!valid(due))redirect('/operations?tab=invoices&error=invalid');

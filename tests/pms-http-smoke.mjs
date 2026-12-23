@@ -199,7 +199,7 @@ async function main(){
      await invoice.locator('input[name=contractVerified]').check();
      await action(invoice.getByRole('button',{name:'Save draft',exact:true}),'/operations');
      const [draft]=await sql`select event_window_id,payment_milestone,contract_reviewed_at,amount::text from pms_private.desk_drafts where customer='Synthetic Fixture Guest'`;
-     assert.equal(draft.event_window_id,venue.id);assert.equal(draft.payment_milestone,'deposit');assert.ok(draft.contract_reviewed_at);assert.equal(Number(draft.amount),250);
+     assert.ok(draft,'Local invoice draft was not saved');assert.equal(draft.event_window_id,venue.id);assert.equal(draft.payment_milestone,'deposit');assert.ok(draft.contract_reviewed_at);assert.equal(Number(draft.amount),250);
      assert.equal((await sql`select count(*)::int n from pms_private.invoice_queue`)[0].n,0);
      console.log('PASS linked local invoice milestone and staff contract review, no provider posting');
      await page.goto(origin+'/operations/availability');
