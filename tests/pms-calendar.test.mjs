@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {span,validDay,validBlock,step,pinnedCalendarReadAllowed,transitionOverlay} from '../src/lib/pms/calendar.mjs';
+import {span,validDay,validBlock,step,pinnedCalendarReadAllowed,channelSourceEditAllowed,transitionOverlay} from '../src/lib/pms/calendar.mjs';
 test('calendar spans include leap days and cross year boundaries',()=>{
  assert.equal(span('2028-02-12','month').days.length,29);
  assert.equal(span('2026-12-30','week').end,'2027-01-03');
@@ -42,4 +42,19 @@ test('same-source Hostaway overlap displays only additional blocked nights and n
   {resource_id:'main-lodge',first_day:'2027-03-19',last_day:'2027-03-21',status:'Hostaway'},
   {resource_id:'main-lodge',first_day:'2027-03-22',last_day:'2027-03-23',status:'Hostaway'}]);
  assert.deepEqual(transitionOverlay([],prior,'2027-03-17','2027-03-25'),[]);assert.equal(prior.length,2);
+});
+
+test('only owner route may accept Airbnb and Vrbo source URLs in isolated production; no implicit Hostaway or Find A Place change',()=>{
+ const safe={VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',HHL_STAFF_DESK:'true',HORSEHEAD_SEND_MODE:'shadow',HORSEHEAD_SMS_MODE:'shadow',NEXT_PUBLIC_SITE_LIVE:'false',NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:'false',HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:'false',DATABASE_URL:'fixture',HORSEHEAD_STAFF_SECRET:'x'.repeat(32)};
+ for(const p of ['Airbnb','Vrbo'])assert.equal(channelSourceEditAllowed(p,safe),true);
+ for(const p of ['Hostaway','Find A Place','Google','unknown','airbnb',''])assert.equal(channelSourceEditAllowed(p,safe),false);
+ for(const k of Object.keys(safe))assert.equal(channelSourceEditAllowed('Airbnb',{...safe,[k]:undefined}),false,k);
+ assert.equal(channelSourceEditAllowed('Airbnb',{...safe,NEXT_PUBLIC_SITE_LIVE:'true'}),false);
+ const preview={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/horsehead-staging-integration'};
+ assert.equal(channelSourceEditAllowed('Find A Place',preview),true);
+ assert.equal(channelSourceEditAllowed('Hostaway',preview),false);
+});
+test('direct calendar source rejects wrong-provider and non-HTTPS addresses',()=>{
+ for(const [p,u] of [['Airbnb','https://www.airbnb.com/calendar/ical/123.ics?s=fixture'],['Vrbo','https://www.vrbo.com/icalendar/fixture.ics']])assert.ok(validFeed(p,u));
+ for(const [p,u] of [['Airbnb','https://www.vrbo.com/icalendar/fixture.ics'],['Vrbo','https://www.airbnb.com/calendar/ical/123.ics'],['Airbnb','https://www.airbnb.com.evil.example/calendar.ics'],['Vrbo','http://www.vrbo.com/icalendar/fixture.ics']])assert.throws(()=>validFeed(p,u));
 });

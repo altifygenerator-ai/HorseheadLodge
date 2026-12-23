@@ -10,6 +10,8 @@ create table pms_private.desk_events(starts_at timestamptz,ends_at timestamptz,l
 create table pms_private.lodge_alerts(reservation_id text,reason text,observed_on date,name text,arrival text,departure text);
 create table pms_private.desk_stays(reservation_id text,listing_id text,arrival text,departure text,source_status text,channel text,paid text,remaining text,invoice text);
 create table pms_private.lodge_stay_guest(stay_id text,guest text);
+create table pms_private.desk_drafts(id uuid primary key default gen_random_uuid(),author text not null,customer text not null,email text not null,description text not null,service_day date,due date,amount numeric,created_at timestamptz default now());
+create table pms_private.invoice_queue(draft uuid primary key,state text,matched_name text,invoice_id text,number text);
 create table pms_private.lodge_live_register(doc text,issued text,due text,total numeric,open_balance numeric,currency text,customer text,venue_line boolean,future_stay boolean,overdue boolean,observed text,txn text);
 create table pms_private.books_review(kind text,dt date,amount numeric,display text,ref text,receipt text,docs text,reason text);
 create table pms_private.books_run_status(last_sync timestamptz,verified boolean);

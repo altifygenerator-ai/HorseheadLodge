@@ -48,6 +48,8 @@ async function main(){
   await pause(500);
  }
  assert.ok(ready,'Next.js test server failed to start');
+ assert.equal((await request('/book-cabin')).status,404);
+ for(const route of ['quote','checkout','receipt','run'])assert.equal((await request('/api/native-cabin/'+route,{method:'POST'})).status,404);
  assert.equal((await stripePost(stripe,false)).status,401);
  assert.equal((await stripePost(stripe,true,Math.floor(Date.now()/1000)-600)).status,401);
  assert.equal((await stripePost({...stripe,livemode:true})).status,403);
@@ -165,6 +167,84 @@ async function main(){
     const [released]=await sql`select count(*)::int n from pms_private.rehearsal_block where released_at is null`;
     assert.equal(released.n,0);
     console.log('PASS rehearsal calendar navigation, atomic overlap, release',width);
+    if(width===1440){
+     await page.goto(origin+'/operations/windows');
+     await page.getByRole('heading',{name:'Wedding date offers and holds'}).waitFor();
+     const hold=async(name,result)=>{
+      await page.fill('input[name=label]',name);
+      await page.fill('input[name=start]','2031-10-04T12:00');
+      await page.fill('input[name=end]','2031-10-05T10:00');
+      await page.fill('input[name=price]','1000');
+      await page.check('input[name=verified]');
+      await page.selectOption('select[name=holdHours]','24');
+      await page.check('input[name=holdVerified]');
+      await action(page.getByRole('button',{name:'Save private offer or hold'}),'/operations/windows',result);
+     };
+     await hold('Fixture venue hold','held');
+     await hold('Overlapping fixture hold','overlap');
+     const [venue]=await sql`select id,state,public_listing,expires_at from venue_event_windows where label='Fixture venue hold'`;
+     assert.equal(venue.state,'held');assert.equal(venue.public_listing,false);assert.ok(venue.expires_at>new Date());
+     await page.goto(origin+'/operations?tab=invoices#draft');
+     await page.getByText('Local draft only. Saving won’t bill the guest, email them or hold dates.').waitFor();
+     const invoice=page.locator('form').filter({has:page.getByRole('button',{name:'Save draft',exact:true})});
+     await invoice.locator('input[name=name]').fill('Synthetic Fixture Guest');
+     await invoice.locator('input[name=email]').fill('fixture@example.test');
+     await invoice.locator('input[name=desc]').fill('Fixture deposit');
+     await invoice.locator('input[name=day]').fill('2031-10-04');
+     await invoice.locator('input[name=due]').fill('2031-09-01');
+     await invoice.locator('input[name=amount]').fill('250');
+     await invoice.locator('select[name=bookingLink]').selectOption('event:'+venue.id);
+     await invoice.locator('select[name=milestone]').selectOption('deposit');
+     await invoice.locator('input[name=contractRef]').fill('Fixture signed agreement');
+     await invoice.locator('input[name=contractVerified]').check();
+     await action(invoice.getByRole('button',{name:'Save draft',exact:true}),'/operations');
+     const [draft]=await sql`select event_window_id,payment_milestone,contract_reviewed_at,amount::text from pms_private.desk_drafts where customer='Synthetic Fixture Guest'`;
+     assert.ok(draft,'Local invoice draft was not saved');assert.equal(draft.event_window_id,venue.id);assert.equal(draft.payment_milestone,'deposit');assert.ok(draft.contract_reviewed_at);assert.equal(Number(draft.amount),250);
+     assert.equal((await sql`select count(*)::int n from pms_private.invoice_queue`)[0].n,0);
+     console.log('PASS linked local invoice milestone and staff contract review, no provider posting');
+     await page.goto(origin+'/operations/availability');
+     await page.getByRole('heading',{name:'Lodging availability'}).waitFor();
+     await page.waitForLoadState('networkidle');
+     await page.getByRole('checkbox',{name:'Main Lodge',exact:true}).check();
+     await page.selectOption('select[name=reason]','Wedding package');
+     await page.fill('input[name=detail]','Fixture linkage only');
+     await page.selectOption('select[name=wedding]',venue.id);
+     await page.fill('input[name=start]','2031-10-04');
+     await page.fill('input[name=end]','2031-10-05');
+     const invalid=await page.getByRole('button',{name:'Save local restriction'}).evaluate(b=>Array.from(b.form.elements).filter(e=>e.validity&&!e.validity.valid).map(e=>({name:e.name,reason:e.validationMessage})));
+     assert.deepEqual(invalid,[],'Cabin restriction form invalid');
+     page.once('dialog',dialog=>dialog.accept());
+     await action(page.getByRole('button',{name:'Save local restriction'}),'/operations/availability','saved');
+     const [linked]=await sql`select id,wedding,expires_at from pms_private.desk_closure where detail='Fixture linkage only'`;
+     assert.equal(linked.wedding,venue.id);assert.equal(+linked.expires_at,+venue.expires_at);
+     await page.goto(origin+'/operations/windows');
+     page.once('dialog',dialog=>dialog.accept());
+     await action(page.getByRole('button',{name:'Release venue hold'}),'/operations/windows','release_cabins');
+     await page.goto(origin+'/operations/availability');
+     page.once('dialog',dialog=>dialog.accept());
+     await action(page.getByRole('button',{name:'Release restriction'}),'/operations/availability','released');
+     const [releasedRestriction]=await sql`select released_at from pms_private.desk_closure where id=${linked.id}`;
+     assert.ok(releasedRestriction.released_at);
+     await page.goto(origin+'/operations/windows');
+     page.once('dialog',dialog=>dialog.accept());
+     await action(page.getByRole('button',{name:'Release venue hold'}),'/operations/windows','released');
+     const [releasedVenue]=await sql`select state,expires_at from venue_event_windows where id=${venue.id}`;
+     assert.equal(releasedVenue.state,'open');assert.equal(releasedVenue.expires_at,null);
+     // Activation is fixture-only; a native-sellable cabin must still be pausable.
+     await sql`update pms_private.resource set active=true where id='main-lodge'`;
+     await page.goto(origin+'/operations/availability');
+     await page.getByRole('checkbox',{name:'Main Lodge',exact:true}).check();
+     await page.selectOption('select[name=mode]','pause');
+     await page.selectOption('select[name=reason]','Maintenance');
+     await page.fill('input[name=detail]','Fixture pause active cabin');
+     page.once('dialog',dialog=>dialog.accept());
+     await action(page.getByRole('button',{name:'Save local restriction'}),'/operations/availability','saved');
+     const [pause]=await sql`select departure,released_at from pms_private.desk_closure where detail='Fixture pause active cabin'`;
+     assert.equal(pause.departure,null);assert.equal(pause.released_at,null);
+     page.once('dialog',dialog=>dialog.accept());
+     await action(page.getByRole('button',{name:'Release restriction'}),'/operations/availability','released');
+     console.log('PASS private venue hold, overlap, linked cabin expiry, release and active-cabin pause');
+    }
     await page.goto(origin+'/operations');
     await action(page.getByRole('button',{name:'Sign out'}),'/operations');
     await page.locator('input[name=secret]').waitFor();
@@ -174,6 +254,11 @@ async function main(){
   }finally{await browser.close();}
  }
  await assertPrivateRedirect(await request('/operations/calendar',{headers:{cookie:session('staff@example.test')}}));
+ for(const path of ['/operations/windows','/operations/availability']){
+  await assertPrivateRedirect(await request(path,{headers:{cookie:session('staff@example.test')}}));
+  const manager=await request(path,{headers:{cookie:session('manager@example.test')}});
+  assert.equal(manager.status,200);assert.doesNotMatch(await manager.text(),/Sign in to the lodge desk/);
+ }
  await assertPrivateRedirect(await request('/operations/integrations',{headers:{cookie:session('staff@example.test')}}));
  await assertPrivateRedirect(await request('/operations/integrations',{headers:{cookie:session('manager@example.test')}}));
  await assertPrivateRedirect(await request('/operations/integrations/outlook',{headers:{cookie:session('manager@example.test')}}));

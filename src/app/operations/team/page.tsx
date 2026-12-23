@@ -46,7 +46,7 @@ export default async function Team({searchParams}:{searchParams:Promise<{q?:stri
  <h3>Possible wedding messages in Outlook</h3><p>Check the inbox for newer inquiries. These lists can overlap.</p>
  {weddings.map((w,i)=><p key={i}><mark>{w.stamp} CT</mark> {w.subject} · {w.decision}</p>)}
  <a href="/operations/stays">Stays &amp; invoices</a> · <a href="/operations/calendar">Turnover calendar</a></>}
- {owner&&<><h2 id="contacts">Contact history</h2><form><input aria-label="Search contacts" name="q" defaultValue={q} placeholder="Name, email or phone"/> <button>Search</button></form>
+ {owner&&<><h2 id="contacts">Contact history</h2><p><a href="/operations/contacts">CRM source reconciliation</a></p><form><input aria-label="Search contacts" name="q" defaultValue={q} placeholder="Name, email or phone"/> <button>Search</button></form>
  <p>Up to 30 results. Message and invoice matches are provisional. Verify linked stays before acting.</p>
  {leads.map(l=><div key={l.legacy_key} style={{paddingBlock:8,borderBottom:'1px solid #ddd'}}>
  <a href={'?q='+encodeURIComponent(q)+'&key='+encodeURIComponent(l.legacy_key)+'#profile'}>{l.name||l.email||'Unnamed contact'}</a> · {l.stage_raw} · {l.inquiry_date}

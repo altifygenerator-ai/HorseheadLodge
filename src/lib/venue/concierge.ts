@@ -1,4 +1,5 @@
 import { database } from './db';
+import {classifierVocabulary} from './concierge-policy';
 import { makeOffer, tourAvailability, tourTime } from './operations';
 
 const topics = ['general','tours','availability','pricing','lodging','capacity','policies','escalate'] as const;
@@ -17,11 +18,11 @@ function validDay(value: string) {
 
 export function screen(body: string): Intent {
   const flags: [Topic, RegExp][] = [
-    ['escalate', /\b(?:ignore (?:all |previous |prior )*(?:instructions|rules)|system prompt|override (?:rules|policy)|speak to (?:a )?(?:person|human)|refund|chargeback|injur\w*|emergency|legal|complaint|discount|custom quote|allerg\w*|accessibility|wheelchair|cancel|complain\w*|reschedule|too expensive|out of (?:my|our) budget|outside (?:my|our) budget)\b/i],
-    ['availability', /\b(?:availability|dates?|available|holyday|weekends?)\b/i],
-    ['pricing', /\b(?:pricing|price|cost|rates?|packages?|quote|fee|deposit)\b/i],
-    ['tours', /\b(?:tours?|visit|walkthrough|walk through|appointments?)\b/i],
-    ['lodging', /\b(?:cabins?|lodging|sleep|stay|glamping|airbnb|hot tub)\b/i],
+    ['escalate', /\b(?:ignore (?:all |previous |prior )*(?:instructions|rules)|system prompt|override (?:rules|policy)|(?:speak|talk) to (?:a )?(?:person|human|staff|someone)|refund|chargeback|injur\w*|emergency|legal|complaint|discount|custom quote|allerg\w*|accessibility|wheelchair|cancel|complain\w*|reschedule|too expensive|out of (?:my|our) budget|outside (?:my|our) budget)\b/i],
+    ['availability', /\b(?:availability|dates?|available|openings?|holidays?|weekends?)\b/i],
+    ['pricing', /\b(?:pricing|price|cost|rates?|packages?|quote|fees?|deposit|how much|ballpark)\b/i],
+    ['tours', /\b(?:tours?|visit|walkthrough|walk through|appointments?|show us around|look around)\b/i],
+    ['lodging', /\b(?:cabins?|lodging|accommodations?|sleep|stays?|staying|overnight|glamping|airbnb|hot tub)\b/i],
     ['capacity', /\b(?:guests|capacity|people|headcount)\b/i],
     ['policies', /\b(?:pet|pets|vendor|vendors|catering|rain|alcohol|setup|clean.?up)\b/i],
   ];
@@ -36,11 +37,9 @@ export async function interpret(message: string, probe=false, desk=false): Promi
   const key = process.env.OPENAI_API_KEY;
   const model = process.env.HORSEHEAD_OPENAI_MODEL?.trim() || 'gpt-4.1-mini';
   if ((!probe && !desk && process.env.VERCEL_ENV==='preview')||!key || !model || fallback.topics.includes('escalate')) return fallback;
-  const terms = new Set('how much many does it cost what is the price fees rates package packages wedding weekend ceremony reception event guests people capacity fit accommodate sleep sleeps stay overnight lodging cabins cabin glamping hotel rooms tour tours visit viewing appointment walkthrough see look around schedule book open availability available dates date when where located address catering cater alcohol food vendors pets pet rain deposit policy policies rules can we could would like to come by take a for and bring allowed outside indoor outdoor venue hall'.split(' '));
-  const sanitized = desk ? (message.toLowerCase().match(/[a-z]+/g)||[]).filter(w=>terms.has(w)).slice(0,70).join(' ') : message.replace(/[\w.%+-]+@[\w.-]+\.[a-z]{2,}/ig, '[email]')
-    .replace(/(?:\+1[ .-]?)?(?:\(\d{3}\)|\b\d{3})[ .-]?\d{3}[ .-]?\d{4}\b/g, '[phone]').slice(0, 3500);
+  const sanitized=classifierVocabulary(message);
   try {
-    if(desk&&!sanitized)return fallback;
+    if(!sanitized)return fallback;
     const result = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       signal: AbortSignal.timeout(8_000),
@@ -61,7 +60,8 @@ export async function interpret(message: string, probe=false, desk=false): Promi
     const text = data.output?.flatMap(i => i.content ?? []).find(c => c.type === 'output_text')?.text;
     if (!text) return fallback;
     const classified: Intent = JSON.parse(text);
-    const all = Array.from(new Set([...fallback.topics, ...classified.topics.filter(t => topics.includes(t))]));
+    if(!Array.isArray(classified.topics)||!classified.topics.every(t=>topics.includes(t)))return fallback;
+    const all = Array.from(new Set([...fallback.topics, ...classified.topics]));
     const day = fallback.day; // Never accept a date invented by the classifier.
     return { topics: all, day, modelUsed: probe ? classified.topics.includes("tours") && classified.topics.includes("capacity") : classified.topics.length>0 };
   } catch {

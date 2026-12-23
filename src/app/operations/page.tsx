@@ -73,7 +73,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
   const pattern='%'+query+'%';
   const [resources,windows,hours,tours,leads,sourceStats,bookedBy,days,facts,draft,failed] = await Promise.all([
     sql<Resource[]>`select id,label from venue_resources order by label`,
-    sql<EventWindow[]>`select w.id,w.label,w.state,w.price_cents,w.deposit_cents,w.public_listing,w.resources,l.email,
+    sql<EventWindow[]>`select w.id,w.label,case when w.state='held' and w.expires_at<=now() then 'expired' else w.state end as state,w.price_cents,w.deposit_cents,w.public_listing,w.resources,l.email,
       to_char(w.starts_at at time zone 'America/Chicago','YYYY-MM-DD"T"HH24:MI') as start,
       to_char(w.ends_at at time zone 'America/Chicago','YYYY-MM-DD"T"HH24:MI') as finish,
       to_char(w.expires_at at time zone 'America/Chicago','YYYY-MM-DD"T"HH24:MI') as expiration
@@ -144,7 +144,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
   return <div className={css.desk}>
     <h1>{tabs[tab]}</h1>
     {tab==='search'&&<><p>Matching “{query}”</p><div className={css.actions}><a href={'/operations/stays?status=all&ref='+encodeURIComponent(query)}>Lodging</a><a href={'?tab=invoices&filter=all&q='+encodeURIComponent(query)}>Invoices</a><a href={'?tab=history&q='+encodeURIComponent(query)}>Correspondence</a>{owner&&<a href={'/operations/team?q='+encodeURIComponent(query)+'#contacts'}>Contact history</a>}</div></>}
-    {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/channels">Calendar connections</a><a href="/operations/setup">Staff access</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
+    {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/channels">Calendar connections</a><a href="/operations/setup">Staff access</a><a href="/operations/rates">Cabin pricing review</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
     {tab==='events'&&<div className={css.actions}><a href="/operations/team#weddings">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a><a href="/operations/calendar?view=week#wedding">Hold wedding dates</a><a href="/operations/availability">Allocate cabins</a><a href="/operations/windows">Date offers</a></div>}
     {previewOps&&staff.role!=='staff'&&<LodgeDesk from={String(notice.from||'')} to={String(notice.to||'')} side={String(notice.side||'')} conversation={String(notice.conversation||'')} tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
     {notice.saved && <p role="status">Saved.</p>}
@@ -208,9 +208,9 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       {!legacyTours.length&&!calendarReview.length&&<p>No imported tours or calendar discrepancies to review.</p>}
     </section>}
     {tab==='events'&&<section id="events"><h2>Event dates</h2>
-      <p>Check dates first, then hold the venue and any cabins together. A preview hold stays local and does not confirm a guest booking. Verify the signed agreement and deposit before confirming.</p>
+      <p>Check the wedding ledger, then place a private venue hold and allocate linked cabin nights. Temporary local holds do not confirm a guest booking. Verify the signed agreement and deposit before confirming.</p>
       {windows.map(w => <details key={w.id}><summary>{w.label} · {w.start.replace('T',' ')} · {w.state} · {money.format(w.price_cents/100)}</summary>
-        <p>{w.finish.replace("T"," ")} · {w.resources.map(id=>resources.find(r=>r.id===id)?.label??id).join(", ")}</p></details>)}
+        <p>{w.finish.replace("T"," ")} · {w.resources.map(id=>resources.find(r=>r.id===id)?.label??id).join(", ")}{w.expiration&&' · Hold expiry '+w.expiration.replace('T',' ')+' CT'}</p></details>)}
       {!windows.length && <p>No event windows entered yet.</p>}
       <details>
         <summary>Published windows to reconcile ({publishedWindows.length})</summary>

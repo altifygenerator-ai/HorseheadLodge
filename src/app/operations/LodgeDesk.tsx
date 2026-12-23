@@ -1,5 +1,6 @@
 import {newestInquiry,reviewReason,draftCopy} from '@/lib/venue/inquiry-guide';
 import Concierge from './Concierge';
+import {draftGate} from '@/lib/venue/concierge-policy';
 import {currentStaff} from '@/lib/venue/access';
 import {screen,interpret} from '@/lib/venue/concierge';
 async function probeAI(){
@@ -11,14 +12,26 @@ async function probeAI(){
  if(test.diagnostic)return 'AI service returned '+test.diagnostic+'. Using approved answers only.';
  return test.modelUsed?'AI verified for tours and capacity. No customer data used.':'Model check failed. Using approved answers only.';
 }
-async function suggest(key:string){
+async function suggest(key:string,verified:boolean){
  'use server';
  const staff=await currentStaff();
  if(!staff||staff.email==='bootstrap'||!/^\w{32}$/.test(key))return 'Sign in again.';
  const sql=database();
- const [m]=await sql`select subject,body,side,exists(select 1 from pms_private.desk_correspondence h where h.thread=c.thread and h.side='Sent' and h.stamp<c.stamp) as replied from pms_private.desk_correspondence c where md5(thread)=${key} order by stamp desc,(side='Sent') desc limit 1`;
+ const [m]=await sql`with latest as (
+ select c.*,exists(select 1 from pms_private.desk_correspondence h where h.thread=c.thread and h.side='Sent' and h.stamp<c.stamp) as replied
+ from pms_private.desk_correspondence c where md5(thread)=${key} order by stamp desc,(side='Sent') desc limit 1
+ ) select l.subject,l.body,l.side,l.replied,coalesce(p.provenance,'unknown') as provenance,
+ (coalesce(p.suppressed,false) or exists(select 1 from pms_private.outlook_capture a
+ where (a.external_id=l.mid or a.thread_id=l.thread) and (a.decision='Suppress contact' or
+ exists(select 1 from pms_private.contact_suppression s where s.channel='email' and lower(s.normalized_destination)=lower(a.reply_address)) or
+ exists(select 1 from venue_leads v where lower(v.email)=lower(a.reply_address) and v.opted_out)))) as suppressed,
+ exists(select 1 from pms_private.outlook_capture a where a.external_id=l.mid and a.decision='Review contact preferences') as "contactReview",
+ (select a.thread_stop from pms_private.outlook_capture a where a.external_id=l.mid order by a.received_at desc limit 1) as "threadStop",
+ (select a.decision from pms_private.outlook_capture a where a.external_id=l.mid order by a.received_at desc limit 1) as "capturedDecision"
+ from latest l left join pms_private.desk_concierge_provenance p on p.mid=l.mid`;
  if(!m)return 'No incoming message available.';
- if(m.side!=='Received')return 'A reply is already recorded. Check Sent Items before following up.';
+ const hold=draftGate({side:m.side,provenance:m.provenance,verified:verified===true,suppressed:m.suppressed,contactReview:m.contactReview,threadStop:m.threadStop,capturedDecision:m.capturedDecision});
+ if(hold)return hold;
  const fresh=newestInquiry(String(m.body||''));
  if(!fresh)return 'Open the original message in Outlook before replying.';
  const question=String(m.subject||'').slice(0,180)+' '+fresh;
@@ -44,7 +57,7 @@ const when=(d:string)=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{mont
 export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,side}:{from:string;to:string;side:string;conversation:string,tab:string,q:string,page:number,filter:string}){
  const sql=database();
  const alerts=['home','invoices','events'].includes(tab)?await sql`select * from pms_private.lodge_alerts where reason like 'Date conflict%' order by arrival`:[];
- const warning=alerts.length>0?<div className={css.warn}><strong>Wedding dates need confirmation · Invoice 1839</strong><p>Keep both Main Lodge stays blocked. Verify the signed dates and guest before collecting payment.</p>{alerts.map(a=><a key={a.reservation_id} href={'/operations/stays?ref='+a.reservation_id}>{when(a.arrival)} – {when(a.departure)}  </a>)}</div>:null;
+ const warning=alerts.length>0?<div className={css.warn}><strong>Reservation dates or payment links need review</strong><p>Keep the affected nights blocked. Verify the signed agreement and invoice before collecting payment or changing availability.</p>{alerts.map(a=><p key={a.reservation_id}><a href={'/operations/stays?ref='+a.reservation_id}>{a.name} · {when(a.arrival)} – {when(a.departure)}</a><br/><small>{a.reason}</small></p>)}</div>:null;
  if(tab==='search'){
  const rows=await sql`select * from (select 'Reservation' as kind,concat_ws(' · ',guest,arrival,channel) as label,reservation_id as ref from pms_private.desk_stays left join pms_private.lodge_stay_guest on stay_id=reservation_id where strpos(lower(concat_ws(' ',guest,reservation_id)),lower(${q}))>0 order by arrival desc limit 10) a union all
  (select 'Invoice',concat_ws(' · ',customer,'#'||doc,'Open $'||open_balance),doc from pms_private.lodge_live_register where strpos(lower(concat_ws(' ',customer,doc)),lower(${q}))>0 order by due desc limit 10) union all
@@ -99,6 +112,9 @@ export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,
  }
  const bills=await sql`select *,count(*)over() n from pms_private.lodge_live_register where strpos(lower(concat_ws(' ',customer,doc)),lower(${q}))>0 and case ${filter}::text when 'future' then overdue and future_stay when 'closed' then open_balance=0 when 'partial' then open_balance>0 and open_balance<total when 'all' then true else overdue end order by due,doc limit 30 offset ${(page-1)*30}`;
  const drafts=await sql`select d.id,d.customer,d.email,d.description,d.amount,d.service_day::text as day,d.due::text due,q.state,q.matched_name,q.invoice_id,q.number from pms_private.desk_drafts d left join pms_private.invoice_queue q on d.id=q.draft order by d.created_at desc limit 30`;
+ const contextAvailable=await sql`select exists(select 1 from information_schema.columns where table_schema='pms_private' and table_name='desk_drafts' and column_name='event_window_id') as ready`.then(r=>r[0]?.ready===true).catch(()=>false);
+ const bookingLinks=contextAvailable?await sql`select 'event:'||id::text as ref,label||' · '||to_char(starts_at at time zone 'America/Chicago','Mon DD, YYYY') as title from venue_event_windows where state='booked' or (state='held' and expires_at>now()) union all select 'reservation:'||r.id::text,coalesce(c.name,'Native reservation')||' · '||r.kind||' · '||coalesce(r.external_id,r.id::text) from pms_private.reservation r left join pms_private.customer c on r.customer_id=c.id where r.kind in ('wedding','cabin') and (r.state='confirmed' or (r.state='held' and r.hold_expires_at>now())) order by title limit 100`: [];
+ const contexts=contextAvailable?await sql`select d.id,d.payment_milestone,d.contract_review_ref,d.contract_reviewed_at,coalesce(w.label,r.external_id,r.id::text) booking from pms_private.desk_drafts d left join venue_event_windows w on w.id=d.event_window_id left join pms_private.reservation r on r.id=d.reservation_link_id where d.event_window_id is not null or d.reservation_link_id is not null order by d.created_at desc limit 30`: [];
  const link=(p:number)=>'/operations?'+new URLSearchParams({tab,q,filter,page:String(p)})+'#bills';
  const issue=process.env.VERCEL_ENV==='production'&&process.env.HHL_ENABLE_INVOICE_POSTING==='true';
  const services=issue?await sql`select id,label from pms_private.invoice_items where checked_at>now()-interval '15 minutes' order by label`:[];
@@ -106,9 +122,9 @@ export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,
  const qb=(id:string)=>'https://qbo.intuit.com/app/invoice?txnId='+encodeURIComponent(id);
  return <>{warning}{summary}<details open className={css.editor} id="draft"><summary>Prepare an invoice</summary>
  <p>Local draft only. Saving won’t bill the guest, email them or hold dates.</p><form action={draftInvoice}>
- <label>Customer<input name="name" maxLength={100} required/></label><label>Email<input type="email" name="email" required/></label><label className={css.wide}>Service or package<input placeholder="Package, spaces included and payment milestone" name="desc" maxLength={300} required/></label><label>Event or stay date<input name="day" type="date" required/></label><label>Due date<input name="due" type="date" required/></label><label>Amount due (USD)<input name="amount" type="number" min="0.01" step=".01" required/></label><button>Save draft</button></form></details>
+ <label>Customer<input name="name" maxLength={100} required/></label><label>Email<input type="email" name="email" required/></label><label className={css.wide}>Service or package<input placeholder="Package, spaces included and payment milestone" name="desc" maxLength={300} required/></label><label>Event or stay date<input name="day" type="date" required/></label><label>Due date<input name="due" type="date" required/></label><label>Amount due (USD)<input name="amount" type="number" min="0.01" step=".01" required/></label> {contextAvailable&&<><label className={css.wide}>Link to current wedding or native reservation (optional)<select name="bookingLink"><option value="">Standalone invoice draft</option>{bookingLinks.map(b=><option key={b.ref} value={b.ref}>{b.title}</option>)}</select></label><label>Payment milestone<select name="milestone"><option value="">No linked schedule</option><option value="deposit">Initial deposit</option><option value="second_deposit">Second deposit</option><option value="balance">Final balance</option><option value="full">Full amount</option><option value="other">Other agreed amount</option></select></label><label>Signed agreement reference (optional)<input name="contractRef" maxLength={200} placeholder="Internal agreement reference"/></label><label className={css.wide}><input type="checkbox" name="contractVerified" value="yes"/> I reviewed the signed agreement, amount and due date. This records staff review only, not contract acceptance or payment.</label></>}<button>Save draft</button></form></details>
  <section id="drafts">{!!drafts.length&&<><h3>Invoice review</h3>{drafts.map(d=><details key={d.id} className={css.editor}><summary>{d.customer} · {money(d.amount)} · Due {when(d.due)}</summary>
- <p>{d.email} · {d.description} · {when(d.day)}</p><p>{d.matched_name&&<strong>{d.matched_name} · </strong>}{reasons[d.state]||'Draft saved. Check the customer and possible duplicates.'}</p>
+ <p>{d.email} · {d.description} · {when(d.day)}</p>{contexts.filter(c=>c.id===d.id).map(c=><p key={c.id}>Linked: {c.booking} · {String(c.payment_milestone).replaceAll('_',' ')} · {c.contract_reviewed_at?'Agreement reviewed by staff':'Agreement needs verification'}{c.contract_review_ref&&' · '+c.contract_review_ref}</p>)}<p>{d.matched_name&&<strong>{d.matched_name} · </strong>}{reasons[d.state]||'Draft saved. Check the customer and possible duplicates.'}</p>
  {d.invoice_id?<a href={qb(d.invoice_id)} target="_blank" rel="noreferrer">Open QuickBooks invoice {d.number}</a>:d.state!=='posting'&&<form action={checkDraft}><input type="hidden" name="draft" value={d.id}/><button name="action" value="review">Check QuickBooks</button></form>}
  {d.state==='ready'&&issue&&<form action={checkDraft}><input type="hidden" name="draft" value={d.id}/><label>Non-taxable service<select required name="item" defaultValue=""><option value="">Choose service</option>{services.map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</select></label><label><input required type="checkbox" name="confirm" value="yes"/> I verified the customer, signed amount, tax treatment and due date. This creates a live balance.</label><button name="action" value="issue">Create in QuickBooks without emailing</button></form>}
  </details>)}</>}</section>
@@ -119,9 +135,9 @@ export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,
  if(tab==='history'){
  if((from&&!validDay(from))||(to&&!validDay(to))||(from&&to&&from>to))return <p role="alert">Check the date range. <a href="?tab=history">Reset dates</a></p>;
  const mail=await sql`select md5(thread) as thread_key,subject,side,body,to_char(stamp at time zone 'America/Chicago','Mon DD, YYYY FMHH12:MI AM') sent from pms_private.desk_correspondence where (${side}::text='' or side=${side}) and (stamp at time zone 'America/Chicago')::date between ${from||'2000-01-01'}::date and ${to||'2099-12-31'}::date and (${conversation}::text='' or md5(thread)=${conversation}) and (${q}::text='' or strpos(lower(concat_ws(' ',subject,body)),lower(${q}))>0) order by stamp desc limit 25 offset ${(page-1)*25}`;
- return <><h2>Business email</h2><details><summary>Concierge</summary><p>Open a received message to prepare a reply to the latest inquiry in that conversation. Check dates and rates before sending in Outlook.</p>{(await currentStaff())?.role==='owner'&&<Concierge run={probeAI} label="Test AI with sample inquiry"/>}</details>{conversation&&<p role="status">Conversation history · Use Check Outlook replies to refresh. <a href="?tab=history">All messages</a></p>}<form><input type="hidden" name="tab" value="history"/><label>Name, cabin or message text<input name="q" defaultValue={q}/></label>
+ return <><h2>Business email</h2><details><summary>Concierge</summary><p>Horsehead AI Concierge prepares drafts for staff review only. Confirm the latest guest inquiry and sender in Outlook; check dates and rates before sending manually in Outlook. A sender domain or sent folder is not proof of employee or automation authorship.</p>{(await currentStaff())?.role==='owner'&&<Concierge run={probeAI} label="Test AI with sample inquiry"/>}</details>{conversation&&<p role="status">Conversation history · Use Check Outlook replies to refresh. <a href="?tab=history">All messages</a></p>}<form><input type="hidden" name="tab" value="history"/><label>Name, cabin or message text<input name="q" defaultValue={q}/></label>
  <label>Direction<select name="side" defaultValue={side}><option value="">Both</option><option>Sent</option><option>Received</option></select></label>
- <label>From<input type="date" name="from" defaultValue={from}/></label><label>Through<input type="date" name="to" defaultValue={to}/></label><button>Search</button></form><p>Approved lead folders and matching Outlook conversations · Central time</p>{mail.map((m,i)=><details key={i}><summary>{m.side} · {m.subject||'No subject'} · {m.sent}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p>{m.thread_key&&m.side==='Received'&&<Concierge run={suggest.bind(null,String(m.thread_key))} label="Prepare reply"/>}{m.thread_key&&<form action={checkConversation}><input type="hidden" name="key" value={m.thread_key}/><button>Check Outlook replies</button></form>}</details>)}{!mail.length&&<p>No matching mail.</p>}
+ <label>From<input type="date" name="from" defaultValue={from}/></label><label>Through<input type="date" name="to" defaultValue={to}/></label><button>Search</button></form><p>Approved lead folders and matching Outlook conversations · Central time</p>{mail.map((m,i)=><details key={i}><summary>{m.side} · {m.subject||'No subject'} · {m.sent}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p>{m.thread_key&&m.side==='Received'&&<Concierge run={suggest.bind(null,String(m.thread_key))} label="Prepare reply" verifySender/>}{m.thread_key&&<form action={checkConversation}><input type="hidden" name="key" value={m.thread_key}/><button>Check Outlook replies</button></form>}</details>)}{!mail.length&&<p>No matching mail.</p>}
  {mail.length===25&&<a href={'?tab=history&q='+encodeURIComponent(q)+'&conversation='+encodeURIComponent(conversation)+'&from='+from+'&to='+to+'&side='+encodeURIComponent(side)+'&page='+(page+1)}>Older messages</a>}</>}
  return null
 }

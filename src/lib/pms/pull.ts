@@ -1,11 +1,11 @@
 import {database,inventoryLock} from '@/lib/venue/db';
-import {parseCalendar,validFeed,transitionProvider} from './feed';
-import {pinnedCalendarReadAllowed} from './calendar.mjs';
+import {parseCalendar,validFeed} from './feed';
+import {pinnedCalendarReadAllowed,channelSourceEditAllowed} from './calendar.mjs';
 export const allowed=()=>process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration';
-export async function refresh(resource:string,provider:string,url:string,replace=false){
+export async function refresh(resource:string,provider:string,url:string,replace=false,expectedUrl?:string|null){
  // Transition source is provisioned only from previously verified pinned Hostaway feeds.
  // It cannot be changed by the ordinary owner URL form or sent to Hostaway.
- if(replace?(provider===transitionProvider||!allowed()):!pinnedCalendarReadAllowed())throw Error('Calendar refresh unavailable');
+ if(replace?!channelSourceEditAllowed(provider):!pinnedCalendarReadAllowed())throw Error('Calendar refresh unavailable');
  const sql=database();
  try{
  const r=await fetch(validFeed(provider,url),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
@@ -17,7 +17,7 @@ export async function refresh(resource:string,provider:string,url:string,replace
  await sql.begin(async tx=>{
   await inventoryLock(tx);
   const [feed]=await tx`select url from pms_private.lodge_feeds where resource_id=${resource} and provider=${provider} for update`;
-  if(!feed||(!replace&&feed.url!==url))throw Error('Source changed');
+  if(!feed||(replace?expectedUrl===undefined||feed.url!==expectedUrl:feed.url!==url))throw Error('Source changed');
   const [old]=await tx`select count(*)::int n from pms_private.lodge_busy where resource_id=${resource} and provider=${provider}`;
   if(old.n>0&&!rows.length)throw Error('Empty calendar needs review');
   await tx`delete from pms_private.lodge_busy where resource_id=${resource} and provider=${provider}`;

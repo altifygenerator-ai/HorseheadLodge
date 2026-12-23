@@ -59,10 +59,14 @@ async function accessToken() {
   return token.value;
 }
 
+function requireLiveGraphWrites() {
+  if(process.env.VERCEL_ENV==='preview')throw new Error('Outlook writes disabled in preview.');
+  if(process.env.HORSEHEAD_SEND_MODE!=='live')throw new Error('Outlook writes disabled in shadow mode.');
+}
 async function graph<T = undefined>(url: string, method = 'GET', body?: object): Promise<T> {
   const endpoint = new URL(url, base + '/');
   if (endpoint.origin !== 'https://graph.microsoft.com') throw new Error('Invalid Graph pagination origin.');
-  if(process.env.VERCEL_ENV==='preview'&&method!=='GET')throw new Error('Outlook writes disabled in preview.');
+  if(method!=='GET')requireLiveGraphWrites();
   const response = await fetch(endpoint, {
     redirect:'error',
     method,
@@ -129,6 +133,7 @@ export async function busyTimes(start: Date, end: Date) {
 }
 
 export async function projectTour(tour: { id: string; starts_at: Date; ends_at: Date }) {
+  requireLiveGraphWrites();
   return graph<{ id: string }>((await calendar()) + '/events', 'POST', {
     subject: 'Horsehead Lake Lodge tour',
     start: { dateTime: tour.starts_at.toISOString().slice(0, -1), timeZone: 'UTC' },
@@ -139,6 +144,7 @@ export async function projectTour(tour: { id: string; starts_at: Date; ends_at: 
 }
 
 export async function removeTour(id: string) {
+  requireLiveGraphWrites();
   try {
     await graph(mailbox() + '/events/' + encodeURIComponent(id), 'DELETE');
   } catch (error) {
@@ -147,6 +153,7 @@ export async function removeTour(id: string) {
 }
 
 export async function createDraft(to: string, subject: string, text: string, replyToId?: string) {
+  requireLiveGraphWrites();
   const drafts = mailbox() + '/messages';
   const content = {
     body: { contentType: 'HTML', content: renderLodgeMail(replyToId?'inquiry':/deposit received/i.test(subject)?'deposit':/your horsehead lake lodge tour/i.test(subject)?'tour':'followup',text).html },
@@ -159,6 +166,7 @@ export async function createDraft(to: string, subject: string, text: string, rep
 }
 
 export async function sendDraft(id: string) {
+  requireLiveGraphWrites();
   const message = mailbox() + '/messages/' + encodeURIComponent(id);
   const draft = await graph<{ isDraft: boolean }>(message + '?$select=isDraft');
   if (draft.isDraft) await graph(message + '/send', 'POST');

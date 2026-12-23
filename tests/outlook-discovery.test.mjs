@@ -242,3 +242,44 @@ test('provider notices and footer unsubscribe do not establish guest opt-out',()
  assert.equal(isAutomaticMail({internetMessageHeaders:[{name:'Auto-Submitted',value:'auto-generated'}]}),true);
  assert.equal(isAutomaticMail({internetMessageHeaders:[{name:'Precedence',value:'bulk'}]}),true);
 });
+import {classifierVocabulary,draftGate} from '../src/lib/venue/concierge-policy.ts';
+import {explicitOptOut,suspectOptOut} from '../src/lib/venue/inquiry-guide.ts';
+import {createDraft,sendDraft,projectTour,removeTour} from '../src/lib/venue/graph.ts';
+test('historical contact and tour themes distinguish stop by, opt-out and quoted footer',()=>{
+ assert.equal(reviewReason('Can we stop by for a tour on Sunday at 10 am?'),'');
+ assert.equal(suspectOptOut('May we stop by for a tour?'),false);
+ assert.equal(explicitOptOut('Please stop contacting me.'),true);
+ assert.match(reviewReason('To unsubscribe click here.'),/Review contact preferences/);
+ const q='Our wedding is September 2027; 130 guests. Can we tour Sunday at 10 am, and confirm availability and price?';
+ const d=draftCopy(q,['availability','pricing','tours'],[{topic:'pricing',answer:'Packages start at $9000.'}],true);
+ assert.match(d,/check the calendar and confirm availability/);
+ assert.match(d,/check the tour schedule/);
+ assert.doesNotMatch(d,/\$9000|What time would work|guest count/);
+});
+test('concierge never receives free text or treats staff/provider provenance as authorship',()=>{
+ const v=classifierVocabulary('Alice Smith alice@sample.invalid Olivia 555-555-0101 $1234 refZX Our wedding on 2027-04-20, how much for a tour?');
+ assert.doesNotMatch(v,/Alice|Smith|Olivia|sample|555|1234|2027|refZX|invalid/i);
+ assert.match(v,/wedding.*how much.*tour/);
+ const c={side:'Received',provenance:'external_unverified',verified:true,suppressed:false,contactReview:false,threadStop:null,capturedDecision:null};
+ assert.equal(draftGate(c),'');
+ assert.match(draftGate({...c,verified:false,provenance:'internal_or_form'}),/staff member or automation/);
+ assert.match(draftGate({...c,verified:false,provenance:'provider_notice'}),/not verified guest authorship/);
+ assert.match(draftGate({...c,suppressed:true}),/Do not follow up/);
+ assert.match(draftGate({...c,contactReview:true}),/Review the contact preferences/);
+ assert.match(draftGate({...c,threadStop:'Staff replied'}),/later reply/);
+ assert.match(draftGate({...c,side:'Sent'}),/reply is already recorded/);
+});
+test('Graph shadow and preview writes fail before even requesting a token or transport',async()=>{
+ const original=globalThis.fetch,mode=process.env.HORSEHEAD_SEND_MODE,vercel=process.env.VERCEL_ENV;
+ let calls=0;globalThis.fetch=async()=>{calls++;throw Error('Unexpected external network');};
+ try {
+  process.env.VERCEL_ENV='production';process.env.HORSEHEAD_SEND_MODE='shadow';
+  await assert.rejects(createDraft('guest@example.invalid','Fixture','Fixture'),/disabled in shadow mode/);
+  await assert.rejects(sendDraft('example'),/disabled in shadow mode/);
+  await assert.rejects(projectTour({id:'example',starts_at:new Date(),ends_at:new Date()}),/disabled in shadow mode/);
+  await assert.rejects(removeTour('example'),/disabled in shadow mode/);
+  process.env.VERCEL_ENV='preview';process.env.HORSEHEAD_SEND_MODE='live';
+  await assert.rejects(createDraft('guest@example.invalid','Fixture','Fixture'),/disabled in preview/);
+  assert.equal(calls,0);
+ } finally {globalThis.fetch=original;if(mode===undefined)delete process.env.HORSEHEAD_SEND_MODE;else process.env.HORSEHEAD_SEND_MODE=mode;if(vercel===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=vercel;}
+});

@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock, type Transaction } from './db';
 import { busyTimes, calendarConfigured } from './graph';
+import { explicitOptOut,newestInquiry,suspectOptOut } from './inquiry-guide';
 import { sameSecret } from './access';
 import type { Source } from './intake';
 import { registerSmsOptIn } from './sms';
@@ -45,12 +46,13 @@ export async function recordInquiry(input: {
       on conflict (external_id) do nothing returning id`;
     if (!message) return false;
     if(input.smsOptInPhone && input.source==='website') await registerSmsOptIn(tx,input.smsOptInPhone,lead.id);
-    const optOut = /^(?:stop|unsubscribe|remove me|please unsubscribe)(?:[.!\s]|$)/i.test(input.body.trim());
+    const optOut = explicitOptOut(newestInquiry(input.body));
+    const preferenceReview = !optOut && suspectOptOut(input.body);
     const [version] = await tx<{ touch_version: number }[]>`
       update venue_leads set touch_version = touch_version + 1, opted_out = opted_out or ${optOut}
       where id = ${lead.id} returning touch_version`;
-    await activity(tx, lead.id, optOut ? 'opt_out' : 'inquiry_received', { source: input.source, messageId: message.id });
-    if (!optOut && !lead.opted_out) {
+    await activity(tx, lead.id, optOut ? 'opt_out' : preferenceReview ? 'contact_preference_review' : 'inquiry_received', { source: input.source, messageId: message.id });
+    if (!optOut && !preferenceReview && !lead.opted_out) {
       await enqueue(tx, 'reply:' + message.id, 'respond', lead.id, { messageId: message.id, version: version.touch_version });
     }
     return true;
@@ -87,7 +89,7 @@ async function availableTours(tx: Transaction | ReturnType<typeof database>, day
           and tstzrange(t.starts_at,t.ends_at,'[)') && tstzrange(s.starts_at,s.ends_at,'[)'))
       ) < s.capacity
       and not exists (select 1 from venue_event_windows w
-        where 'tour' = any(w.resources)
+        where ('tour' = any(w.resources) or (not w.public_listing and w.resources && array['ceremony','reception','deck','bridal']::text[]))
         and (w.state = 'booked' or (w.state = 'held' and w.expires_at > now()))
         and tstzrange(w.starts_at,w.ends_at,'[)') && tstzrange(s.starts_at,s.ends_at,'[)'))
     ${process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'?tx`and not exists(select 1 from pms_private.rehearsal_block b where b.resource_id='event-venue' and b.released_at is null and b.arrival::timestamp at time zone 'America/Chicago'<s.ends_at and b.departure::timestamp at time zone 'America/Chicago'>s.starts_at)`:tx``}

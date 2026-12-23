@@ -1,0 +1,25 @@
+name: CRM source reconciliation
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test source linkage and repeatability
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: fixture
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f tests/crm-source-linkage-fixture.sql -f docs/sql/crm-source-linkage.sql -f docs/sql/crm-source-linkage.sql -f tests/crm-source-linkage.sql

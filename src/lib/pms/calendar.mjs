@@ -26,6 +26,16 @@ export function pinnedCalendarReadAllowed(env=process.env) {
      &&env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false'&&!!env.DATABASE_URL&&(env.HORSEHEAD_STAFF_SECRET?.length||0)>=32;
 }
 
+// Owner configuration is available only for direct OTA imports in the
+// isolated production staff desk, or for the existing approved preview.
+// A form alone never provisions a connection; each URL requires an explicit
+// verified-resource submission, and Hostaway is always import-only.
+export function channelSourceEditAllowed(provider,env=process.env) {
+ if(!['Airbnb','Vrbo','Find A Place'].includes(provider))return false;
+ if(env.VERCEL_ENV==='preview')return pinnedCalendarReadAllowed(env);
+ return ['Airbnb','Vrbo'].includes(provider)&&pinnedCalendarReadAllowed(env);
+}
+
 // Hostaway is the same source as the historical native snapshot, not a second
 // reservation. Keep the live full source in the ledger, but only display
 // its uncovered nights as additional blocks. Never remove a historical block
