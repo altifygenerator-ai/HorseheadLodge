@@ -48,6 +48,8 @@ async function main(){
   await pause(500);
  }
  assert.ok(ready,'Next.js test server failed to start');
+ assert.equal((await request('/book-cabin')).status,404);
+ for(const route of ['quote','checkout','receipt','run'])assert.equal((await request('/api/native-cabin/'+route,{method:'POST'})).status,404);
  assert.equal((await stripePost(stripe,false)).status,401);
  assert.equal((await stripePost(stripe,true,Math.floor(Date.now()/1000)-600)).status,401);
  assert.equal((await stripePost({...stripe,livemode:true})).status,403);

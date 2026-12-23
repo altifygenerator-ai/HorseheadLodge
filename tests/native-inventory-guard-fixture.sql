@@ -1,5 +1,5 @@
 -- Disposable-only minimal interfaces for production supplemental inventory.
-create role horsehead_runtime;
+do $$begin if not exists(select from pg_roles where rolname='horsehead_runtime') then create role horsehead_runtime; end if;end$$;
 create table pms_private.lodge_busy(resource_id text,provider text,uid text,first_day date,last_day date);
 create table pms_private.lodge_feeds(resource_id text,provider text,url text,checked_at timestamptz,problem boolean not null default false);
 create table pms_private.desk_closed(resource_id text,arrival date,departure date);
