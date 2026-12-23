@@ -1,8 +1,9 @@
 import {database,inventoryLock} from '@/lib/venue/db';
 import {parseCalendar,validFeed} from './feed';
+import {pinnedCalendarReadAllowed} from './calendar.mjs';
 export const allowed=()=>process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration';
 export async function refresh(resource:string,provider:string,url:string,replace=false){
- if(!allowed())throw Error('Preview only');
+ if(replace?!allowed():!pinnedCalendarReadAllowed())throw Error('Calendar refresh unavailable');
  const sql=database();
  try{
  const r=await fetch(validFeed(provider,url),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
@@ -28,7 +29,7 @@ export async function refresh(resource:string,provider:string,url:string,replace
  }
 }
 export async function pullDue(){
- if(!allowed())return;
+ if(!pinnedCalendarReadAllowed())return;
  const feeds=await database()`select resource_id,provider,url from pms_private.lodge_feeds where url is not null and (attempted_at is null or attempted_at<now()-interval '12 minutes') order by attempted_at nulls first limit 24`;
  for(let i=0;i<feeds.length;i+=6)await Promise.allSettled(feeds.slice(i,i+6).map(f=>refresh(f.resource_id,f.provider,f.url)));
 }

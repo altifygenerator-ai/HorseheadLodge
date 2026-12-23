@@ -1,7 +1,7 @@
 import {newestInquiry,reviewReason} from './inquiry-guide';
 import { randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock } from './db';
-import { archivedReplies, calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, previewLeadFolders, projectTour, removeTour, sendDraft } from './graph';
+import { archivedReplies, calendarConfigured, createDraft, draftStillPending, graphConfigured, inbox, previewLeadFolders, projectTour, removeTour, sendDraft, OutlookScopeReviewError } from './graph';
 import { bookTour, BookingConflict, changeTourStatus, emailValid, readOffer, recordInquiry, tourTime, uuidValid } from './operations';
 import { composeReply, screen } from './concierge';
 import { identifyFolderMail, identifyMail } from './intake';
@@ -37,7 +37,11 @@ export async function pollMailbox(origin:'manual'|'scheduler'='manual') {
       on conflict(key) do update set status=excluded.status,checked_at=now()`;
     let folders:Awaited<ReturnType<typeof previewLeadFolders>>;
     try{folders=await previewLeadFolders();}
-    catch{await health('outlook_poll_last','scope_or_folder_review');throw Error('Outlook scope or folder review required.');}
+    catch(error){
+      await health('outlook_poll_scope_diagnostic',error instanceof OutlookScopeReviewError?error.diagnostic:'metadata_unavailable');
+      await health('outlook_poll_last','scope_or_folder_review');throw Error('Outlook scope or folder review required.');
+    }
+    await health('outlook_poll_scope_diagnostic','verified');
     const [run]=await database()`insert into pms_private.outlook_run(origin) values(${origin}) returning id`;
     try{
     const results=await Promise.allSettled(folders.map(async f=>{

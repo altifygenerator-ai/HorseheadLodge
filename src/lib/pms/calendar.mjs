@@ -15,3 +15,13 @@ export function span(day,view){
 export function validBlock(start,end,ids){
  return validDay(start)&&validDay(end)&&start<end&&end<=step(start,31)&&Array.isArray(ids)&&ids.length>0&&ids.length<=7&&new Set(ids).size===ids.length&&ids.every(id=>typeof id==='string'&&/^[a-z0-9-]{1,50}$/.test(id));
 }
+
+// Existing pinned external feeds may be refreshed into the private PMS in the
+// isolated production staff desk. Editing source URLs stays preview-only.
+export function pinnedCalendarReadAllowed(env=process.env) {
+ return env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'
+  || env.VERCEL_ENV==='production'&&env.VERCEL_GIT_COMMIT_REF==='main'&&env.HHL_STAFF_DESK==='true'
+     &&env.HORSEHEAD_SEND_MODE==='shadow'&&env.HORSEHEAD_SMS_MODE==='shadow'
+     &&env.NEXT_PUBLIC_SITE_LIVE==='false'&&env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false'
+     &&env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false'&&!!env.DATABASE_URL&&(env.HORSEHEAD_STAFF_SECRET?.length||0)>=32;
+}

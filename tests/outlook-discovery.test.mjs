@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {GraphError, discoverOutlookMetadata, outlookDiscoveryEnabled, outlookDiscoveryBlockers, resolveApprovedLeadFolders, probeOutlookLeadSources, approvedPreviewSelection, parsePreviewSelection} from '../src/lib/venue/graph.ts';
+import {GraphError, discoverOutlookMetadata, outlookDiscoveryEnabled, outlookDiscoveryBlockers, resolveApprovedLeadFolders, probeOutlookLeadSources, approvedPreviewSelection, parsePreviewSelection, outlookScopeDiagnostic} from '../src/lib/venue/graph.ts';
 import {identifyMail,identifyFolderMail} from '../src/lib/venue/intake.ts';
 const env={
  VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'feature/horsehead-staging-integration',
@@ -176,4 +176,50 @@ test('cannot derive a selection from ambiguous default, incomplete metadata or s
  assert.equal(approvedPreviewSelection({...metadata,mail:{...metadata.mail,truncated:true}},scoped),null);
  assert.equal(approvedPreviewSelection(metadata,{...scoped,VERCEL_ENV:'production'}),null);
  assert.equal(parsePreviewSelection({folders:{eventective:'a',website:'a',weddingpro:'b'},calendarId:'c'}),null);
+});
+
+
+test('scheduler scope diagnostics are specific, redacted and cannot authorize intake',()=>{
+ const metadata=fixtureMetadata();
+ metadata.mailOutside='unexpected_access';
+ metadata.calendars.status='graph_http_401';
+ const diagnostic=outlookScopeDiagnostic(metadata,null,scoped);
+ assert.match(diagnostic,/mail_scope=unexpected_access/);
+ assert.match(diagnostic,/calendar=graph_http_401/);
+ assert.match(diagnostic,/ready=false/);
+ metadata.mail.status='sensitive-token@example.test';
+ assert.match(outlookScopeDiagnostic(metadata,null,scoped),/mail=unknown/);
+ assert.ok(!outlookScopeDiagnostic(metadata,null,scoped).includes('sensitive-token'));
+ assert.equal(resolveApprovedLeadFolders(metadata,scoped).ready,false);
+});
+
+// Synthetic, de-identified variants of recurrent archived inquiry themes.
+// These test deterministic review/draft policy, not model training or delivery.
+import {newestInquiry,reviewReason,draftCopy} from '../src/lib/venue/inquiry-guide.ts';
+import {review as reviewShadow} from '../src/lib/venue/shadow-review.ts';
+import {renderLodgeMail,subjects} from '../src/lib/venue/lodge-mail.ts';
+test('historical inquiry themes: date, guest count, pricing and exceptions stay in review',()=>{
+ const seed=[{topic:'pricing',answer:'Approved starting price.'},{topic:'capacity',answer:'Approved capacity.'}];
+ const reply=draftCopy('We are planning our wedding on 2027-06-05 for 120 guests.', ['availability','pricing','capacity'],seed,true);
+ assert.match(reply,/confirm availability and pricing/);assert.doesNotMatch(reply,/Approved starting price/);assert.doesNotMatch(reply,/your preferred dates|an approximate guest count/);
+ assert.match(reviewReason('Please cancel our contract and refund the deposit.'),/Personal review/);
+ assert.match(reviewReason('We already booked another venue; do not contact us.'),/Do not follow up/);
+ assert.equal(newestInquiry('Could we visit on Saturday?\nOn Fri, someone wrote:\nPrevious message about a refund.'),'Could we visit on Saturday?');
+ for(const [subject,body,address,automatic,topics,decision] of [
+ ['Wedding inquiry','Do you have dates?','fixture@example.test',false,['availability'],'Verify details with staff'],
+ ['Wedding inquiry','Information only','',false,[],'Check sender in Outlook'],
+ ['Wedding inquiry','Please remove me.','fixture@example.test',false,[],'Suppress contact'],
+ ['Wedding inquiry','Tour information','fixture@example.test',true,['tours'],'Check sender in Outlook'],
+ ['Re: Wedding inquiry','Can we pay?','fixture@example.test',false,['pricing'],'Staff follow-up']
+ ]) {const r=reviewShadow(subject,body,address,1,automatic,topics);assert.equal(r.decision,decision);assert.equal(r.draft,null);}
+});
+test('all lodge mail templates render safe branded HTML and plain text without sending',()=>{
+ for(const kind of Object.keys(subjects)){
+  const r=renderLodgeMail(kind,'Fixture text <script>alert(1)</script> & details.');
+  assert.match(r.subject,/Horsehead Lake Lodge/);assert.match(r.html,/Horsehead Lake Lodge/);assert.match(r.text,/Horsehead Lake Lodge/);
+  assert.doesNotMatch(r.html,/<script>/i);assert.match(r.html,/&lt;script&gt;/);assert.doesNotMatch(r.html,/\{\{|\}\}/);
+ }
+ const guest=renderLodgeMail('inquiry','Thanks for reaching out.');assert.doesNotMatch(guest.html,/Set up staff login/);
+ const invite=renderLodgeMail('invite','Fixture invitation.');assert.match(invite.html,/Set up staff login/);
+ assert.throws(()=>renderLodgeMail('invoice','{{missing}}'));
 });

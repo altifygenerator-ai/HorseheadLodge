@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createHmac,randomUUID} from 'node:crypto';
 import {database} from '../src/lib/venue/db';
 import {bookTour,changeTourStatus,recordInquiry,tourAvailability,eventAvailability} from '../src/lib/venue/operations';
@@ -21,6 +22,7 @@ globalThis.fetch=async()=>{throw Error('Unexpected network call in integration t
 async function main(){
  const [count]=await sql`select (select count(*) from venue_leads)+(select count(*) from venue_legacy_leads)+(select count(*) from venue_tours) as n`;
  assert.equal(Number(count.n),0,'Test database must be empty');
+ await sql.unsafe(readFileSync('tests/outlook-fixture.sql','utf8')).simple();
  // Legacy event windows are archival, even if they look like open dates.
  await sql`insert into venue_event_windows(label,starts_at,ends_at,resources,price_cents,state)
  values('Synthetic legacy offer','2031-06-01 08:00-05','2031-06-01 18:00-05',array['ceremony'],123456,'open')`;
@@ -116,22 +118,37 @@ async function main(){
  const message=(id:string,sender:string,subject:string)=>({id,receivedDateTime:mailAt,subject,
   from:{emailAddress:{address:sender+'@example.test'}},
   replyTo:[{emailAddress:{address:id+'@example.test'}}],body:{content:'Tour please'}});
- let websiteFails=true;
+ let websiteFails=true, scopeDenied=true;
  globalThis.fetch=async(input,opts)=>{
   const u=new URL(String(input));if(u.hostname==='login.microsoftonline.com')return Response.json({access_token:'fixture',expires_in:3600});
   assert.equal(opts?.method,'GET');
   const path=decodeURIComponent(u.pathname);
   if(path.includes('scott@'))return new Response(null,{status:403});
+  if(scopeDenied&&path.endsWith('/mailFolders'))return new Response(null,{status:401});
   if(path.endsWith('/calendars'))return Response.json({value:[{id:'cal',name:'Calendar',isDefaultCalendar:true}]});
   if(path.endsWith('/mailFolders'))return Response.json({value:[{id:'root',displayName:'Inbox',childFolderCount:3}]});
   if(path.endsWith('/childFolders'))return Response.json({value:[
    {id:'ev',displayName:'Eventective',childFolderCount:0},{id:'web',displayName:'WebSite Leads',childFolderCount:0},
    {id:'wp',displayName:'Wedding Pro',childFolderCount:0}]});
-  if(path.endsWith('/ev/messages'))return Response.json({value:[message('multi-ev','eventective','Inquiry')]});
-  if(path.endsWith('/wp/messages'))return Response.json({value:[message('multi-wp','weddingpro','Inquiry'),message('multi-review','unknown','Inquiry')]});
-  if(path.endsWith('/web/messages'))return websiteFails?new Response(null,{status:503}):Response.json({value:[message('multi-web','web','New Contact from Horseheadlakelodge')]});
+  if(path.endsWith('/calendarView'))return Response.json({value:[]});
+  if(path.endsWith('/sentitems/messages')||path.endsWith('/inbox/messages'))return Response.json({value:[]});
+  if(/\/messages\/multi-/.test(path))return Response.json({conversationId:'fixture-thread-'+path.split('/').pop()});
+  const filter=u.searchParams.get('$filter')||'';
+  const after=filter.match(/receivedDateTime ge ([^ ]+)/)?.[1];
+  const before=filter.match(/receivedDateTime lt ([^ ]+)/)?.[1];
+  const included=(!after||Date.parse(mailAt)>=Date.parse(after))&&(!before||Date.parse(mailAt)<Date.parse(before));
+  const filtered=(items:ReturnType<typeof message>[])=>Response.json({value:included?items:[]});
+  if(path.endsWith('/ev/messages'))return filtered([message('multi-ev','eventective','Inquiry')]);
+  if(path.endsWith('/wp/messages'))return filtered([message('multi-wp','weddingpro','Inquiry'),message('multi-review','unknown','Inquiry')]);
+  if(path.endsWith('/web/messages'))return websiteFails?new Response(null,{status:503}):filtered([message('multi-web','web','New Contact from Horseheadlakelodge')]);
   throw Error('Unexpected Graph request');
  };
+ await assert.rejects(pollMailbox,/scope or folder review required/);
+ const [scope]=await sql`select status from venue_integration_health where key='outlook_poll_scope_diagnostic'`;
+ assert.match(scope.status,/mail=graph_http_401/);assert.match(scope.status,/ready=false/);
+ const [blocked]=await sql`select (select count(*) from pms_private.outlook_capture)+(select count(*) from pms_private.outlook_run)+(select count(*) from venue_state where key like 'inbox_cursor:%') as n`;
+ assert.equal(Number(blocked.n),0);
+ scopeDenied=false;
  await assert.rejects(pollMailbox,/folders need review/);
  const cursors=await sql`select key from venue_state where key like 'inbox_cursor:%' order by key`;
  assert.deepEqual(cursors.map(r=>r.key),['inbox_cursor:eventective:ev','inbox_cursor:weddingpro:wp']);
@@ -140,13 +157,15 @@ async function main(){
  assert.equal(await pollMailbox(),0);
  const allCursors=await sql`select key from venue_state where key like 'inbox_cursor:%' order by key`;
  assert.deepEqual(allCursors.map(r=>r.key),['inbox_cursor:eventective:ev','inbox_cursor:website:web','inbox_cursor:weddingpro:wp']);
- const imported=await sql`select source from venue_messages where external_id like 'outlook:multi-%' order by source`;
- assert.deepEqual(imported.map(r=>r.source),['eventective','website','weddingwire']);
- const [reviewed]=await sql`select count(*) as n from venue_receipts where event_id='outlook:multi-review'`;
- assert.equal(Number(reviewed.n),1);
- const [reviewJobs]=await sql`select count(*) as n from venue_jobs where job_key='sender-review:multi-review'`;
- assert.equal(Number(reviewJobs.n),1);
- console.log('PASS three-folder Outlook shadow intake, failed folder cursor preserved, duplicate replay suppressed, unknown sender review');
+ const captures=await sql`select external_id,source,decision,draft from pms_private.outlook_capture order by external_id`;
+ assert.deepEqual(captures.map(r=>r.external_id),['multi-ev','multi-review','multi-web','multi-wp']);
+ assert.equal(captures.find(r=>r.external_id==='multi-review')?.decision,'Check sender in Outlook');
+ assert.equal(captures.find(r=>r.external_id==='multi-review')?.draft,null);
+ const [archive]=await sql`select count(*) as n,count(*) filter(where outbound_allowed) as outbound from pms_private.outlook_history where message_id like 'multi-%'`;
+ assert.equal(Number(archive.n),4);assert.equal(Number(archive.outbound),0);
+ const [liveWrites]=await sql`select (select count(*) from venue_messages where external_id like 'outlook:multi-%') +(select count(*) from venue_jobs where job_key like 'sender-review:multi-%') as n`;
+ assert.equal(Number(liveWrites.n),0);
+ console.log('PASS three-folder Outlook shadow intake, failed folder cursor preserved, duplicate replay suppressed, unknown sender review and no live messages/jobs');
 
 }
 main().finally(async()=>{globalThis.fetch=originalFetch;await sql.end();}).catch(err=>{console.error(err);process.exitCode=1;});
