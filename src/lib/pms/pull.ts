@@ -1,9 +1,11 @@
 import {database,inventoryLock} from '@/lib/venue/db';
-import {parseCalendar,validFeed} from './feed';
+import {parseCalendar,validFeed,transitionProvider} from './feed';
 import {pinnedCalendarReadAllowed} from './calendar.mjs';
 export const allowed=()=>process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration';
 export async function refresh(resource:string,provider:string,url:string,replace=false){
- if(replace?!allowed():!pinnedCalendarReadAllowed())throw Error('Calendar refresh unavailable');
+ // Transition source is provisioned only from previously verified pinned Hostaway feeds.
+ // It cannot be changed by the ordinary owner URL form or sent to Hostaway.
+ if(replace?(provider===transitionProvider||!allowed()):!pinnedCalendarReadAllowed())throw Error('Calendar refresh unavailable');
  const sql=database();
  try{
  const r=await fetch(validFeed(provider,url),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});

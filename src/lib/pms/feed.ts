@@ -1,9 +1,11 @@
 import {createHash} from 'node:crypto';
-export const providers=['Airbnb','Vrbo','Find A Place'];
+export const transitionProvider='Hostaway';
+export const providers=['Airbnb','Vrbo','Find A Place',transitionProvider];
 export function validFeed(provider:string,input:string){
  const targets:Record<string,string[]>={
  Airbnb:['airbnb.com','www.airbnb.com'],Vrbo:['www.vrbo.com','vrbo.com','www.homeaway.com','ical.vrbo.com','www.vrbo.com.au'],
- 'Find A Place':['findaplacebooking.com','www.findaplacebooking.com']};
+ 'Find A Place':['findaplacebooking.com','www.findaplacebooking.com'],
+ Hostaway:['ical.hostaway.com']};
  const url=new URL(input);
  if(url.protocol!=='https:'||!targets[provider]?.includes(url.hostname)||url.username||url.password||url.port||url.hash||!/(ical|\.ics|calendar)/i.test(url.pathname)||input.length>2048)throw Error('Invalid calendar address');
  return url;

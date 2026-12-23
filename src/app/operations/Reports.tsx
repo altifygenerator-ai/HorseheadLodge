@@ -24,7 +24,9 @@ export default function Reports({stays,bills,stamp,blocks}:{blocks:Row[];stays:R
  const relevant=blocks.filter(b=>b.unit===k&&b.a<end&&b.b>from);
  for(let n=Date.parse(from);n<Date.parse(end);n+=86400000){
  if(nights.has(k+n))continue;
- const matches=relevant.filter(b=>Date.parse(b.a)<=n&&Date.parse(b.b)>n);
+ const allMatches=relevant.filter(b=>Date.parse(b.a)<=n&&Date.parse(b.b)>n);
+ const independent=allMatches.filter(b=>b.reason!=='Hostaway current block');
+ const matches=independent.length?independent:allMatches.slice(0,1);
  const index=['Wedding package','Complimentary stay','Owner use','Maintenance'].indexOf(matches[0]?.reason);
  other[!matches.length?5:matches.length===1&&index>=0?index:4]++;
  }
@@ -43,7 +45,7 @@ export default function Reports({stays,bills,stamp,blocks}:{blocks:Row[];stays:R
  <label>From<input type="date" value={from} onChange={e=>F(e.target.value)}/></label><label>Through<input type="date" value={to} onChange={e=>T(e.target.value)}/></label>
  {!accounting&&<label>Property<select value={unit} onChange={e=>U(e.target.value)}><option value="">All properties</option>{Array.from(new Set(stays.map(s=>s.unit))).sort().map(x=><option key={x}>{x}</option>)}</select></label>}
  <label>Guest or customer<input type="search" value={guest} onChange={e=>G(e.target.value)}/></label><button disabled={!valid} onClick={download}>Export CSV</button><button disabled={!valid} onClick={()=>window.print()}>Print</button></div>
- {!valid?<p role="alert">Choose a date range of up to 731 days.</p>:<><h2>{view} · {from} – {to}</h2><p>Generated {stamp} CT · {accounting?'QuickBooks import by due date. Invoiced totals are not receipts.':'December 18 Hostaway snapshot. Booked share uses all calendar nights. Reservations take precedence over closures. Wedding and complimentary nights add no separate revenue. Holds and pauses count as blocks. Unverified nights are not confirmed availability. Clear the guest filter for closure counts.'}</p>
+ {!valid?<p role="alert">Choose a date range of up to 731 days.</p>:<><h2>{view} · {from} – {to}</h2><p>Generated {stamp} CT · {accounting?'QuickBooks import by due date. Invoiced totals are not receipts.':'December 18 Hostaway reservation snapshot supplemented by current channel blocks. Booked share uses all calendar nights. Reservations take precedence over closures. Wedding and complimentary nights add no separate revenue. Holds and pauses count as blocks. Unverified nights are not confirmed availability. Clear the guest filter for closure counts.'}</p>
  <strong>{total}</strong>{guest&&<p>Filtered by {guest}</p>}{!accounting&&unit&&<p>Property · {unit}</p>}
  <div className="ledger"><table><thead><tr>{head.map((h,i)=><th key={h} aria-sort={i===sort?desc?'descending':'ascending':'none'}><button onClick={()=>{S(i);D(i===sort?!desc:false)}}>{h}{sort===i?desc?' ↓':' ↑':''}</button></th>)}</tr></thead><tbody>{data.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{accounting&&j>=3?usd(Number(v)):v}</td>)}</tr>)}</tbody></table></div>
  {!data.length&&<p>No matching records for this period.</p>}</>}</section>

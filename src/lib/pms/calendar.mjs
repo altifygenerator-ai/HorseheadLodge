@@ -25,3 +25,22 @@ export function pinnedCalendarReadAllowed(env=process.env) {
      &&env.NEXT_PUBLIC_SITE_LIVE==='false'&&env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false'
      &&env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false'&&!!env.DATABASE_URL&&(env.HORSEHEAD_STAFF_SECRET?.length||0)>=32;
 }
+
+// Hostaway is the same source as the historical native snapshot, not a second
+// reservation. Keep the live full source in the ledger, but only display
+// its uncovered nights as additional blocks. Never remove a historical block
+// merely because it disappeared from an external feed.
+export function transitionOverlay(rows,known,start,end){
+ if(!validDay(start)||!validDay(end)||end<=start||end>step(start,32))throw Error('Invalid overlay period');
+ const units=[...new Set(rows.map(r=>r.resource_id))];const output=[];
+ for(const resource_id of units){
+  const src=rows.filter(r=>r.resource_id===resource_id),prior=known.filter(r=>r.resource_id===resource_id);
+  let first=null;
+  for(let d=start;d<=end;d=step(d,1)){
+   const covered=d<end&&src.some(r=>r.first_day<=d&&d<r.last_day)&&!prior.some(r=>r.first_day<=d&&d<r.last_day);
+   if(covered&&!first)first=d;
+   else if(!covered&&first){output.push({resource_id,first_day:first,last_day:d,status:'Hostaway'});first=null;}
+  }
+ }
+ return output;
+}

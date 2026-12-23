@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {currentStaff} from '@/lib/venue/access';
 import {database} from '@/lib/venue/db';
 import {publishedCalendar} from '@/lib/venue/published-calendar';
-import {span,step,validDay} from '@/lib/pms/calendar.mjs';
+import {span,step,validDay,transitionOverlay} from '@/lib/pms/calendar.mjs';
 import {changeBlock} from './actions';
 import styles from './schedule.module.css';
 
@@ -22,7 +22,10 @@ async function loadCalendar(start:string,end:string){
  const held=await sql<Row[]>`select batch,party from pms_private.rehearsal_block where released_at is null and party is not null and arrival<${end}::date and departure>${start}::date`;
  for(const entry of data.entries){const hold=held.find(h=>h.batch===entry.batch);if(hold){entry.status='Wedding hold';entry.party=hold.party}}
  const closures=await sql<Row[]>`select resource_id,arrival::text first_day,coalesce(departure,'2099-12-31'::date)::text last_day,case when departure is null then 'Paused' else reason end status,detail as description from pms_private.desk_closed where arrival<${end}::date and (departure is null or departure>${start}::date)`;
- data.entries.push(...external,...closures);
+ const transition=external.filter(r=>r.status==='Hostaway');
+ const independent=external.filter(r=>r.status!=='Hostaway');
+ const supplemental=transitionOverlay(transition,[...data.entries,...data.imported,...closures],start,end);
+ data.entries.push(...independent,...supplemental,...closures);
  return data;
 }
 export default async function Calendar({searchParams}:{searchParams:Promise<{day?:string;view?:string;result?:string}>}){
@@ -49,7 +52,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  return <section className={styles.wrap}>
 
  <h1>Lodge calendar</h1><a href="/operations/availability">Manage cabin restrictions</a> · {user.role==="owner"&&<Link href="/operations/channels">Calendar connections</Link>}
- <p className={styles.note}><strong>Preview · December 18, 2026 import.</strong> Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
+ <p className={styles.note}><strong>Preview · December 18, 2026 import.</strong> Updated Hostaway and channel blocks supplement the historical snapshot. Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
  {q.result&&Object.hasOwn(notices,q.result)&&<p role="status">{notices[q.result]}</p>}
  <div className={styles.bar}>
  <Link href={link(prev,view)} aria-label="Previous period">‹</Link>
@@ -71,7 +74,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  <tbody>{days.map(d=><tr key={d} aria-current={d===today?'date':undefined}>
  <th scope="row"><Link href={link(d,'day')}>{fmt(d)}</Link></th>
  {units.map(u=>{const hits=[...entries,...imported].filter(e=>e.resource_id===u.id&&e.first_day<=d&&e.last_day>d);
- const stay=hits.find(e=>e.status.startsWith('Stay #'));return <td key={u.id} data-kind={hits.length>1?'review':stay?'stay':hits.length?'block':'empty'}>{hits.length>1?'Review':stay?<Link href={'/operations/stays?ref='+encodeURIComponent(stay.status.slice(6))}>{stay.first_day===d?'Arrival':'Booked'}</Link>:hits.length?(['Airbnb','Vrbo','Find A Place','Wedding hold'].includes(hits[0].status)?hits[0].status:'Blocked'):'—'}</td>})}
+ const stay=hits.find(e=>e.status.startsWith('Stay #'));return <td key={u.id} data-kind={hits.length>1?'review':stay?'stay':hits.length?'block':'empty'}>{hits.length>1?'Review':stay?<Link href={'/operations/stays?ref='+encodeURIComponent(stay.status.slice(6))}>{stay.first_day===d?'Arrival':'Booked'}</Link>:hits.length?(['Airbnb','Vrbo','Find A Place','Hostaway','Wedding hold'].includes(hits[0].status)?hits[0].status:'Blocked'):'—'}</td>})}
  </tr>)}</tbody></table></div>
  <p>— Unverified · Departure day is excluded. Select a date for a single night.</p>
  </details><h2>Venue events and tours</h2>
