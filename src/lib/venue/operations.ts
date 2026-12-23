@@ -89,7 +89,7 @@ async function availableTours(tx: Transaction | ReturnType<typeof database>, day
           and tstzrange(t.starts_at,t.ends_at,'[)') && tstzrange(s.starts_at,s.ends_at,'[)'))
       ) < s.capacity
       and not exists (select 1 from venue_event_windows w
-        where 'tour' = any(w.resources)
+        where ('tour' = any(w.resources) or (not w.public_listing and w.resources && array['ceremony','reception','deck','bridal']::text[]))
         and (w.state = 'booked' or (w.state = 'held' and w.expires_at > now()))
         and tstzrange(w.starts_at,w.ends_at,'[)') && tstzrange(s.starts_at,s.ends_at,'[)'))
     ${process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'?tx`and not exists(select 1 from pms_private.rehearsal_block b where b.resource_id='event-venue' and b.released_at is null and b.arrival::timestamp at time zone 'America/Chicago'<s.ends_at and b.departure::timestamp at time zone 'America/Chicago'>s.starts_at)`:tx``}

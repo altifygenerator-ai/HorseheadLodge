@@ -15,19 +15,29 @@ async function save(form:FormData){
  'use server';
  const user=await access(),field=(k:string)=>String(form.get(k)||'').trim();
  const a=field('start'),b=field('end'),name=field('label'),price=field('price'),ids=Array.from(new Set(form.getAll('space').map(String))).sort();
- const hours=Number(field('holdHours')||0);
+ const hours=Number(field('holdHours')||0),release=field('release');
  const valid=(v:string)=>validDay(v.slice(0,10))&&/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
  let result='invalid';
  try{
  result=await database().begin(async tx=>{
  await inventoryLock(tx);
+ if(release){
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(release))return 'invalid';
+  const [held]=await tx`select id from venue_event_windows w where w.id=${release}::uuid and w.state='held' and not w.public_listing and w.expires_at>now() and (${user.role==='owner'} or exists(select 1 from venue_staff_audit a where a.actor=${user.email} and a.action='Private venue hold '||w.id::text)) for update`;
+  if(!held)return 'invalid';
+  const [linked]=await tx`select 1 from pms_private.desk_closed where wedding=${release}::uuid limit 1`;
+  if(linked)return 'release_cabins';
+  await tx`update venue_event_windows set state='open',expires_at=null,updated_at=now() where id=${release}::uuid`;
+  await tx`insert into venue_staff_audit(actor,action) values(${user.email},'Private venue hold released '||${release})`;
+  return 'released';
+ }
  if(![0,24,48].includes(hours)||(hours>0&&(field('holdVerified')!=='yes'||ids.some(id=>!['ceremony','reception','deck','bridal'].includes(id)))))return 'invalid';
  if(!valid(a)||!valid(b)||b<=a||!name||name.length>80||!ids.length||!ids.includes('ceremony')||!/^\d{1,6}(\.\d{1,2})?$/.test(price)||Number(price)<=0||field('verified')!=='yes')return 'invalid';
  const choices=await tx`select id from venue_resources where id in ${tx(ids)} and id<>'tour'`;
  if(choices.length!==ids.length)return 'invalid';
  const [slot]=await tx`select ${a}::timestamp at time zone 'America/Chicago' as first,${b}::timestamp at time zone 'America/Chicago' as last`;
  if(slot.first<=new Date()||slot.last<=slot.first)return 'invalid';
- const [match]=await tx`select 1 from venue_event_windows where starts_at<${slot.last} and ends_at>${slot.first} and (state<>'held' or expires_at>now()) limit 1`;
+ const [match]=await tx`select 1 from venue_event_windows where starts_at<${slot.last} and ends_at>${slot.first} and (state in ('booked','closed') or (state='held' and expires_at>now()) or (${hours}::int=0 and state='open')) limit 1`;
  if(match)return 'overlap';
  if(hours){
   const [busy]=await tx`select (
@@ -45,13 +55,15 @@ async function save(form:FormData){
  redirect('/operations/windows?result='+result)
 }
 export default async function Windows({searchParams}:{searchParams:Promise<{result?:string;rate?:string}>}){
- await access();
+ const user=await access();
  const {result,rate}=await searchParams,sql=database();
  const dates=upcomingPublishedWindows(),selected=dates.find(d=>d.start+'/'+d.end===rate);
  const spaces=await sql`select id,label from venue_resources where id<>'tour' order by label`;
+ const holds=await sql`select w.id,w.label,to_char(w.starts_at at time zone 'America/Chicago','Mon DD, YYYY HH24:MI') starts,to_char(w.expires_at at time zone 'America/Chicago','Mon DD, YYYY HH24:MI') expiry,(${user.role==='owner'} or exists(select 1 from venue_staff_audit a where a.actor=${user.email} and a.action='Private venue hold '||w.id::text)) can_release from venue_event_windows w where w.state='held' and not w.public_listing and w.expires_at>now() order by w.starts_at`;
  return <section><h1>Wedding date offers and holds</h1><a href="/operations?tab=events#events">Review date windows</a> · <a href="/event-availability">Guest view</a> · <a href="/operations/availability">Allocate cabin nights</a>
  <p>Private pricing worksheet and temporary venue holds. A private offer does not reserve any space. A temporary venue hold protects the selected event dates inside the PMS only, and expires automatically. Neither option publishes availability, sends a message or charges anyone.</p>
- {result&&<p role="status">{result==='held'?'Private venue hold saved. Allocate the lodging nights separately using the linked hold.':result==='saved'?'Private window saved. Confirm inventory before publishing.':result==='overlap'?'An event window overlaps these dates. Review existing windows.':result==='invalid'?'Verify the dates, price and venue spaces. For a temporary hold, check the live Outlook calendar and choose only venue spaces; allocate lodging separately.':'Could not save this window. Review the event list before retrying.'}</p>}
+ {result&&<p role="status">{result==='released'?'Private venue hold released. The private price worksheet remains.':result==='release_cabins'?'Release linked cabin restrictions first, then release the venue hold.':result==='held'?'Private venue hold saved. Allocate the lodging nights separately using the linked hold.':result==='saved'?'Private window saved. Confirm inventory before publishing.':result==='overlap'?'An event window overlaps these dates. Review existing windows.':result==='invalid'?'Verify the dates, price and venue spaces. For a temporary hold, check the live Outlook calendar and choose only venue spaces; allocate lodging separately.':'Could not save this window. Review the event list before retrying.'}</p>}
+ {holds.length>0&&<section><h2>Active private venue holds</h2>{holds.map(h=><div key={h.id}><strong>{h.label}</strong> · {h.starts} CT · expires {h.expiry} CT {h.can_release&&<form action={save}><input type="hidden" name="release" value={h.id}/><button>Release venue hold</button></form>}</div>)}</section>}
  <details><summary>Package terms and invoice examples</summary>
  <p>Outlook · May 21, 2026. Full weekend $9,900 · Monday–Thursday $6,900 · weekday ceremony hall from $1,500 · Thursday or Sunday from $3,900 · Saturday from $6,900 depending on month.</p>
  <p>25% deposit, another 25% within 90 days, balance due 60 days before the wedding. Check the signed agreement for exceptions and short lead times.</p>

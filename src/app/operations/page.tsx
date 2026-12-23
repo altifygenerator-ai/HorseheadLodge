@@ -73,7 +73,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
   const pattern='%'+query+'%';
   const [resources,windows,hours,tours,leads,sourceStats,bookedBy,days,facts,draft,failed] = await Promise.all([
     sql<Resource[]>`select id,label from venue_resources order by label`,
-    sql<EventWindow[]>`select w.id,w.label,w.state,w.price_cents,w.deposit_cents,w.public_listing,w.resources,l.email,
+    sql<EventWindow[]>`select w.id,w.label,case when w.state='held' and w.expires_at<=now() then 'expired' else w.state end as state,w.price_cents,w.deposit_cents,w.public_listing,w.resources,l.email,
       to_char(w.starts_at at time zone 'America/Chicago','YYYY-MM-DD"T"HH24:MI') as start,
       to_char(w.ends_at at time zone 'America/Chicago','YYYY-MM-DD"T"HH24:MI') as finish,
       to_char(w.expires_at at time zone 'America/Chicago','YYYY-MM-DD"T"HH24:MI') as expiration
@@ -208,9 +208,9 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       {!legacyTours.length&&!calendarReview.length&&<p>No imported tours or calendar discrepancies to review.</p>}
     </section>}
     {tab==='events'&&<section id="events"><h2>Event dates</h2>
-      <p>Check dates first, then hold the venue and any cabins together. A preview hold stays local and does not confirm a guest booking. Verify the signed agreement and deposit before confirming.</p>
+      <p>Check the wedding ledger, then place a private venue hold and allocate linked cabin nights. Temporary local holds do not confirm a guest booking. Verify the signed agreement and deposit before confirming.</p>
       {windows.map(w => <details key={w.id}><summary>{w.label} · {w.start.replace('T',' ')} · {w.state} · {money.format(w.price_cents/100)}</summary>
-        <p>{w.finish.replace("T"," ")} · {w.resources.map(id=>resources.find(r=>r.id===id)?.label??id).join(", ")}</p></details>)}
+        <p>{w.finish.replace("T"," ")} · {w.resources.map(id=>resources.find(r=>r.id===id)?.label??id).join(", ")}{w.expiration&&' · Hold expiry '+w.expiration.replace('T',' ')+' CT'}</p></details>)}
       {!windows.length && <p>No event windows entered yet.</p>}
       <details>
         <summary>Published windows to reconcile ({publishedWindows.length})</summary>

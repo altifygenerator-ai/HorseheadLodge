@@ -184,18 +184,28 @@ async function main(){
      assert.equal(venue.state,'held');assert.equal(venue.public_listing,false);assert.ok(venue.expires_at>new Date());
      await page.goto(origin+'/operations/availability');
      await page.getByRole('heading',{name:'Lodging availability'}).waitFor();
+     await page.waitForLoadState('networkidle');
      await page.getByRole('checkbox',{name:'Main Lodge',exact:true}).check();
      await page.selectOption('select[name=reason]','Wedding package');
      await page.fill('input[name=detail]','Fixture linkage only');
      await page.selectOption('select[name=wedding]',venue.id);
      await page.fill('input[name=start]','2031-10-04');
      await page.fill('input[name=end]','2031-10-05');
+     const invalid=await page.getByRole('button',{name:'Save local restriction'}).evaluate(b=>Array.from(b.form.elements).filter(e=>e.validity&&!e.validity.valid).map(e=>({name:e.name,reason:e.validationMessage})));
+     assert.deepEqual(invalid,[],'Cabin restriction form invalid');
      await action(page.getByRole('button',{name:'Save local restriction'}),'/operations/availability','saved');
      const [linked]=await sql`select id,wedding,expires_at from pms_private.desk_closure where detail='Fixture linkage only'`;
      assert.equal(linked.wedding,venue.id);assert.equal(+linked.expires_at,+venue.expires_at);
+     await page.goto(origin+'/operations/windows');
+     await action(page.getByRole('button',{name:'Release venue hold'}),'/operations/windows','release_cabins');
+     await page.goto(origin+'/operations/availability');
      await action(page.getByRole('button',{name:'Release restriction'}),'/operations/availability','released');
      const [releasedRestriction]=await sql`select released_at from pms_private.desk_closure where id=${linked.id}`;
      assert.ok(releasedRestriction.released_at);
+     await page.goto(origin+'/operations/windows');
+     await action(page.getByRole('button',{name:'Release venue hold'}),'/operations/windows','released');
+     const [releasedVenue]=await sql`select state,expires_at from venue_event_windows where id=${venue.id}`;
+     assert.equal(releasedVenue.state,'open');assert.equal(releasedVenue.expires_at,null);
      console.log('PASS private venue hold, overlap rejection, linked cabin expiry and release');
     }
     await page.goto(origin+'/operations');
