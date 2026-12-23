@@ -273,6 +273,11 @@ async function main(){
      const nav=page.getByRole('navigation',{name:'Lodge departments'});
      for(const name of ['Calendar','Lodging','Tours','Accounting','Inquiries'])assert.equal(await nav.getByRole('link',{name,exact:true}).count(),1);
      for(const name of ['Settings','Reports','Inbox','Contacts'])assert.equal(await nav.getByRole('link',{name,exact:true}).count(),0);
+     await sql`insert into venue_legacy_leads(legacy_key,snapshot,row_no,name,email,phone_raw,source_raw,event_type_raw,inquiry_date) values('shared-test-lead','fixture',1,'Fixture Wedding Lead','fixture-contact@example.test','5550100','Website Form','Wedding','2031-09-01')`;
+     await page.goto(origin+'/operations?tab=search&q=fixture-contact%40example.test');
+     await page.getByRole('heading',{name:'Search results',exact:true}).waitFor();
+     await page.getByRole('link',{name:/Fixture Wedding Lead/}).waitFor();
+     assert.equal(await page.getByRole('link',{name:'Correspondence',exact:true}).count(),0);
      await page.goto(origin+'/operations/calendar');
      await page.getByRole('heading',{name:'Lodge calendar'}).waitFor();
      assert.equal(await page.getByRole('link',{name:'Manage cabin restrictions'}).count(),0);
