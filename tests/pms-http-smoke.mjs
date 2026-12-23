@@ -245,15 +245,65 @@ async function main(){
      await action(page.getByRole('button',{name:'Release restriction'}),'/operations/availability','released');
      console.log('PASS private venue hold, overlap, linked cabin expiry, release and active-cabin pause');
     }
+    if(width===1440){
+     await page.goto(origin+'/operations/setup');
+     const shared=page.locator('article').filter({hasText:'General staff'});
+     assert.ok(await shared.count());
+     assert.equal(await page.getByText('Fixture employee').count(),0);
+     const [retired]=await sql`select u.enabled,u.session_version,i.digest,i.activated_at from venue_staff_users u join pms_private.preview_invite i using(email) where u.email='olivia@horseheadlakelodge.com'`;
+     assert.equal(retired.enabled,false);assert.equal(retired.digest,null);assert.equal(retired.activated_at,null);assert.ok(retired.session_version>1);
+     await shared.locator('input[name=password]').fill(fixturePassword);
+     await shared.locator('input[name=repeat]').fill(fixturePassword);
+     await action(shared.getByRole('button',{name:'Set password and enable login'}),'/operations/setup');
+     const [activated]=await sql`select role,enabled from venue_staff_users where email='staff@horseheadlakelodge.com'`;
+     assert.equal(activated.role,'staff');assert.equal(activated.enabled,true);
+     console.log('PASS owner-only shared login activation and retained retired employee record');
+    }
     await page.goto(origin+'/operations');
     await action(page.getByRole('button',{name:'Sign out'}),'/operations');
     await page.locator('input[name=secret]').waitFor();
     await page.goto(origin+'/operations/integrations');await page.locator('input[name=secret]').waitFor();
     console.log('PASS Chrome login, refresh, diagnostics, logout',width);
+    if(width===1440){
+     await page.goto(origin+'/operations');
+     await page.fill('input[name=email]','staff@horseheadlakelodge.com');
+     await page.fill('input[name=secret]',fixturePassword);
+     await page.getByRole('button',{name:'Sign in',exact:true}).click();
+     await page.getByText(/General staff/).first().waitFor({state:'attached'});
+     const nav=page.getByRole('navigation',{name:'Lodge departments'});
+     for(const name of ['Calendar','Lodging','Tours','Accounting','Inquiries'])assert.equal(await nav.getByRole('link',{name,exact:true}).count(),1);
+     for(const name of ['Settings','Reports','Inbox','Contacts'])assert.equal(await nav.getByRole('link',{name,exact:true}).count(),0);
+     await page.goto(origin+'/operations/calendar');
+     await page.getByRole('heading',{name:'Lodge calendar'}).waitFor();
+     assert.equal(await page.getByRole('link',{name:'Manage cabin restrictions'}).count(),0);
+     assert.equal(await page.getByRole('button',{name:'Save preview hold'}).count(),0);
+     await page.goto(origin+'/operations?tab=tours');
+     await page.getByRole('heading',{name:'Tours',exact:true}).waitFor();
+     await page.locator('#book').waitFor();
+     assert.equal(await page.getByText('Set recurring tour hours',{exact:true}).count(),0);
+     await page.goto(origin+'/operations?tab=invoices#draft');
+     const form=page.locator('form').filter({has:page.getByRole('button',{name:'Save draft',exact:true})});
+     await form.locator('input[name=name]').fill('Shared staff fixture');
+     await form.locator('input[name=email]').fill('staff-fixture@example.test');
+     await form.locator('input[name=desc]').fill('Shared staff local invoice');
+     await form.locator('input[name=day]').fill('2031-10-04');
+     await form.locator('input[name=due]').fill('2031-09-01');
+     await form.locator('input[name=amount]').fill('42');
+     await action(form.getByRole('button',{name:'Save draft',exact:true}),'/operations');
+     const [staffDraft]=await sql`select author,amount::text from pms_private.desk_drafts where customer='Shared staff fixture'`;
+     assert.ok(staffDraft);assert.equal(staffDraft.author,'staff@horseheadlakelodge.com');assert.equal(Number(staffDraft.amount),42);
+     assert.equal(await page.getByRole('button',{name:'Check QuickBooks',exact:true}).count(),0);
+     assert.equal(await page.getByRole('button',{name:'Create in QuickBooks without emailing'}).count(),0);
+     await action(page.getByRole('button',{name:'Sign out'}),'/operations');
+     console.log('PASS actual shared staff login, read-only calendar, tour booking screen, local invoice draft, no provider/admin access');
+    }
    }
   }finally{await browser.close();}
  }
- await assertPrivateRedirect(await request('/operations/calendar',{headers:{cookie:session('staff@example.test')}}));
+ const staffCalendar=await request('/operations/calendar',{headers:{cookie:session('staff@example.test')}});assert.equal(staffCalendar.status,200);const staffHtml=await staffCalendar.text();assert.match(staffHtml,/<h1>Lodge calendar<\/h1>/);assert.doesNotMatch(staffHtml,/Manage cabin restrictions|Save preview hold|Calendar connections/);
+ const staffStays=await request('/operations/stays',{headers:{cookie:session('staff@example.test')}});assert.equal(staffStays.status,200);assert.doesNotMatch(await staffStays.text(),/Pause rentals or block dates/);
+ const staffSms=await request('/operations/sms-handoff',{headers:{cookie:session('staff@example.test')}});assert.ok([404,200].includes(staffSms.status));assert.doesNotMatch(await staffSms.text(),/<h1>Guest text handoff<\/h1>/);
+ const managerSms=await request('/operations/sms-handoff',{headers:{cookie:session('manager@example.test')}});assert.equal(managerSms.status,200);assert.match(await managerSms.text(),/Guest text handoff/);
  for(const path of ['/operations/windows','/operations/availability']){
   await assertPrivateRedirect(await request(path,{headers:{cookie:session('staff@example.test')}}));
   const manager=await request(path,{headers:{cookie:session('manager@example.test')}});

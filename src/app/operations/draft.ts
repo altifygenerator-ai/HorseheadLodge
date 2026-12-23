@@ -25,7 +25,7 @@ export async function checkDraft(f:FormData){
 }
 export async function draftInvoice(f:FormData){
  const s=await currentStaff();
- if(!s||s.role==='staff'||s.email==='bootstrap'||!localDraftDesk())redirect('/operations');
+ if(!s||s.email==='bootstrap'||!localDraftDesk())redirect('/operations');
  const field=(n:string)=>String(f.get(n)||'').trim(),linked=field('bookingLink'),milestone=field('milestone'),contract=field('contractRef'),verified=field('contractVerified')==='yes',name=field('name'),email=field('email').toLowerCase(),desc=field('desc'),amount=field('amount'),day=field('day'),due=field('due');
  const valid=(d:string)=>/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
  if(!name||name.length>100||!desc||desc.length>300||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!/^\d{1,8}(\.\d{1,2})?$/.test(amount)||Number(amount)<=0||!valid(day)||!valid(due))redirect('/operations?tab=invoices&error=invalid');

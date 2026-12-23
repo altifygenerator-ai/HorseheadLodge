@@ -6,7 +6,7 @@ import {bookTour,changeTourStatus,recordInquiry,tourAvailability,eventAvailabili
 import {screen,composeReply} from '../src/lib/venue/concierge';
 import {identifyMail} from '../src/lib/venue/intake';
 import {followUpDays} from '../src/lib/venue/followups';
-import {deliverSms,normalizePhone,receiveSms,smsStatus,validateTwilioSignature} from '../src/lib/venue/sms';
+import {acknowledgeSmsHandoff,deliverSms,leadAutomationPaused,normalizePhone,prepareInternalSmsAlert,receiveSms,resumeSmsHandoff,smsStatus,validateTwilioSignature} from '../src/lib/venue/sms';
 import {pollMailbox,runJobs} from '../src/lib/venue/worker';
 import {reviewCalendar} from '../src/lib/venue/calendar-review';
 
@@ -77,6 +77,7 @@ async function main(){
  let sends=0;
  globalThis.fetch=async(input,opts)=>{assert.equal(new URL(String(input)).hostname,'api.twilio.com');assert.equal(opts?.method,'POST');sends++;return Response.json({sid:'SM'+'4'.repeat(32),status:'queued'})};
  const delivery={id:job.id,lead_id:lead.id,lease_token:randomUUID(),payload:{}};
+ await sql`update venue_jobs set status='running',lease_token=${delivery.lease_token},lease_until=now()+interval '5 minutes' where id=${job.id}`;
  assert.equal(await deliverSms(delivery,'+12025550101','Test message'),'sent');
  assert.equal(await deliverSms(delivery,'+12025550101','Test message'),'sent');assert.equal(sends,1);
  await smsStatus(job.id,'SM'+'4'.repeat(32),'delivered');await smsStatus(job.id,'SM'+'4'.repeat(32),'queued');
@@ -84,10 +85,51 @@ async function main(){
  const [uncertain]=await sql`insert into venue_jobs(job_key,kind,lead_id) values('test-uncertain','sms',${lead.id}) returning id`;
  globalThis.fetch=async()=>{sends++;throw Error('synthetic timeout')};
  const uncertainJob={...delivery,id:uncertain.id};
+ await sql`update venue_jobs set status='running',lease_token=${uncertainJob.lease_token},lease_until=now()+interval '5 minutes' where id=${uncertain.id}`;
  await assert.rejects(()=>deliverSms(uncertainJob,'+12025550101','Test uncertain'));
  await assert.rejects(()=>deliverSms(uncertainJob,'+12025550101','Test uncertain'));
  assert.equal(sends,2);
  console.log('PASS mocked SMS submission, callbacks, delivery status monotonicity, uncertain send does not retry');
+ // A verified provider inbound normal text creates precisely one human alert,
+ // pauses both linked channels and cannot revive earlier queued delivery.
+ await sql`insert into venue_jobs(job_key,kind,lead_id,payload) values('old-followup','follow_up',${lead.id},'{}')`;
+ const msg={phone:'+12025550101',sid:'SM'+'5'.repeat(32),body:'Could we speak with Scott about wedding plans?'};
+ assert.equal(await receiveSms(msg),true);
+ assert.equal(await receiveSms(msg),false);
+ assert.ok(await leadAutomationPaused(lead.id));
+ const [handoff]=await sql`select latest_message,resumed_at from pms_private.sms_handoff where phone=${msg.phone}`;
+ assert.equal(handoff.resumed_at,null);
+ const [alert]=await sql`select count(*)::int as n from pms_private.sms_handoff_alert where phone=${msg.phone}`;
+ assert.equal(alert.n,1);
+ const [old]=await sql`select status from venue_jobs where job_key='old-followup'`;
+ assert.equal(old.status,'skipped');
+ const [autoReply]=await sql`select count(*)::int n from venue_jobs where kind='sms_reply' and lead_id=${lead.id}`;
+ assert.equal(autoReply.n,0);
+ const before=sends;
+ assert.equal(await deliverSms(delivery,msg.phone,'Never send while on hold'),'skipped');
+ assert.equal(sends,before);
+ assert.equal(await recordInquiry({...entry,id:'website:email-while-paused'}),true);
+ const [emailJob]=await sql`select count(*)::int n from venue_jobs j join venue_messages m on j.payload->>'messageId'=m.id::text where m.external_id='website:email-while-paused'`;
+ assert.equal(emailJob.n,0);
+ assert.equal(await acknowledgeSmsHandoff(msg.phone,handoff.latest_message,'manager@example.test'),true);
+ assert.ok(await leadAutomationPaused(lead.id));
+ await receiveSms({...msg,sid:'SM'+'6'.repeat(32),body:'One more question'});
+ assert.equal(await resumeSmsHandoff(msg.phone,handoff.latest_message,'manager@example.test'),false);
+ await receiveSms({...msg,sid:'SM'+'7'.repeat(32),body:'STOP',optOutType:'STOP'});
+ await receiveSms({...msg,sid:'SM'+'8'.repeat(32),body:'START',optOutType:'START'});
+ assert.ok(await leadAutomationPaused(lead.id),'provider START must not resume human handoff');
+ const [latest]=await sql`select latest_message from pms_private.sms_handoff where phone=${msg.phone}`;
+ assert.equal(await resumeSmsHandoff(msg.phone,latest.latest_message,'manager@example.test'),true);
+ assert.equal(await leadAutomationPaused(lead.id),false);
+ const [stillSkipped]=await sql`select status from venue_jobs where job_key='old-followup'`;
+ assert.equal(stillSkipped.status,'skipped');
+ const forwarding={phone:'+12025550199',verified:true,consented:true,deskOrigin:'https://desk.example.invalid'};
+ assert.equal(prepareInternalSmsAlert({...forwarding,verified:false}),null);
+ assert.equal(prepareInternalSmsAlert({...forwarding,consented:false}),null);
+ assert.match(prepareInternalSmsAlert(forwarding)!.body,/operations\/sms-handoff/);
+ assert.doesNotMatch(prepareInternalSmsAlert(forwarding)!.body,/Scott|example\.test|wedding plans/);
+ console.log('PASS normal text handoff, duplicate alert suppression, cross-channel pause, stale resume fails, START does not resume, old queued jobs remain skipped');
+
  // Read-only calendar discrepancy: no provider writes, no alteration of the booking.
  Object.assign(process.env,{HORSEHEAD_GRAPH_CLIENT_ID:'test',HORSEHEAD_GRAPH_CLIENT_SECRET:'test',HORSEHEAD_GRAPH_TENANT_ID:'test',HORSEHEAD_GRAPH_MAILBOX:'staff@example.test',HORSEHEAD_GRAPH_CALENDAR_ID:'test',HORSEHEAD_CALENDAR_REVIEW_ENABLED:'true'});
  const live=successes[1].value;

@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { database, activity, enqueue, type Transaction } from './db';
+import { database, activity, type Transaction } from './db';
 
 export const normalizePhone = (input: string) => {
   const cleaned=input.trim().replace(/[\s().-]/g,'');
@@ -62,16 +62,75 @@ export async function receiveSms(input:{phone:string;sid:string;body:string;optO
       opted_out_at=case when ${command}='stop' then now() when ${command}='start' and ${Boolean(input.optOutType)} then null else opted_out_at end,
       opt_in_at=case when ${command}='start' and ${Boolean(input.optOutType)} then now() else opt_in_at end
       where phone=${input.phone} returning lead_id,touch_version,opt_in_at,opted_out_at`;
-    // An inbound response should suppress older follow-ups on both channels.
+    // Inbound commands invalidate prior versions too; ordinary replies open a durable staff handoff.
     if(contact.lead_id) await tx`update venue_leads set touch_version=touch_version+1 where id=${contact.lead_id}`;
     await activity(tx,contact.lead_id,command==='stop'?'sms_opt_out':'sms_received',{messageId:message.id});
-    if(!command && contact.lead_id && contact.opt_in_at && !contact.opted_out_at)
-      await enqueue(tx,'sms-reply:'+input.sid,'sms_reply',contact.lead_id,{phone:input.phone,messageId:message.id,smsVersion:contact.touch_version});
-    else if(!command)await activity(tx,contact.lead_id,'sms_needs_review',{messageId:message.id});
+    if(!command){
+      // A normal reply never generates an automatic customer reply. Unknown or
+      // unconsented numbers still need staff review but never acquire consent.
+      await tx`insert into pms_private.sms_handoff(phone,latest_message)
+        values(${input.phone},${message.id})
+        on conflict(phone) do update set latest_message=excluded.latest_message,
+          updated_at=now(),resumed_at=null,resumed_by=null`;
+      await tx`insert into pms_private.sms_handoff_alert(message_id,phone)
+        values(${message.id},${input.phone}) on conflict do nothing`;
+      if(contact.lead_id)await tx`update venue_jobs set status='skipped',lease_until=null,lease_token=null
+        where lead_id=${contact.lead_id} and status='queued' and
+        (kind in ('respond','follow_up','sms','sms_reply') or (kind='email' and coalesce(payload->>'template','')<>'staff'))`;
+      await activity(tx,contact.lead_id,'sms_needs_review',{messageId:message.id});
+    }
     return true;
   });
 }
 
+export async function leadAutomationPaused(leadId:string|null,tx:Transaction|ReturnType<typeof database>=database()) {
+  if(!leadId)return false;
+  const [row]=await tx`select exists(select 1 from pms_private.sms_handoff h
+    join venue_sms_contacts c on c.phone=h.phone where c.lead_id=${leadId} and h.resumed_at is null) as paused`;
+  return row.paused===true;
+}
+export async function acknowledgeSmsHandoff(phone:string,latest:string,actor:string) {
+  return database().begin(async tx=>{
+    const [current]=await tx`select latest_message from pms_private.sms_handoff where phone=${phone} and resumed_at is null for update`;
+    if(!current||current.latest_message!==latest)return false;
+    await tx`update pms_private.sms_handoff_alert set acknowledged_at=now(),acknowledged_by=${actor}
+      where phone=${phone} and acknowledged_at is null`;
+    await tx`insert into venue_staff_audit(actor,action) values(${actor},'sms_handoff_acknowledged')`;
+    return true;
+  });
+}
+export async function resumeSmsHandoff(phone:string,latest:string,actor:string) {
+  return database().begin(async tx=>{
+    // Lock in the same order as inbound receipt, and reject a stale staff view.
+    const [contact]=await tx`select lead_id,opted_out_at from venue_sms_contacts where phone=${phone} for update`;
+    if(!contact)return false;
+    const [changed]=await tx`update pms_private.sms_handoff set resumed_at=now(),resumed_by=${actor}
+      where phone=${phone} and latest_message=${latest}::uuid and resumed_at is null returning phone`;
+    if(!changed)return false;
+    // Pending guest sends never restart simply because a handoff is closed.
+    if(contact.lead_id){
+      await tx`update venue_leads set touch_version=touch_version+1 where id=${contact.lead_id}`;
+      await tx`update venue_jobs set status='skipped',lease_until=null,lease_token=null where lead_id=${contact.lead_id}
+        and status in ('queued','running') and (kind in ('respond','follow_up','sms','sms_reply') or (kind='email' and coalesce(payload->>'template','')<>'staff'))`;
+    }
+    await tx`update pms_private.sms_handoff_alert set acknowledged_at=now(),acknowledged_by=${actor}
+      where phone=${phone} and acknowledged_at is null`;
+    await tx`insert into venue_staff_audit(actor,action) values(${actor},'sms_handoff_resumed')`;
+    await activity(tx,contact.lead_id,'sms_handoff_resumed',{messageId:latest});
+    return true;
+  });
+}
+// Optional manager forwarding is intentionally a preparation-only helper.
+// Never expose a guest phone, name or message in the notification itself.
+export function prepareInternalSmsAlert(input:{phone:string;verified:boolean;consented:boolean;deskOrigin:string}) {
+  const phone=normalizePhone(input.phone);
+  if(!phone||!input.verified||!input.consented)return null;
+  try{
+    const u=new URL(input.deskOrigin);
+    if(u.protocol!=='https:'||u.pathname!=='/'||u.search||u.hash||u.username||u.password)return null;
+    return {to:phone,body:'Horsehead Lake Lodge: A guest text needs your review. Open the staff desk: '+u.origin+'/operations/sms-handoff'};
+  }catch{return null;}
+}
 // Save a durable attempt BEFORE contacting the provider. If the worker crashes
 // or a network result is ambiguous, never resend automatically; use callbacks
 // or operator reconciliation instead.
@@ -79,6 +138,9 @@ export async function deliverSms(job:{id:string;lead_id:string|null;lease_token:
   const sql=database();
   const contact=await sql<{opt_in_at:Date|null;opted_out_at:Date|null;lead_id:string|null;touch_version:number}[]>`
     select opt_in_at,opted_out_at,lead_id,touch_version from venue_sms_contacts where phone=${phone}`;
+  const eligible=async()=>!(await leadAutomationPaused(job.lead_id,sql))&&
+    Boolean((await sql`select id from venue_jobs where id=${job.id} and status='running' and lease_token=${job.lease_token}::uuid and lease_until>now()`)[0]);
+  if(!await eligible())return 'skipped' as const;
   if(!contact[0]?.opt_in_at||contact[0].opted_out_at||contact[0].lead_id!==job.lead_id||
     (job.payload.smsVersion!==undefined && Number(job.payload.smsVersion)!==contact[0].touch_version))return 'skipped' as const;
   if(!smsLive()) {
@@ -97,7 +159,7 @@ export async function deliverSms(job:{id:string;lead_id:string|null;lease_token:
     // Recheck after registering the attempt. STOP or a new inbound message may
     // have arrived in the meantime.
     const [current]=await sql`select c.*,l.opted_out,l.touch_version as lead_version,l.stage from venue_sms_contacts c left join venue_leads l on l.id=c.lead_id where c.phone=${phone}`;
-    if(!current?.opt_in_at||current.opted_out_at||current.lead_id!==job.lead_id||
+    if(!await eligible()||!current?.opt_in_at||current.opted_out_at||current.lead_id!==job.lead_id||
       (current.opted_out || (job.payload.version!==undefined&&(Number(job.payload.version)!==current.lead_version||current.stage!=='contacted')) || (job.payload.smsVersion!==undefined&&Number(job.payload.smsVersion)!==current.touch_version))) {
       await sql`update venue_sms_messages set status='suppressed',updated_at=now() where id=${attempt.id}`;
       return 'skipped' as const;

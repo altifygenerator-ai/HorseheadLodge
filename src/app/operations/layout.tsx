@@ -7,6 +7,6 @@ export default async function StaffLayout({children}:{children:ReactNode}){
  const staff=await currentStaff();
  const preview=(productionDesk()||(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'));
  return <div data-lodge-staff="">
- {staff&&<Suspense fallback={<p>Loading lodge menu…</p>}><DeskNav name={staff.name} owner={staff.role==='owner'&&staff.email!=='bootstrap'} manager={staff.role!=='staff'&&staff.email!=='bootstrap'} preview={preview}/></Suspense>}
+ {staff&&<Suspense fallback={<p>Loading lodge menu…</p>}><DeskNav name={staff.name} owner={staff.role==='owner'&&staff.email!=='bootstrap'} manager={staff.role!=='staff'&&staff.email!=='bootstrap'} preview={preview&&staff.email!=='bootstrap'}/></Suspense>}
  <div className="work">{children}</div></div>
 }

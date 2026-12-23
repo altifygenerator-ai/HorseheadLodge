@@ -3,7 +3,7 @@ import type {Metadata} from 'next';
 import {redirect} from 'next/navigation';
 import {currentStaff} from '@/lib/venue/access';
 import {database} from '@/lib/venue/db';
-import {previewShadowAllowed} from '@/lib/venue/outlook-shadow';
+import {pinnedCalendarReadAllowed} from '@/lib/pms/calendar.mjs';
 import css from './stays.module.css';
 
 export const dynamic='force-dynamic';
@@ -20,7 +20,7 @@ const active=(r:Stay)=>['new','modified'].includes(r.source_status);
 const clashes=(a:Stay,b:Stay)=>a.reservation_id!==b.reservation_id&&a.listing_id===b.listing_id&&a.arrival<b.departure&&a.departure>b.arrival;
 export default async function StayReview({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
  const staff=await currentStaff();
- if(!staff||staff.role==='staff'||staff.email==='bootstrap'||(!productionDesk()&&!previewShadowAllowed()))redirect('/operations');
+ if(!staff||staff.email==='bootstrap'||(!productionDesk()&&!(pinnedCalendarReadAllowed()&&process.env.HORSEHEAD_SEND_MODE==='shadow'&&process.env.HORSEHEAD_SMS_MODE==='shadow'&&process.env.NEXT_PUBLIC_SITE_LIVE==='false'&&process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false')))redirect('/operations');
  const rows=await database()<Stay[]>`select d.*,g.guest,(select reason from pms_private.migration_payment_review x where x.reservation_id=d.reservation_id and resolved_at is null) reason,ref group_ref,'2026-12-18' observed_on,'USD' currency,(paid::numeric+remaining::numeric)::text gross from pms_private.desk_stays d left join pms_private.lodge_stay_guest g on g.stay_id=d.reservation_id left join pms_private.desk_groups on id=reservation_id order by arrival,listing_id,reservation_id`;
  if(!rows.length)return <section className="content-width venue-tool">No Hostaway snapshot available.</section>;
  const params=await searchParams;
@@ -42,7 +42,7 @@ export default async function StayReview({searchParams}:{searchParams:Promise<Re
  return <section className={'content-width venue-tool '+css.sheet}>
 
 
- <h1>Lodging reservations</h1><a href="/operations/availability">Pause rentals or block dates</a>
+ <h1>Lodging reservations</h1>{staff.role!=='staff'&&<a href="/operations/availability">Pause rentals or block dates</a>}
  {!!flagged.length&&<details open={!!ref}><summary>{flagged.length} matching stays need review</summary>{flagged.map(r=><p role="alert" key={r.reservation_id}><strong>{units[r.listing_id]} · {r.arrival} to {r.departure} · {usd(r.remaining)} imported balance</strong> — {r.reason} <a href={'?ref='+r.reservation_id}>Review stay</a></p>)}</details>}
  <form className={css.filters} action="/operations/stays">
  <label>Guest, stay or invoice<input name="ref" defaultValue={ref}/></label><label>View<select name="view" defaultValue={scope}><option value="all">Entire export</option><option value="month">Month</option><option value="week">7 days</option><option value="day">Day</option></select></label>

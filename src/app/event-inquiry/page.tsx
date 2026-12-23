@@ -1,3 +1,5 @@
+import Turnstile from '@/components/Turnstile';
+import {turnstilePublic} from '@/lib/venue/turnstile.mjs';
 import {offers,quote} from '@/lib/venue/offers';
 import type { Metadata } from 'next';
 import { database } from '@/lib/venue/db';
@@ -25,7 +27,7 @@ export default async function EventInquiry({ searchParams }: { searchParams: Pro
     {query.sent ? <p role="status">We received your inquiry. Look for a reply at the email address you provided.</p> :
       <form action={submitInquiry} className="venue-form">
         {selection?<><p>{quote(selection)} · Request only</p><input type="hidden" name="offer" value={selection.id}/><input type="hidden" name="quoted" value={quote(selection)}/></>:(query.offer||query.error==='offer')?<p role="alert">These dates or rates have changed. <a href="/event-availability">Check the calendar</a> or send a general inquiry.</p>:null}
-        {query.error && <p role="alert">{query.error === 'details' ? 'Check your contact information and message.' : 'We couldn’t send your inquiry. Please try again or contact the lodge directly.'}</p>}
+        {query.error && <p role="alert">{query.error === 'verification' ? 'Please complete a new security verification and retry.' : query.error === 'details' ? 'Check your contact information and message.' : 'We couldn’t send your inquiry. Please try again or contact the lodge directly.'}</p>}
         <input type="hidden" name="requestId" value={randomUUID()} />
         <label>Your name<input name="name" autoComplete="name" maxLength={120} required /></label>
         <label>Email<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
@@ -40,6 +42,7 @@ export default async function EventInquiry({ searchParams }: { searchParams: Pro
           <label><input type="checkbox" name="smsConsent" value="yes" /> I agree to receive text messages from Horsehead Lake Lodge about my inquiry and tour, including follow-ups. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not required to inquire or book.</label>
         </fieldset>}
         <label hidden>Website<input tabIndex={-1} name="website" autoComplete="off" /></label>
+        <Turnstile settings={turnstilePublic(process.env)} action="event_inquiry"/>
         <button className="button button-dark">Send inquiry</button>
       </form>}
   </section>;

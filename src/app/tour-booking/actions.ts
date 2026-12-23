@@ -1,4 +1,5 @@
 'use server';
+import {verifyTurnstile} from '@/lib/venue/turnstile.mjs';
 
 import { normalizePhone } from '@/lib/venue/sms';
 import { redirect } from 'next/navigation';
@@ -18,6 +19,7 @@ export async function submitTour(form: FormData) {
   if ((optedIn&&!smsOptInPhone) || !uuidValid(requestId) || !emailValid(email) || !name || name.length > 120 || !Number.isFinite(+at)) {
     redirect('/tour-booking?error=details');
   }
+  if (!await verifyTurnstile(process.env,'tour_booking',form.get('cf-turnstile-response'))) redirect('/tour-booking?error=verification');
   try {
     if (!await claimSubmission(requestId, email, 'tour')) throw new Error('Too many requests.');
     await bookTour({ at, email, name, requestId, source: 'direct', method: 'website', smsOptInPhone:smsOptInPhone??undefined });

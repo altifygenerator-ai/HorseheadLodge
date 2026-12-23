@@ -107,7 +107,7 @@ export async function resolveLead(form: FormData) {
         touch_version=touch_version+1 where id=${id} returning id`;
       if (lead) await activity(tx, id, 'staff_' + stage);
     });
-  },'resolveLead');
+  },'resolveLead',true);
 }
 
 export async function retryJob(form: FormData) {
@@ -116,7 +116,7 @@ export async function retryJob(form: FormData) {
     if (!uuidValid(id)) throw new Error('Invalid job.');
     await database()`update venue_jobs set status='queued',attempts=0,due_at=now(),last_error=null
       where id=${id} and status='failed'`;
-  },'retryJob');
+  },'retryJob',true);
 }
 
 export async function reconcileLegacyTour(form:FormData){

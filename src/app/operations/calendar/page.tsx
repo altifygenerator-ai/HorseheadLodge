@@ -30,7 +30,7 @@ async function loadCalendar(start:string,end:string){
 }
 export default async function Calendar({searchParams}:{searchParams:Promise<{day?:string;view?:string;result?:string}>}){
  const user=await currentStaff();
- if(!user||user.role==='staff'||user.email==='bootstrap'||(!productionDesk()&&(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')))redirect('/operations');
+ if(!user||user.email==='bootstrap'||(!productionDesk()&&(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='feature/horsehead-staging-integration')))redirect('/operations');
  const q=await searchParams;
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'}).format(new Date());
  const day=q.day&&validDay(q.day)?q.day:today;
@@ -51,7 +51,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  const clock=(d:Date)=>d.toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'});
  return <section className={styles.wrap}>
 
- <h1>Lodge calendar</h1><a href="/operations/availability">Manage cabin restrictions</a> · {user.role==="owner"&&<Link href="/operations/channels">Calendar connections</Link>}
+ <h1>Lodge calendar</h1>{user.role!=='staff'&&<><a href="/operations/availability">Manage cabin restrictions</a> · {user.role==="owner"&&<Link href="/operations/channels">Calendar connections</Link>}</>}
  <p className={styles.note}><strong>{productionDesk()?"Staff calendar · current PMS records":"Preview calendar"}</strong> Updated channel blocks supplement the imported records. Blank dates are unverified. Verify channel changes since import and check the wedding ledger before promising availability. Times are local to the lodge.</p>
  {q.result&&Object.hasOwn(notices,q.result)&&<p role="status">{notices[q.result]}</p>}
  <div className={styles.bar}>
@@ -61,7 +61,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  <Link href={link(today,view)}>Today</Link>
  {['day','week','month'].map(v=><Link key={v} href={link(day,v)} aria-current={view===v?'page':undefined}>{v}</Link>)}
  </div>
- <form className="filters"><label>Go to date<input type="date" name="day" defaultValue={day} required/></label><input type="hidden" name="view" value={view}/><button>Go</button><Link href="/operations/stays">Search stays</Link><a href={productionDesk()?"/operations/availability":"#wedding"}>Hold cabin dates</a></form>
+ <form className="filters"><label>Go to date<input type="date" name="day" defaultValue={day} required/></label><input type="hidden" name="view" value={view}/><button>Go</button><Link href="/operations/stays">Search stays</Link>{user.role!=='staff'&&<a href={productionDesk()?'/operations/availability':'#wedding'}>Hold cabin dates</a>}</form>
  <Timeline key={start+view} units={units.map(u=>({id:u.id,name:u.name}))} items={items} days={days} today={today} focusDay={day}/>
  
  <details open={view!=='month'}><summary>Arrivals and departures</summary>
@@ -81,7 +81,7 @@ export default async function Calendar({searchParams}:{searchParams:Promise<{day
  {agenda.map((a,i)=><p key={i}><strong>{clock(new Date(a.starts_at))} · {a.name||'Busy time'}</strong> · {a.origin} · {a.note}</p>)}
  <details><summary>Calendar source entries</summary>
  {events.length?events.map((e,i)=><p key={i}>{e.label} · {clock(new Date(e.starts_at))} – {clock(new Date(e.ends_at))}</p>):<p>No recorded events or tours in this period. Verify changes in Outlook.</p>}
- </details>{productionDesk()?<><h2 id="wedding">Manage wedding dates and cabin restrictions</h2><p>Review the wedding ledger first. Private date offers do not themselves reserve inventory. Use a temporary private venue hold to reserve event dates, then allocate linked cabin nights separately.</p><p><Link href="/operations/windows">Private wedding date offers</Link> · <Link href="/operations/availability">Reserve or pause cabin dates</Link></p></>:<><h2 id="wedding">Hold wedding dates</h2>
+ </details>{user.role==='staff'?null:productionDesk()?<><h2 id="wedding">Manage wedding dates and cabin restrictions</h2><p>Review the wedding ledger first. Private date offers do not themselves reserve inventory. Use a temporary private venue hold to reserve event dates, then allocate linked cabin nights separately.</p><p><Link href="/operations/windows">Private wedding date offers</Link> · <Link href="/operations/availability">Reserve or pause cabin dates</Link></p></>:<><h2 id="wedding">Hold wedding dates</h2>
  <p>Shop House and Enclave are view only. Use up to 31 nights. Select every affected space, including any cabins needed for a wedding. A conflict rejects the entire group. Select Event venue for weddings. The departure date is excluded. Preview holds remain until released and are never exported.</p>
  <form action={changeBlock}><label>Wedding name <input name="party" maxLength={90} required={user.role!=='owner'} placeholder="Couple or event"/></label>
  <div className={styles.bar}><label>Arrival <input name="arrival" type="date" defaultValue={day} required/></label><label>Departure <input name="departure" type="date" defaultValue={step(day,1)} required/></label></div>

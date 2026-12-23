@@ -1,7 +1,9 @@
 -- Disposable HTTP fixture only. Empty interface-compatible historical data
 -- sources, actual allocation/rehearsal/calendar logic. Never apply to live.
 do $$begin if current_database() <> 'horsehead_http_fixture' then raise exception 'HTTP fixture database required'; end if; end$$;
-create table if not exists pms_private.preview_invite(email text primary key, activated_at timestamptz);
+create table if not exists pms_private.preview_invite(email text primary key,digest text,expires_at timestamptz,activated_at timestamptz);
+insert into public.venue_staff_users(email,name,role,password_hash,enabled) values('olivia@horseheadlakelodge.com','Fixture employee','manager','disabled',true) on conflict do nothing;
+insert into pms_private.preview_invite(email,digest,expires_at,activated_at) values('olivia@horseheadlakelodge.com','fixture',now()+interval '1 day',now()) on conflict do nothing;
 create table if not exists pms_private.tour_contact_details(tour_id uuid primary key,phone text,notes text);
 alter table pms_private.rehearsal_block add column if not exists party text;
 create table pms_private.desk_closure(id uuid primary key default gen_random_uuid(),batch uuid not null,resource_id text not null,reason text not null,detail text,arrival date not null,departure date,expires_at timestamptz,wedding uuid,actor text,created_at timestamptz default now(),released_at timestamptz,released_by text);

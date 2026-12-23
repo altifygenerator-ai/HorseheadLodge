@@ -8,7 +8,7 @@ import { identifyFolderMail, identifyMail, isAutomaticMail } from './intake';
 import type { LeadFolderKey } from './graph';
 import { previewShadowAllowed, previewShadowStart } from './outlook-shadow';
 import { shadowStartValid } from './outlook-shadow-state';
-import { deliverSms } from './sms';
+import { deliverSms,leadAutomationPaused } from './sms';
 import { followUpDays, followUpCopy } from './followups';
 
 type Job = {
@@ -196,7 +196,15 @@ async function finish(job: Job, status: 'sent' | 'skipped') {
   return status;
 }
 
+const guestJob=(job:Job)=>['respond','follow_up','sms','sms_reply'].includes(job.kind)||
+  (job.kind==='email'&&job.payload.template!=='staff');
+async function guestJobEligible(job:Job){
+  if(!guestJob(job))return true;
+  const [lease]=await database()`select id from venue_jobs where id=${job.id} and status='running' and lease_token=${job.lease_token}::uuid and lease_until>now()`;
+  return Boolean(lease)&&!(await leadAutomationPaused(job.lead_id));
+}
 async function prepare(job: Job, to: string, subject: string, text: string, replyTo?: string) {
+  if(!await guestJobEligible(job))return finish(job,'skipped');
   if (workerMode() === 'shadow') {
     await database().begin(async tx => {
       await activity(tx, job.lead_id, 'draft_prepared', { subject, text, jobId: job.id });
@@ -221,6 +229,7 @@ async function prepare(job: Job, to: string, subject: string, text: string, repl
       return finish(job, 'skipped');
     }
   }
+  if(!await guestJobEligible(job))return finish(job,'skipped');
   await sendDraft(id);
   return recordSent(job);
 }
@@ -236,7 +245,7 @@ async function recordSent(job: Job) {
     const version = Number(job.payload.version);
     const [owner] = await tx`update venue_leads set stage='contacted' where id=${job.lead_id}
       and stage in ('inquiry','contacted') and touch_version=${version} and not opted_out returning id`;
-    if (!owner) return;
+    if (!owner || await leadAutomationPaused(job.lead_id,tx)) return;
     const [sms]=await tx<{phone:string;touch_version:number}[]>`select phone,touch_version from venue_sms_contacts
       where lead_id=${job.lead_id} and opt_in_at is not null and opted_out_at is null`;
     if(sms) await enqueue(tx,'sms-initial:'+job.payload.messageId,'sms',job.lead_id,{
@@ -298,24 +307,18 @@ async function reply(job: Job, lead: Lead, message: Message) {
 }
 
 async function processJob(job: Job) {
+  if(!await guestJobEligible(job))return finish(job,'skipped');
+  // Previously queued automatic inbound SMS replies are permanently retired.
+  if(job.kind==='sms_reply')return finish(job,'skipped');
   const [lead] = job.lead_id
     ? await database()<Lead[]>`select * from venue_leads where id=${job.lead_id}` : [];
   const tourId = typeof job.payload.tourId === 'string' ? job.payload.tourId : null;
   const [tour] = tourId ? await database()<Tour[]>`select * from venue_tours where id=${tourId}` : [];
-  if (job.kind === 'sms' || job.kind === 'sms_reply') {
+  if (job.kind === 'sms') {
     if(!lead || lead.opted_out) return finish(job,'skipped');
     const phone=String(job.payload.phone);
     let body='';
-    if(job.kind==='sms_reply') {
-      const [message]=await database()< {body:string}[]>`select body from venue_sms_messages where id=${String(job.payload.messageId)} and phone=${phone} and direction='inbound'`;
-      if(!message)return finish(job,'skipped');
-      const answer=await composeReply(lead.email,message.body,'sms');
-      body=answer.text;
-      if(answer.review)await database().begin(async tx=>{
-        await activity(tx,lead.id,'review_requested',{messageId:job.payload.messageId,channel:'sms'});
-        await enqueue(tx,'staff-sms:'+job.payload.messageId,'email',lead.id,{template:'staff',subject:'Horsehead text needs review',text:'Review the text conversation in Horsehead operations.'});
-      });
-    } else if(job.payload.template==='initial'||job.payload.template==='follow_up'){
+    if(job.payload.template==='initial'||job.payload.template==='follow_up'){
       if(lead.stage!=='contacted'||lead.touch_version!==Number(job.payload.version))return finish(job,'skipped');
       body=job.payload.template==='initial'?'Thanks for contacting Horsehead Lake Lodge. We sent you an email with more information. You can choose a tour at '+base()+'/tour-booking.':followUpCopy(Number(job.payload.day),base());
     } else {

@@ -6,7 +6,7 @@ assert.equal(db.hostname,'127.0.0.1');assert.equal(db.pathname,'/native_cabin_ht
 assert.equal(process.env.HORSEHEAD_DISPOSABLE_TEST,'true');
 const sql=postgres(process.env.DATABASE_URL,{max:1,prepare:false});
 const origin='http://127.0.0.1:3219',approvedOrigin='https://native-fixture.vercel.app';
-const env={...process.env,VERCEL_ENV:'preview',HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:'false',HORSEHEAD_NATIVE_CABIN_CHECKOUT:'sandbox',HORSEHEAD_NATIVE_CHECKOUT_ISOLATED:'true',HORSEHEAD_SANDBOX_CHECKOUT:'true',HORSEHEAD_STRIPE_PROBE_MODE:'sandbox',HORSEHEAD_WEBHOOK_INGEST_MODE:'sandbox',HORSEHEAD_SEND_MODE:'shadow',HORSEHEAD_SMS_MODE:'shadow',NEXT_PUBLIC_SITE_LIVE:'false',NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:'false',STRIPE_SECRET_KEY:'sk_test_native_fixture',STRIPE_SANDBOX_ACCOUNT_ID:'acct_nativefixture',HORSEHEAD_PUBLIC_URL:approvedOrigin,HORSEHEAD_NATIVE_BOOKING_SIGNING_KEY:'ba'.repeat(32),CRON_SECRET:'fixture-only-cron-secret-native',NODE_OPTIONS:'--import=./tests/native-cabin-http-mock.mjs'};
+const env={...process.env,VERCEL_ENV:'preview',HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:'false',HORSEHEAD_NATIVE_CABIN_CHECKOUT:'sandbox',HORSEHEAD_TURNSTILE_MODE:'test',HORSEHEAD_TURNSTILE_ISOLATED:'true',HORSEHEAD_TURNSTILE_SITE_KEY:'1x00000000000000000000AA',HORSEHEAD_TURNSTILE_SECRET_KEY:'1x0000000000000000000000000000000AA',HORSEHEAD_NATIVE_CHECKOUT_ISOLATED:'true',HORSEHEAD_SANDBOX_CHECKOUT:'true',HORSEHEAD_STRIPE_PROBE_MODE:'sandbox',HORSEHEAD_WEBHOOK_INGEST_MODE:'sandbox',HORSEHEAD_SEND_MODE:'shadow',HORSEHEAD_SMS_MODE:'shadow',NEXT_PUBLIC_SITE_LIVE:'false',NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:'false',STRIPE_SECRET_KEY:'sk_test_native_fixture',STRIPE_SANDBOX_ACCOUNT_ID:'acct_nativefixture',HORSEHEAD_PUBLIC_URL:approvedOrigin,HORSEHEAD_NATIVE_BOOKING_SIGNING_KEY:'ba'.repeat(32),CRON_SECRET:'fixture-only-cron-secret-native',NODE_OPTIONS:'--import=./tests/native-cabin-http-mock.mjs'};
 const request=(path,opts={})=>fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(10000),...opts});
 const post=(path,body,extras={})=>request('/api/native-cabin/'+path,{method:'POST',headers:{origin:approvedOrigin,'content-type':'application/json','x-vercel-forwarded-for':'127.0.0.1',...extras},...(body===undefined?{}:{body:JSON.stringify(body)})});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));let server;
@@ -17,13 +17,19 @@ async function main(){
  await sql`insert into pms_private.native_cabin_rate_plan(resource_id,start_date,end_date,nightly_cents,cleaning_cents,tax_bps,tax_cleaning,min_nights,max_nights,max_guests,policy,owner_reference,approved_at,required_providers,enabled)
  values('main-lodge',${d.a}::date,${d.b}::date+10,10000,3000,1025,true,2,7,4,'Synthetic approved policy only','fixture',now(),array['Airbnb','Find A Place'],true)`;
  server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3219'],{stdio:'inherit',env});
- let ready=false;for(let i=0;i<80;i++){try{const r=await request('/book-cabin');if(r.ok){assert.match(await r.text(),/Horsehead cabin checkout test/);ready=true;break;}}catch{}if(server.exitCode!==null)break;await pause(500);}
+ let ready=false;for(let i=0;i<80;i++){try{const r=await request('/book-cabin');if(r.ok){const html=await r.text();assert.match(html,/Horsehead cabin checkout test/);assert.match(html,/cf-turnstile-response/);ready=true;break;}}catch{}if(server.exitCode!==null)break;await pause(500);}
  assert.ok(ready,'Sandbox guest page failed startup');
  assert.equal((await post('quote',{unit:'main-lodge',arrival:d.a,departure:d.b,guests:2},{origin:'https://different.invalid'})).status,403);
  assert.equal((await post('receipt',undefined)).status,404);
  assert.equal((await post('run',undefined)).status,401);
- const r=await post('quote',{unit:'main-lodge',arrival:d.a,departure:d.b,guests:2});assert.equal(r.status,200);const quote=await r.json();assert.equal(quote.total,25358);
- const check=await post('checkout',{quote:quote.quote,name:'Synthetic Guest',email:'test@example.invalid',phone:'5551234567',accept:true});
+ const quoteInput={unit:'main-lodge',arrival:d.a,departure:d.b,guests:2};
+ assert.equal((await post('quote',quoteInput)).status,403);
+ assert.equal((await post('quote',{...quoteInput,turnstileToken:'fake-token'})).status,403);
+ const r=await post('quote',{...quoteInput,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});assert.equal(r.status,200);const quote=await r.json();assert.equal(quote.total,25358);
+ const checkoutInput={quote:quote.quote,name:'Synthetic Guest',email:'test@example.invalid',phone:'5551234567',accept:true};
+ assert.equal((await post('checkout',checkoutInput)).status,403);
+ assert.equal((await sql`select count(*)::int n from pms_private.reservation`)[0].n,0);
+ const check=await post('checkout',{...checkoutInput,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
  assert.equal(check.status,200);const checkout=await check.json();assert.match(checkout.url,/^https:\/\/checkout\.stripe\.com\/g\/pay\/cs_test_/);
  const cookie=check.headers.get('set-cookie');assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);
  const access=cookie.split(';')[0];assert.ok(access.startsWith('hhl_native_guest='));
@@ -33,7 +39,7 @@ async function main(){
  const repeat=await post('receipt',undefined,{cookie:access});assert.equal((await repeat.json()).state,'confirmed');
  const [count]=await sql`select (select count(*)::int from pms_private.payment_reference) as refs,(select count(*)::int from pms_private.payment_snapshot) as snapshots,(select count(*)::int from pms_private.reservation where state='confirmed') as confirmed`;
  assert.deepEqual(count,{refs:1,snapshots:1,confirmed:1});
- assert.equal((await post('quote',{unit:'main-lodge',arrival:d.a,departure:d.b,guests:2})).status,409);
+ assert.equal((await post('quote',{...quoteInput,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,409);
  console.log('PASS actual Next.js guest routes: quote, atomic hold, signed Stripe sandbox mock, receipt auth, canonical payment, replay, overlap');
 }
 try{await main()}finally{server?.kill('SIGTERM');await sql.end();}

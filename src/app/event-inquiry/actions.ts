@@ -1,4 +1,5 @@
 'use server';
+import {verifyTurnstile} from '@/lib/venue/turnstile.mjs';
 import {offers,quote} from '@/lib/venue/offers';
 
 import { claimSubmission } from '@/lib/venue/public-request';
@@ -21,6 +22,7 @@ export async function submitInquiry(form: FormData) {
       !['Wedding','Private event','Corporate event','Tour','Cabin stay','Other'].includes(event)) {
     redirect('/event-inquiry?error=details');
   }
+  if (!await verifyTurnstile(process.env,'event_inquiry',form.get('cf-turnstile-response'))) redirect('/event-inquiry?error=verification');
   const [selected]=value('offer')?await offers(value('offer')).catch(()=>[]):[];
   if(value('offer')&&(!selected||quote(selected)!==value('quoted')))redirect('/event-inquiry?error=offer');
   try {

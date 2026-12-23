@@ -2,7 +2,7 @@
 -- Private schema must not be exposed via PostgREST. Grant narrowly to the future server role.
 begin;
 create extension if not exists btree_gist;
-create schema pms_private;
+create schema if not exists pms_private;
 revoke all on schema pms_private from public;
 set local search_path = pms_private, public, extensions, pg_catalog;
 
