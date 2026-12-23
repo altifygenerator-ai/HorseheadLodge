@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import postgres from 'postgres';
+import {spawn} from 'node:child_process';
+const db=new URL(process.env.DATABASE_URL??'http://invalid');
+assert.equal(db.hostname,'127.0.0.1');assert.equal(db.pathname,'/native_cabin_http_fixture');
+assert.equal(process.env.HORSEHEAD_DISPOSABLE_TEST,'true');
+const sql=postgres(process.env.DATABASE_URL,{max:1,prepare:false});
+const origin='http://127.0.0.1:3219',approvedOrigin='https://native-fixture.vercel.app';
+const env={...process.env,VERCEL_ENV:'preview',HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:'false',HORSEHEAD_NATIVE_CABIN_CHECKOUT:'sandbox',HORSEHEAD_NATIVE_CHECKOUT_ISOLATED:'true',HORSEHEAD_SANDBOX_CHECKOUT:'true',HORSEHEAD_STRIPE_PROBE_MODE:'sandbox',HORSEHEAD_WEBHOOK_INGEST_MODE:'sandbox',HORSEHEAD_SEND_MODE:'shadow',HORSEHEAD_SMS_MODE:'shadow',NEXT_PUBLIC_SITE_LIVE:'false',NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:'false',STRIPE_SECRET_KEY:'sk_test_native_fixture',STRIPE_SANDBOX_ACCOUNT_ID:'acct_nativefixture',HORSEHEAD_PUBLIC_URL:approvedOrigin,HORSEHEAD_NATIVE_BOOKING_SIGNING_KEY:'ba'.repeat(32),CRON_SECRET:'fixture-only-cron-secret-native',NODE_OPTIONS:'--import=./tests/native-cabin-http-mock.mjs'};
+const request=(path,opts={})=>fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(10000),...opts});
+const post=(path,body,extras={})=>request('/api/native-cabin/'+path,{method:'POST',headers:{origin:approvedOrigin,'content-type':'application/json','x-vercel-forwarded-for':'127.0.0.1',...extras},...(body===undefined?{}:{body:JSON.stringify(body)})});
+const pause=ms=>new Promise(r=>setTimeout(r,ms));let server;
+async function main(){
+ await sql`insert into pms_private.resource(id,name,kind,active) values('main-lodge','Fixture Main Lodge','lodging',true)`;
+ await sql`insert into pms_private.lodge_feeds values('main-lodge','Airbnb','https://example.invalid/airbnb',now(),false),('main-lodge','Find A Place','https://example.invalid/fap',now(),false)`;
+ const [d]=await sql`select ((now() at time zone 'America/Chicago')::date+10)::text a,((now() at time zone 'America/Chicago')::date+12)::text b`;
+ await sql`insert into pms_private.native_cabin_rate_plan(resource_id,start_date,end_date,nightly_cents,cleaning_cents,tax_bps,tax_cleaning,min_nights,max_nights,max_guests,policy,owner_reference,approved_at,required_providers,enabled)
+ values('main-lodge',${d.a}::date,${d.b}::date+10,10000,3000,1025,true,2,7,4,'Synthetic approved policy only','fixture',now(),array['Airbnb','Find A Place'],true)`;
+ server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3219'],{stdio:'inherit',env});
+ let ready=false;for(let i=0;i<80;i++){try{const r=await request('/book-cabin');if(r.ok){assert.match(await r.text(),/Horsehead cabin checkout test/);ready=true;break;}}catch{}if(server.exitCode!==null)break;await pause(500);}
+ assert.ok(ready,'Sandbox guest page failed startup');
+ assert.equal((await post('quote',{unit:'main-lodge',arrival:d.a,departure:d.b,guests:2},{origin:'https://different.invalid'})).status,403);
+ assert.equal((await post('receipt',undefined)).status,404);
+ assert.equal((await post('run',undefined)).status,401);
+ const r=await post('quote',{unit:'main-lodge',arrival:d.a,departure:d.b,guests:2});assert.equal(r.status,200);const quote=await r.json();assert.equal(quote.total,25358);
+ const check=await post('checkout',{quote:quote.quote,name:'Synthetic Guest',email:'test@example.invalid',phone:'5551234567',accept:true});
+ assert.equal(check.status,200);const checkout=await check.json();assert.match(checkout.url,/^https:\/\/checkout\.stripe\.com\/g\/pay\/cs_test_/);
+ const cookie=check.headers.get('set-cookie');assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);
+ const access=cookie.split(';')[0];assert.ok(access.startsWith('hhl_native_guest='));
+ const [held]=await sql`select r.state,a.state as allocation from pms_private.reservation r join pms_private.allocation a on a.reservation_id=r.id`;assert.equal(held.state,'held');assert.equal(held.allocation,'held');
+ const invalid=await post('receipt',undefined,{cookie:access+'0'});assert.equal(invalid.status,404);
+ const receipt=await post('receipt',undefined,{cookie:access});assert.equal(receipt.status,200);const result=await receipt.json();assert.equal(result.state,'confirmed');assert.equal(result.total,25358);assert.ok(!JSON.stringify(result).includes('test@example.invalid'));assert.ok(!JSON.stringify(result).includes('pi_native'));
+ const repeat=await post('receipt',undefined,{cookie:access});assert.equal((await repeat.json()).state,'confirmed');
+ const [count]=await sql`select (select count(*)::int from pms_private.payment_reference) as refs,(select count(*)::int from pms_private.payment_snapshot) as snapshots,(select count(*)::int from pms_private.reservation where state='confirmed') as confirmed`;
+ assert.deepEqual(count,{refs:1,snapshots:1,confirmed:1});
+ assert.equal((await post('quote',{unit:'main-lodge',arrival:d.a,departure:d.b,guests:2})).status,409);
+ console.log('PASS actual Next.js guest routes: quote, atomic hold, signed Stripe sandbox mock, receipt auth, canonical payment, replay, overlap');
+}
+try{await main()}finally{server?.kill('SIGTERM');await sql.end();}

@@ -52,3 +52,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role; create role horsehead_runtime;" -f docs/PMS-REHEARSAL.sql -f tests/outlook-fixture.sql -f tests/http-fixture.sql -c "grant usage on schema pms_private to horsehead_runtime;" -f docs/sql/concierge-review-provenance.sql -f tests/concierge-review-provenance.sql
       - run: npm run build
       - run: node tests/pms-http-smoke.mjs
+
+      - name: Isolated native cabin and mocked Stripe HTTP flow
+        run: |
+          createdb native_cabin_http_fixture
+          PGDATABASE=native_cabin_http_fixture psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f tests/native-inventory-guard-fixture.sql -f docs/sql/native-inventory-guard.sql -f docs/sql/native-cabin-checkout.sql
+          DATABASE_URL=postgres://postgres:fixture@127.0.0.1:5432/native_cabin_http_fixture node tests/native-cabin-http-smoke.mjs

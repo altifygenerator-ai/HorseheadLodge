@@ -30,4 +30,6 @@ jobs:
           PGPASSWORD: fixture
         run: |
           psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f tests/pms-holds.sql -f tests/pms-timed-holds.sql -f tests/native-inventory-guard-fixture.sql -f docs/sql/native-inventory-guard.sql -f tests/pms-holds.sql -f tests/pms-timed-holds.sql -f tests/native-inventory-guard.sql -f docs/PMS-OPERATIONS-DRAFT.sql -f tests/pms-operations.sql -f docs/PMS-WEBHOOK-INBOX-DRAFT.sql -f tests/pms-webhook-inbox.sql -f docs/PMS-QBO-SANDBOX-DRAFT.sql -f docs/PMS-SHADOW-REVIEW-DRAFT.sql -f docs/PMS-SANDBOX-CHECKOUT-DRAFT.sql
+          psql -X -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role;" -f docs/sql/native-cabin-checkout.sql -f tests/native-cabin-checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -c "create table public.venue_staff_users(email text primary key,role text not null,enabled boolean not null)" -f docs/sql/native-cabin-owner-rates.sql -f tests/native-cabin-owner-rates.sql
           bash tests/pms-concurrency.sh

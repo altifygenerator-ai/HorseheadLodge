@@ -48,6 +48,8 @@ async function main(){
   await pause(500);
  }
  assert.ok(ready,'Next.js test server failed to start');
+ assert.equal((await request('/book-cabin')).status,404);
+ for(const route of ['quote','checkout','receipt','run'])assert.equal((await request('/api/native-cabin/'+route,{method:'POST'})).status,404);
  assert.equal((await stripePost(stripe,false)).status,401);
  assert.equal((await stripePost(stripe,true,Math.floor(Date.now()/1000)-600)).status,401);
  assert.equal((await stripePost({...stripe,livemode:true})).status,403);
@@ -193,7 +195,15 @@ async function main(){
      await page.fill('input[name=end]','2031-10-05');
      const invalid=await page.getByRole('button',{name:'Save local restriction'}).evaluate(b=>Array.from(b.form.elements).filter(e=>e.validity&&!e.validity.valid).map(e=>({name:e.name,reason:e.validationMessage})));
      assert.deepEqual(invalid,[],'Cabin restriction form invalid');
-     await action(page.getByRole('button',{name:'Save local restriction'}),'/operations/availability','saved');
+     // Submit the hydrated form using its native submitter. This avoids a Chromium
+     // focus/click race after interacting with date inputs; it exercises the same
+     // authenticated Next server action and verifies the actual redirect.
+     const submitter=page.getByRole('button',{name:'Save local restriction'});
+     const [submitted]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().startsWith(origin+'/operations')),submitter.evaluate(b=>b.form.requestSubmit(b))]);
+     assert.equal(submitted.status(),303);
+     const destination=submitted.headers()['x-action-redirect']?.split(';')[0]??submitted.headers().location;
+     assert.ok(destination);assert.equal(new URL(destination,origin).searchParams.get('result'),'saved');
+     await page.goto(new URL(destination,origin).href);
      const [linked]=await sql`select id,wedding,expires_at from pms_private.desk_closure where detail='Fixture linkage only'`;
      assert.equal(linked.wedding,venue.id);assert.equal(+linked.expires_at,+venue.expires_at);
      await page.goto(origin+'/operations/windows');

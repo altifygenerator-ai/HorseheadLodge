@@ -50,7 +50,7 @@ export default async function Availability({searchParams}:{searchParams:Promise<
  <a href="/operations/calendar">Review calendar</a> · <a href="/operations/stays">Reservations</a>
  <div className="ledger"><table><thead><tr><th>Accommodation</th><th>Local restrictions</th><th>External status</th></tr></thead><tbody>
  {units.map(u=>{const blocks=rows.filter(r=>r.resource_id===u.id);return <tr key={u.id}><td>{u.name}</td><td>{!blocks.length&&'No extra restrictions'}{blocks.map(r=><div key={r.id}><strong>{r.b?r.a+' to '+r.b:'Paused until reopened'}</strong> · {r.reason} · {r.detail} {r.label} {r.expiry&&' · Expires '+r.expiry+' CT'}
- {(r.actor===s.email||s.role==='owner')&&<form action={save}><input type="hidden" name="release" value={r.id}/><button>Release restriction</button></form>}</div>)}</td><td>Verify manually</td></tr>})}
+ {(r.actor===s.email||s.role==='owner')&&<form action={save}><input type="hidden" name="release" value={r.id}/><button type="submit">Release restriction</button></form>}</div>)}</td><td>Verify manually</td></tr>})}
  </tbody></table></div>
  <h2>Pause rentals or reserve nights</h2>
  <form action={save}><fieldset><legend>Accommodations</legend>
@@ -62,5 +62,5 @@ export default async function Availability({searchParams}:{searchParams:Promise<
  <label>Wedding<select name="wedding"><option value="">No linked event</option>{weddings.map(w=><option key={w.id} value={w.id}>{w.label} · {new Date(w.starts_at).toLocaleDateString('en-US',{timeZone:'America/Chicago'})}</option>)}</select></label></div>
  <p>Wedding packages require a held or booked event. Linked cabin holds expire no later than a temporary venue hold. Choose the accommodation nights independently. Departure is excluded. Pauses ignore dates. No charges or invoices are created.</p>
  <div className="filters"><label>Arrival<input type="date" name="start" min={today()}/></label><label>Departure<input type="date" name="end" min={today()}/></label>
- <label>Temporary hold<select name="hours"><option value="0">No early expiry</option>{[2,24,48].map(h=><option key={h} value={h}>{h} hours</option>)}</select></label><button>Save local restriction</button></div></form></section>
+ <label>Temporary hold<select name="hours"><option value="0">No early expiry</option>{[2,24,48].map(h=><option key={h} value={h}>{h} hours</option>)}</select></label><button type="submit">Save local restriction</button></div></form></section>
 }
