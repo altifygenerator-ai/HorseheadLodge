@@ -1,4 +1,4 @@
-import {renderLodgeMail} from './lodge-mail';
+import {renderLodgeMail} from './lodge-mail.ts';
 type Address = { emailAddress?: { address?: string; name?: string } };
 export type Mail = {
   hasAttachments?: boolean;
@@ -364,10 +364,27 @@ export async function probeOutlookLeadSources(metadata:OutlookMetadata, classify
     ready:resolved.ready&&folders.every(f=>f.status==='verified_read_only')&&calendarStatus==='verified_read_only'};
 }
 
+// Report only bounded status codes. Never log folder IDs, user addresses, tokens,
+// provider response bodies or messages. The same fail-closed gate remains authoritative.
+export class OutlookScopeReviewError extends Error {
+  readonly diagnostic:string;
+  constructor(diagnostic:string){super('Approved Outlook folders or calendar did not match; review discovery.');this.diagnostic=diagnostic;}
+}
+export function outlookScopeDiagnostic(metadata:OutlookMetadata,selection?:PreviewOutlookSelection|null,env:DiscoveryEnv=process.env){
+  const r=resolveApprovedLeadFolders(metadata,env,selection);
+  const safe=(v:string)=>/^(verified_read_only|access_denied|unexpected_access|read_unavailable|not_tested|graph_http_[1-5][0-9]{2})$/.test(v)?v:'unknown';
+  return ['mail='+safe(metadata.mail.status),'calendar='+safe(metadata.calendars.status),
+    'mail_scope='+safe(metadata.mailOutside),'calendar_scope='+safe(metadata.calendarOutside),
+    'folders_complete='+r.complete,'primary_match='+r.primaryMatch,'pins_match='+r.allPinnedMatch,
+    'calendar_match='+r.calendarMatch,'ready='+r.ready].join('; ');
+}
 export async function previewLeadFolders() {
-  const selection=await (await import('./outlook-selection')).readPreviewSelection();
-  const resolved=resolveApprovedLeadFolders(await discoverOutlookMetadata(),process.env,selection);
-  if(!resolved.ready)throw Error('Approved Outlook folders or calendar did not match; review discovery.');
+  let selection:PreviewOutlookSelection|null;
+  try{selection=await (await import('./outlook-selection')).readPreviewSelection();}
+  catch{throw new OutlookScopeReviewError('selection_unavailable');}
+  const metadata=await discoverOutlookMetadata();
+  const resolved=resolveApprovedLeadFolders(metadata,process.env,selection);
+  if(!resolved.ready)throw new OutlookScopeReviewError(outlookScopeDiagnostic(metadata,selection));
   return resolved.folders.map(f=>({key:f.key,id:f.id!}));
 }
 

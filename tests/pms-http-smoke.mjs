@@ -15,6 +15,17 @@ const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const request=(path,opts={})=>fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(10000),...opts});
 const mac=(secret,body,encoding)=>createHmac('sha256',secret).update(body).digest(encoding);
+async function assertPrivateRedirect(response){
+ const html=await response.text();
+ if(response.status===307) assert.equal(new URL(response.headers.get('location'),origin).pathname,'/operations');
+ else {
+  assert.equal(response.status,200,'Streamed protected redirects may be HTTP 200');
+  assert.match(html,/<meta id="__next-page-redirect" http-equiv="refresh" content="1;url=\/operations"\/?\s*>/);
+  assert.match(html,/NEXT_REDIRECT;replace;\/operations;307;/);
+ }
+ assert.match(response.headers.get('cache-control')??'',/no-store/);
+ for(const marker of ['Start $1 sandbox checkout','Run connection and signed transport checks','Preview configuration','Email Olivia a setup code','Inbox reply'])assert.ok(!html.includes(marker),'Unauthorized response leaked private controls');
+}
 const stripePost=async(body,sign=true,time=Math.floor(Date.now()/1000))=>{
  const raw=JSON.stringify(body);
  return request('/api/webhooks/stripe',{method:'POST',headers:{'content-type':'application/json','stripe-signature':sign?'t='+time+',v1='+mac(process.env.STRIPE_WEBHOOK_SECRET,time+'.'+raw,'hex'):'invalid'},body:raw});
@@ -60,9 +71,9 @@ async function main(){
   for(const privateText of ['Preview configuration','Start $1 sandbox checkout','Run connection and signed transport checks','Sandbox company authorized.'])assert.ok(!page.includes(privateText));
   assert.match(response.headers.get('cache-control')??'',/no-store/);
  }
- const unauth=await request('/operations/integrations');assert.equal(unauth.status,307);assert.ok(unauth.headers.get('location')?.endsWith('/operations'));
+ await assertPrivateRedirect(await request('/operations/integrations'));
  assert.equal((await request('/api/quickbooks/callback?code=fixture&state=fixture')).status,503);
- await sql`insert into public.venue_staff_users(email,name,role,password_hash) values('owner@example.test','Fixture Owner','owner','disabled'),('staff@example.test','Fixture Staff','staff','disabled')`;
+ await sql`insert into public.venue_staff_users(email,name,role,password_hash) values('owner@example.test','Fixture Owner','owner','disabled'),('staff@example.test','Fixture Staff','staff','disabled'),('manager@example.test','Fixture Manager','manager','disabled')`;
  const fixturePassword='Fixture-password-only-123';
  const salt=Buffer.alloc(16,7);
  const passwordHash='scrypt:'+salt.toString('hex')+':'+scryptSync(fixturePassword,salt,64).toString('hex');
@@ -71,7 +82,7 @@ async function main(){
  assert.equal((await postLogin(fixturePassword,'https://other.example','cross-site')).status,403);
  assert.equal((await postLogin(fixturePassword,'https://other.example','same-origin')).status,403);
  assert.equal((await postLogin(fixturePassword,'null','cross-site')).status,403);
- assert.equal((await request('/operations/integrations',{headers:{cookie:session('owner@example.test',1,Date.now()-1000)}})).status,307);
+ await assertPrivateRedirect(await request('/operations/integrations',{headers:{cookie:session('owner@example.test',1,Date.now()-1000)}}));
  assert.equal((await postLogin('x'.repeat(8300))).status,413);
  const wrong=await postLogin('incorrect-password');assert.equal(wrong.status,303);assert.ok(wrong.headers.get('location')?.endsWith('/operations?error=login'));
  assert.ok(!wrong.headers.get('set-cookie')?.includes('horsehead-operations='));
@@ -79,22 +90,34 @@ async function main(){
  const cookie=login.headers.get('set-cookie')??'';assert.match(cookie,/horsehead-operations=/);assert.match(cookie,/HttpOnly/i);assert.match(cookie,/Secure/i);assert.match(cookie,/Path=\/operations/i);
  assert.match(cookie,/SameSite=Strict/i);assert.doesNotMatch(cookie,/Domain=/i);
  const actualCookie=cookie.match(/horsehead-operations=[^;]+/)?.[0];assert.ok(actualCookie);
- const landing=await request('/operations',{headers:{cookie:actualCookie}});assert.equal(landing.status,200);const dashboardHtml=await landing.text();assert.ok(dashboardHtml.includes('id="tours"'));assert.ok(dashboardHtml.replaceAll('<!-- -->','').includes('Signed in as Fixture Owner'),'Dashboard must render the signed-in owner');
+ const landing=await request('/operations',{headers:{cookie:actualCookie}});assert.equal(landing.status,200);const dashboardHtml=await landing.text();assert.match(dashboardHtml,/<h1>Overview<\/h1>/);assert.match(dashboardHtml,/Fixture Owner/);assert.match(dashboardHtml,/Sign out/);assert.doesNotMatch(dashboardHtml,/We could not load the calendar and inbox/);const toursPage=await request('/operations?tab=tours',{headers:{cookie:actualCookie}});assert.equal(toursPage.status,200);assert.match(await toursPage.text(),/id="tours"/);
  const diagnostics=await request('/operations/integrations',{headers:{cookie:actualCookie}});assert.equal(diagnostics.status,200);
  const outlookPath='/operations/integrations/outlook';
- assert.equal((await request(outlookPath)).status,307);
- assert.equal((await request(outlookPath,{headers:{cookie:session('staff@example.test')}})).status,307);
+ await assertPrivateRedirect(await request(outlookPath));
+ await assertPrivateRedirect(await request(outlookPath,{headers:{cookie:session('staff@example.test')}}));
  const outlook=await request(outlookPath,{headers:{cookie:actualCookie}});
  assert.equal(outlook.status,200);assert.match(await outlook.text(),/Discovery is disabled/);
  console.log('PASS HTTP: Outlook discovery requires a named owner and fails closed without Graph staging settings');
  console.log('PASS HTTP: actual password form POST, cross-origin rejection, issued cookie, full dashboard navigation and diagnostics');
  if(process.env.CI){
   const {chromium}=await import('playwright-core');
-  const browser=await chromium.launch({channel:'chrome',headless:true});
+  const browser=await chromium.launch({...(process.env.HORSEHEAD_TEST_CHROME_PATH?{executablePath:process.env.HORSEHEAD_TEST_CHROME_PATH}:{channel:'chrome'}),headless:true});
   try{
    const page=await browser.newPage();
    await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
    page.setDefaultTimeout(12000);
+   // Validate the actual server-action response and then load its same-origin
+   // target. Next can abort its Flight redirect fetch in headless interception;
+   // never retry a committed POST simply to make a navigation assertion pass.
+   const action=async(button,path,result)=>{
+    const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().startsWith(origin+'/operations')),button.click()]);
+    assert.equal(response.status(),303);
+    const target=response.headers()['x-action-redirect']?.split(';')[0]??response.headers().location;
+    assert.ok(target,'Missing action redirect');
+    const url=new URL(target,origin);assert.equal(url.origin,origin);assert.equal(url.pathname,path);
+    if(result)assert.equal(url.searchParams.get('result'),result);
+    await page.goto(url.href);
+   };
    for(const width of [390,1440]){
     await page.setViewportSize({width,height:900});
     await page.goto(origin+'/operations');
@@ -104,49 +127,58 @@ async function main(){
      await page.getByRole('button',{name:'Sign in',exact:true}).click();
     };
     await submit('wrong');await page.getByText('Check your sign-in details.').waitFor();
-    await submit(fixturePassword);await page.getByText(/Signed in as Fixture Owner/).waitFor();
-    await page.reload();await page.getByText(/Signed in as Fixture Owner/).waitFor();
-    await page.locator('nav[aria-label=Operations] a[href="/operations/integrations"]').click();
+    await submit(fixturePassword);await page.getByText(/Fixture Owner/).first().waitFor({state:'attached'});await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+    await page.reload();await page.getByText(/Fixture Owner/).first().waitFor({state:'attached'});await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+    const department=async name=>{const link=page.getByRole('navigation',{name:'Lodge departments'}).getByRole('link',{name,exact:true});if(!await link.isVisible())await page.getByRole('button',{name:'Menu',exact:true}).click();await link.click();};
+    await department('Settings');
+    await page.getByRole('link',{name:'Integration diagnostics',exact:true}).first().click();
     await page.getByRole('heading',{name:'Integration diagnostics'}).waitFor();
-    await page.getByRole('button',{name:'Run connection and signed transport checks'}).click();
+    await page.waitForLoadState('networkidle');
+    await action(page.getByRole('button',{name:'Run connection and signed transport checks'}),'/operations/integrations','checks_completed');
     await page.getByText('Read-only checks finished.').waitFor();
     const [config]=await sql`select count(*)::int as n from venue_integration_health where key like 'config_%'`;
     assert.equal(config.n,33);
     const graphConfig=await sql`select key,status from venue_integration_health where key like 'config_HORSEHEAD_GRAPH_%' order by key`;
     assert.equal(graphConfig.length,6);assert.ok(graphConfig.every(row=>row.status==='Missing'));
     await page.goto(origin+'/operations');
-    await page.getByRole('link',{name:'Inventory calendar',exact:true}).click();
-    await page.getByRole('heading',{name:'Inventory calendar'}).waitFor();
+    await department('Calendar');
+    await page.getByRole('heading',{name:'Lodge calendar'}).waitFor();
     for(const name of ['week','day','month']){
-     await page.locator('a[aria-current="page"]').first().waitFor();
-     await page.getByRole('link',{name:new RegExp('^'+name+'$','i')}).click();
+     const viewLink=page.getByRole('link',{name:new RegExp('^'+name+'$','i')});
+     const href=await viewLink.getAttribute('href');assert.ok(href);const viewUrl=new URL(href,origin);assert.equal(viewUrl.origin,origin);assert.equal(viewUrl.searchParams.get('view'),name);
+     await page.goto(viewUrl.href);
      await page.locator('a[href*="view='+name+'"][aria-current="page"]').waitFor();
     }
-    const block=async labels=>{
+    const block=async (labels,result)=>{
      for(const label of labels)await page.getByRole('checkbox',{name:label}).check();
-     await page.getByRole('button',{name:'Add test block'}).click();
+     await action(page.getByRole('button',{name:'Save preview hold'}),'/operations/calendar',result);
     };
-    await block(['Main Lodge','Event venue']);
-    await page.getByText(/Test block added/).waitFor();
-    await block(['Main Lodge','Waterfall Cabin One']);
+    await block(['Main Lodge','Event venue'],'added');
+    await page.getByText(/Preview hold added/).waitFor();
+    await block(['Main Lodge','Waterfall Cabin One'],'conflict');
     await page.getByText(/Dates overlap/).waitFor();
     const [active]=await sql`select count(*)::int n from pms_private.rehearsal_block where released_at is null`;
     assert.equal(active.n,2);
-    await page.getByRole('button',{name:'Release group'}).click();
-    await page.getByText(/Test block released/).waitFor();
+    page.once('dialog',dialog=>dialog.accept());
+    await action(page.getByRole('button',{name:'Release group'}),'/operations/calendar','released');
+    await page.getByText(/Preview hold released/).waitFor();
     const [released]=await sql`select count(*)::int n from pms_private.rehearsal_block where released_at is null`;
     assert.equal(released.n,0);
     console.log('PASS rehearsal calendar navigation, atomic overlap, release',width);
     await page.goto(origin+'/operations');
-    await page.getByRole('button',{name:'Sign out'}).click();
+    await action(page.getByRole('button',{name:'Sign out'}),'/operations');
     await page.locator('input[name=secret]').waitFor();
     await page.goto(origin+'/operations/integrations');await page.locator('input[name=secret]').waitFor();
     console.log('PASS Chrome login, refresh, diagnostics, logout',width);
    }
   }finally{await browser.close();}
  }
- assert.equal((await request('/operations/calendar',{headers:{cookie:session('staff@example.test')}})).status,307);
- const staff=await request('/operations/integrations',{headers:{cookie:session('staff@example.test')}});assert.equal(staff.status,307);
+ await assertPrivateRedirect(await request('/operations/calendar',{headers:{cookie:session('staff@example.test')}}));
+ await assertPrivateRedirect(await request('/operations/integrations',{headers:{cookie:session('staff@example.test')}}));
+ await assertPrivateRedirect(await request('/operations/integrations',{headers:{cookie:session('manager@example.test')}}));
+ await assertPrivateRedirect(await request('/operations/integrations/outlook',{headers:{cookie:session('manager@example.test')}}));
+ await assertPrivateRedirect(await request('/operations/channels',{headers:{cookie:session('manager@example.test')}}));
+ const managerCalendar=await request('/operations/calendar',{headers:{cookie:session('manager@example.test')}});assert.equal(managerCalendar.status,200);assert.match(await managerCalendar.text(),/<h1>Lodge calendar<\/h1>/);
  const owner=await request('/operations/integrations',{headers:{cookie:session('owner@example.test')}});
  assert.equal(owner.status,200);
  assert.match(owner.headers.get('cache-control')??'',/no-store/);
@@ -156,7 +188,7 @@ async function main(){
  assert.ok(!html.includes(process.env.DATABASE_URL));assert.ok(!html.includes(process.env.QUICKBOOKS_WEBHOOK_VERIFIER));
  assert.ok(!html.includes(process.env.STRIPE_WEBHOOK_SECRET));assert.ok(!html.includes(process.env.HORSEHEAD_STAFF_SECRET));
  await sql`update public.venue_staff_users set session_version=2 where email='owner@example.test'`;
- assert.equal((await request('/operations/integrations',{headers:{cookie:session('owner@example.test')}})).status,307);
+ await assertPrivateRedirect(await request('/operations/integrations',{headers:{cookie:session('owner@example.test')}}));
  console.log('PASS HTTP: owner-only dashboard, unauthorized/stale staff session rejection, privacy headers, no secret leakage');
 }
 try{await main();}finally{server.kill('SIGTERM');await sql.end();}

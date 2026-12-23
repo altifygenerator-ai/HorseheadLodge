@@ -15,7 +15,9 @@ check(contents.includes('https://availabledates.horseheadlakelodge.com/'),'Exist
 check((contents.match(/bookUrl:/g)||[]).length===7,'The site must declare six distinct stay booking URLs plus the Stay type field');
 check((contents.match(/file: '/g)||[]).length>=8,'Expected original venue photo manifest');
 check(!/\b0[1-9]\s*[\/|·-]\s*(Weddings|Cabins|Stays|Celebrate|Services)/i.test(source),'Decorative numbered section labels detected');
-const rendered=files.filter(p=>p.endsWith('.tsx')).map(p=>readFileSync(p,'utf8')).join('\n');
+// Public editorial rules must not suppress the private staff safety warnings.
+// A form's placeholder attribute is not placeholder copy.
+const rendered=files.filter(p=>p.endsWith('.tsx')&&!p.startsWith(join(src,'app','operations')+'/')&&!p.startsWith(join(src,'app','pms-preview')+'/')).map(p=>readFileSync(p,'utf8').replace(/\bplaceholder="[^"]*"/g,'')).join('\n');
 for(const phrase of ['lorem ipsum','elevate your','unforgettable experience','memories are made','luxury meets nature','migration pending','verify before launch','preview only','photo pending','placeholder'])check(!rendered.toLowerCase().includes(phrase),`Rendered code contains prohibited filler or developer copy: ${phrase}`);
 const needed=['weddings','wedding-packages','the-enclave','cabins','cabins/[slug]','cabins/waterfall-cabins','cabins/glamping-cabins','corporate-retreats','things-to-do','gallery','video-gallery','guest-information','contact','blog','amenities','plan-your-event','things-to-do/restaurants','things-to-do/wineries','things-to-do/trails'];
 for(const route of needed)check(existsSync(join(src,'app',route,'page.tsx')),`Missing route /${route}`);
