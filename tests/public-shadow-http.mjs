@@ -31,6 +31,13 @@ try{
   await sql`insert into venue_staff_users(email,name,role,password_hash,enabled) values(${email},${'Shadow '+role},${role},${hash},true)`;
   await sql`insert into pms_private.preview_invite(email,activated_at) values(${email},case when ${active} then now() else null end)`;
  }
+ // The previous preview HTTP fixture did not include the production-only
+ // channel feed view. Create its interface and realistic synthetic rows locally.
+ await sql.unsafe("create table pms_private.lodge_feeds(resource_id text not null,provider text not null,token text not null,url text,problem boolean not null default false,checked_at timestamptz,attempted_at timestamptz,primary key(resource_id,provider))").simple();
+ await sql`insert into pms_private.lodge_feeds(resource_id,provider,token,url,checked_at)
+   select units.resource_id,provider, 'fixture-token', null, null from
+   (select resource_id from pms_private.desk_units order by resource_id limit 1) units
+   cross join (values('Airbnb'),('Vrbo')) p(provider)`;
  const [before]=await sql`select count(*)::int n from venue_jobs`;
  // A production-shaped configuration with invented keys, no external access.
  // Parent is explicitly disposable, child disables the test flag ONLY so the
@@ -47,7 +54,7 @@ try{
   const html=await desk.text();assert.ok(html.includes('Shadow '+role));assert.ok(html.includes('Save draft'));assert.ok(!html.includes('Create in QuickBooks without emailing'));assert.ok(!html.includes('Check QuickBooks'));
   const cal=await req('/operations/calendar',{headers:{cookie}});assert.equal(cal.status,200);assert.ok((await cal.text()).includes('Staff calendar · current PMS records'));
   if(role!=='owner')await denied('/operations/channels',cookie);
-  else {const channels=await req('/operations/channels',{headers:{cookie}});assert.equal(channels.status,200);const body=await channels.text();assert.ok(body.includes('Existing source feeds remain read-only'));assert.ok(!body.includes('Check and import'));}
+  else {const channels=await req('/operations/channels',{headers:{cookie}});assert.equal(channels.status,200);const body=await channels.text();assert.ok(body.includes('Existing source feeds remain read-only'));assert.ok(body.includes('Airbnb')&&body.includes('Vrbo'));assert.ok(!body.includes('Check and import')&&!body.includes('Private PMS export link'));}
   if(role==='staff')await denied('/operations/availability',cookie);
  }
  const pending=await login('shadow-pending@example.test');assert.ok(pending.headers.get('location').includes('error=login'));
