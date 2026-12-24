@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nativeCabinConfig,nativeDates,guestInput,mintQuote,readQuote,guestToken,readGuestToken,createNativeCheckout,readNativeCheckout} from '../src/lib/pms/native-cabin.mjs';
+import {nativeCabinConfig,nativeDates,guestInput,mintQuote,readQuote,guestToken,readGuestToken,createNativeCheckout,readNativeCheckout,findNativeCheckout} from '../src/lib/pms/native-cabin.mjs';
 const env={HORSEHEAD_NATIVE_CABIN_CHECKOUT:'sandbox',HORSEHEAD_NATIVE_CHECKOUT_ISOLATED:'true',VERCEL_ENV:'preview',HORSEHEAD_DISPOSABLE_TEST:'true',HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:'false',
  HORSEHEAD_SANDBOX_CHECKOUT:'true',HORSEHEAD_STRIPE_PROBE_MODE:'sandbox',HORSEHEAD_WEBHOOK_INGEST_MODE:'sandbox',HORSEHEAD_SEND_MODE:'shadow',
  HORSEHEAD_SMS_MODE:'shadow',NEXT_PUBLIC_SITE_LIVE:'false',NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:'false',STRIPE_SECRET_KEY:'sk_test_fixture',
@@ -43,4 +43,35 @@ test('receipt ignores browser claims and verifies session, exact intent, charge,
  for(const intent of [{...pi,metadata:{}},{...pi,amount_received:100},{...pi,latest_charge:{...pi.latest_charge,amount_refunded:10}},{...pi,latest_charge:{...pi.latest_charge,disputed:true}}])
   assert.equal((await readNativeCheckout(config,booking,session.id,fixture(paid,intent).fetcher)).state,'review');
  assert.equal((await readNativeCheckout(config,booking,session.id,fixture({...paid,client_reference_id:'other'}).fetcher)).state,'review');
+});
+
+test('uncertain checkout recovery uses only a bounded read and exact session identity',async()=>{
+ const f=fixture({data:[{...session,client_reference_id:'unrelated',metadata:{}},session],has_more:false});
+ assert.equal(await findNativeCheckout(config,booking,f.fetcher),session.id);
+ assert.ok(f.calls.every(c=>c.init.method==='GET'));
+ const url=new URL(f.calls.at(-1).url);assert.equal(url.pathname,'/v1/checkout/sessions');
+ assert.equal(url.searchParams.get('limit'),'100');
+ assert.equal(url.searchParams.get('created[lte]'),String(booking.sessionExpires));
+ for(const page of [{data:[session],has_more:true},{data:[session,{...session,id:'cs_test_other'}],has_more:false},{data:[{...session,livemode:true}],has_more:false},{data:[],has_more:false},{data:[{...session,amount_total:1}],has_more:false}]){
+  assert.equal(await findNativeCheckout(config,booking,fixture(page).fetcher),null);
+ }
+ await assert.rejects(()=>findNativeCheckout(config,booking,fixture({data:[session],has_more:false},pi,'acct_wrong').fetcher));
+});
+test('expired checkout releases only for terminal verified unpaid evidence',async()=>{
+ const past={...booking,sessionExpires:Math.floor(Date.now()/1000)-60};
+ const expired={...session,expires_at:past.sessionExpires,status:'expired',payment_status:'unpaid'};
+ assert.equal((await readNativeCheckout(config,past,session.id,fixture(expired).fetcher)).state,'expired');
+ const cancelled={...pi,status:'canceled',amount_received:0,latest_charge:null};
+ const attached={...expired,payment_intent:pi.id};
+ assert.equal((await readNativeCheckout(config,past,session.id,fixture(attached,cancelled).fetcher)).state,'expired');
+ for(const [s,intent] of [[{...expired,payment_status:'paid'},pi],[{...expired,payment_intent:pi.id},pi],[attached,{...cancelled,status:'processing'}],[attached,{...cancelled,metadata:{}}],[attached,{...cancelled,livemode:true}]]){
+  assert.equal((await readNativeCheckout(config,past,session.id,fixture(s,intent).fetcher)).state,'review');
+ }
+ assert.equal((await readNativeCheckout(config,booking,session.id,fixture({...session,status:'expired'}).fetcher)).state,'review');
+});
+test('verified refund and dispute observations retain canonical evidence for review',async()=>{
+ const refund=await readNativeCheckout(config,booking,session.id,fixture(paid,{...pi,latest_charge:{...pi.latest_charge,amount_refunded:500}}).fetcher);
+ assert.equal(refund.state,'review');assert.equal(refund.reference,pi.id);assert.equal(refund.net,booking.amount-500);assert.equal(refund.reversed,true);
+ const dispute=await readNativeCheckout(config,booking,session.id,fixture(paid,{...pi,latest_charge:{...pi.latest_charge,disputed:true}}).fetcher);
+ assert.equal(dispute.state,'review');assert.equal(dispute.disputed,true);assert.equal(dispute.net,booking.amount);
 });

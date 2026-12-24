@@ -1,6 +1,6 @@
 import {verifyTurnstile} from '@/lib/venue/turnstile.mjs';
 import {database} from '@/lib/venue/db';
-import {nativeCabinConfig,nativeDates,guestInput,mintQuote,readQuote,guestToken,readGuestToken,guestDigest,visitorDigest,createNativeCheckout,readNativeCheckout} from './native-cabin.mjs';
+import {nativeCabinConfig,nativeDates,guestInput,mintQuote,readQuote,guestToken,readGuestToken,guestDigest,visitorDigest,createNativeCheckout,readNativeCheckout,findNativeCheckout} from './native-cabin.mjs';
 import {isIP} from 'node:net';
 
 type Config=NonNullable<ReturnType<typeof nativeCabinConfig>>;
@@ -9,7 +9,7 @@ type BookingRow={booking_id:string;session_id:string|null;amount:string;expires_
 const COOKIE='hhl_native_guest';
 const response=(data:unknown,status=200,extra:Record<string,string>={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',...extra}});
 const denied=()=>new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
-const fail=()=>response({error:'Booking could not be verified. Do not pay again; retry the same request or contact the lodge.'},503);
+const fail=(extra:Record<string,string>={})=>response({error:'Booking could not be verified. Do not pay again; retry the same request or contact the lodge.'},503,extra);
 function config(){return nativeCabinConfig(process.env);}
 const sameOrigin=(r:Request,c:Config)=>r.headers.get('origin')===c.origin;
 async function input(r:Request){
@@ -53,6 +53,8 @@ export async function checkoutRequest(req:Request){
  if(!held)return fail();
  const booking=providerBooking(q.id,held);
  let url:string;
+ const recoveryCookie={'Set-Cookie':accessCookie(c,q.id)};
+ try{
  if(held.session_id){
   const result=await readNativeCheckout(c,booking,held.session_id);
   if(result.state!=='open'||!result.url)return response({error:'This checkout already exists. Check its receipt; do not pay again.'},409,{'Set-Cookie':accessCookie(c,q.id)});
@@ -60,17 +62,30 @@ export async function checkoutRequest(req:Request){
  }else{
   const created=await createNativeCheckout(c,booking);
   const [stored]=await database()`select pms_private.native_cabin_attach(${q.id}::uuid,${c.account},${created.sessionId}) as ok`;
-  if(!stored?.ok)return fail();url=created.url;
+  if(!stored?.ok)return fail(recoveryCookie);url=created.url;
  }
- return response({url,sandbox:true},200,{'Set-Cookie':accessCookie(c,q.id)});
+ return response({url,sandbox:true},200,recoveryCookie);
+ }catch{return fail(recoveryCookie);}
  }catch(e){return ['23P01','22023','23505'].includes(String((e as {code?:string}).code))?response({error:'Availability or quote changed; choose a new stay.'},409):fail();}
 }
 async function reconcile(id:string,c:Config){
- const row=await get(id,c);if(!row?.session_id)return row;
- if(row.state==='review')return row;
+ let row=await get(id,c);if(!row||row.state==='review')return row;
+ if(!row.session_id){
+  if(row.state!=='created')return row;
+  const recovered=await findNativeCheckout(c,providerBooking(id,row));
+  if(!recovered){
+   await database()`select pms_private.native_cabin_unbound_check(${id}::uuid,${c.account})`;
+   return get(id,c);
+  }
+  await database()`select pms_private.native_cabin_recover_attach(${id}::uuid,${c.account},${recovered})`;
+  row=await get(id,c);
+  if(!row?.session_id||row.session_id!==recovered)return row;
+ }
  const result=await readNativeCheckout(c,providerBooking(id,row),row.session_id);
  if(result.state==='verified'&&result.reference&&result.verifiedAt&&Number.isSafeInteger(result.net)){
   await database()`select pms_private.native_cabin_confirm(${id}::uuid,${c.account},${row.session_id},${result.reference},${result.net}::bigint,${result.verifiedAt}::timestamptz)`;
+ }else if(result.state==='review'&&result.reference&&result.verifiedAt&&Number.isSafeInteger(result.net)&&typeof result.disputed==='boolean'&&typeof result.reversed==='boolean'){
+  await database()`select pms_private.native_cabin_risk(${id}::uuid,${c.account},${row.session_id},${result.reference},${result.net}::bigint,${result.disputed},${result.reversed},${result.verifiedAt}::timestamptz)`;
  }else{
   const note=result.state==='review'?'review':result.state==='expired'?'expired':'not_paid';
   await database()`select pms_private.native_cabin_note(${id}::uuid,${c.account},${row.session_id},${note})`;
@@ -84,7 +99,7 @@ export async function receiptRequest(req:Request){
   const row=await reconcile(id,c);if(!row)return denied();
   // No customer profile, contact fields, provider reference, or other reservations.
   const confirmed=row.state==='confirmed'&&row.booking_state==='confirmed';
-  return response({state:confirmed?'confirmed':row.state,unit:row.unit_name,arrival:row.arrival,departure:row.departure,
+  return response({state:confirmed?'confirmed':row.state==='confirmed'?'review':row.state,unit:row.unit_name,arrival:row.arrival,departure:row.departure,
   total:Number(row.amount),lodging:Number(row.lodging),cleaning:Number(row.cleaning),tax:Number(row.tax),guests:row.guests,sandbox:true});
  }catch{return fail();}
 }

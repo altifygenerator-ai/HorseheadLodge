@@ -40,6 +40,27 @@ async function main(){
  const [count]=await sql`select (select count(*)::int from pms_private.payment_reference) as refs,(select count(*)::int from pms_private.payment_snapshot) as snapshots,(select count(*)::int from pms_private.reservation where state='confirmed') as confirmed`;
  assert.deepEqual(count,{refs:1,snapshots:1,confirmed:1});
  assert.equal((await post('quote',{...quoteInput,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,409);
- console.log('PASS actual Next.js guest routes: quote, atomic hold, signed Stripe sandbox mock, receipt auth, canonical payment, replay, overlap');
+ // A canonical refund observation cannot erase or reopen confirmed nights.
+ const adverse=await post('receipt',undefined,{cookie:access});assert.equal((await adverse.json()).state,'review');
+ const [risk]=await sql`select r.state,a.state as allocation,c.state checkout from pms_private.reservation r join pms_private.allocation a on a.reservation_id=r.id join pms_private.native_cabin_checkout c on c.reservation_id=r.id`;
+ assert.deepEqual(risk,{state:'confirmed',allocation:'confirmed',checkout:'review'});
+ assert.equal((await sql`select count(*)::int n from pms_private.payment_snapshot where reversed and net_paid_cents=24858`)[0].n,1);
+ // A second checkout is accepted by the mocked provider but the response
+ // returns HTTP 503. Receipt cookie survives, inventory remains blocked; worker
+ // recovers by GET, no second create and no real provider access.
+ const [nextDates]=await sql`select ${d.b}::date::text a,(${d.b}::date+2)::text b`;
+ const nextQuote=await post('quote',{unit:'main-lodge',arrival:nextDates.a,departure:nextDates.b,guests:2,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
+ assert.equal(nextQuote.status,200);const next=await nextQuote.json();
+ const uncertain=await post('checkout',{...checkoutInput,quote:next.quote,email:'second@example.invalid',turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
+ assert.equal(uncertain.status,503);const recoveryCookie=uncertain.headers.get('set-cookie')?.split(';')[0];assert.ok(recoveryCookie);
+ const [unbound]=await sql`select c.id,c.session_id,r.hold_expires_at,c.expires_at from pms_private.native_cabin_checkout c join pms_private.reservation r on r.id=c.reservation_id where c.state='created'`;
+ assert.equal(unbound.session_id,null);assert.ok(+unbound.hold_expires_at>+unbound.expires_at);
+ // Make the worker's initial one-minute recovery delay elapse on the fixture.
+ await sql`update pms_private.native_cabin_checkout set created_at=now()-interval '2 minutes' where id=${unbound.id}`;
+ const worker=await post('run',undefined,{authorization:'Bearer '+env.CRON_SECRET});assert.equal(worker.status,200);
+ const recovered=await post('receipt',undefined,{cookie:recoveryCookie});assert.equal((await recovered.json()).state,'confirmed');
+ const [newCounts]=await sql`select (select count(*)::int from pms_private.native_cabin_checkout) checkouts,(select count(*)::int from pms_private.payment_reference) refs,(select count(*)::int from pms_private.payment_snapshot) snapshots,(select count(*)::int from pms_private.reservation where state='confirmed') confirmed`;
+ assert.deepEqual(newCounts,{checkouts:2,refs:2,snapshots:3,confirmed:2});
+ console.log('PASS actual Next.js guest routes: quote, atomic hold, Stripe sandbox mock, receipt auth, canonical payment, replay, overlap, refund review preserves inventory, lost-create response recovered by worker GET');
 }
 try{await main()}finally{server?.kill('SIGTERM');await sql.end();}

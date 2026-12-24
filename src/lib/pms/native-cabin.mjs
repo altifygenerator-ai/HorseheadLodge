@@ -78,19 +78,45 @@ export async function createNativeCheckout(config,booking,fetcher=fetch){
  if(!validSession(s,booking)||s.status!=='open'||!validCheckoutUrl(s.url,s.id))throw Error('session_review');
  return {sessionId:s.id,url:s.url};
 }
+// Read-only recovery for a lost response/failed local attachment. No retrying
+// a create from the worker and no reuse of a different guest's session. A
+// truncated or ambiguous provider listing cannot prove identity or absence.
+export async function findNativeCheckout(config,booking,fetcher=fetch){
+ if(!validRunId(booking.requestId)||!validRunId(booking.bookingId)||!integer(booking.amount)||booking.amount<=0||!integer(booking.sessionExpires))throw Error('session_review');
+ await verifyAccount(config,fetcher);
+ const params=new URLSearchParams({'created[gte]':String(booking.sessionExpires-35*60),'created[lte]':String(booking.sessionExpires),limit:'100'});
+ const page=await stripeRequest(config,'checkout/sessions?'+params,'GET',fetcher);
+ if(page?.has_more!==false||!Array.isArray(page.data))return null;
+ const related=page.data.filter(s=>s?.client_reference_id===booking.requestId||s?.metadata?.horsehead_native_checkout===booking.requestId||s?.metadata?.horsehead_native_reservation===booking.bookingId);
+ if(related.length!==1||!validSession(related[0],booking))return null;
+ return related[0].id;
+}
+
 export async function readNativeCheckout(config,booking,sessionId,fetcher=fetch){
  if(!validRunId(booking.requestId)||!validRunId(booking.bookingId)||!id(sessionId,'cs_test_'))throw Error('session_review');
  await verifyAccount(config,fetcher);
  const s=await stripeRequest(config,'checkout/sessions/'+sessionId,'GET',fetcher);
  if(!validSession(s,booking,sessionId))return {state:'review'};
- if(s.status==='expired')return {state:'expired'};
+ if(s.status==='expired'){
+  if(s.payment_status!=='unpaid'||Math.floor(Date.now()/1000)<booking.sessionExpires)return {state:'review'};
+  if(s.payment_intent==null)return {state:'expired'};
+  // A provider-created intent must itself be terminal and have captured
+  // nothing. An in-flight/unknown payment must retain the blocked nights.
+  if(!id(s.payment_intent,'pi_'))return {state:'review'};
+  const canceled=await stripeRequest(config,'payment_intents/'+s.payment_intent+'?expand%5B%5D=latest_charge','GET',fetcher);
+  return canceled.id===s.payment_intent&&canceled.livemode===false&&canceled.currency==='usd'&&canceled.amount===booking.amount&&
+   canceled.metadata?.horsehead_native_checkout===booking.requestId&&canceled.metadata?.horsehead_native_reservation===booking.bookingId&&
+   canceled.status==='canceled'&&canceled.amount_received===0&&canceled.latest_charge==null?{state:'expired'}:{state:'review'};
+ }
  if(s.status==='open'&&s.payment_status==='unpaid'&&validCheckoutUrl(s.url,s.id))return {state:'open',url:s.url};
- if(s.status!=='complete'||s.payment_status!=='paid')return {state:'not_paid'};
+ if(s.status==='complete'&&s.payment_status==='unpaid')return {state:'not_paid'};
+ if(s.status!=='complete'||s.payment_status!=='paid')return {state:'review'};
  if(!id(s.payment_intent,'pi_'))return {state:'review'};
  const pi=await stripeRequest(config,'payment_intents/'+s.payment_intent+'?expand%5B%5D=latest_charge','GET',fetcher);
  const snap=stripePaymentSnapshot(pi);
  if(pi.id!==s.payment_intent||pi.metadata?.horsehead_native_checkout!==booking.requestId||
- pi.metadata?.horsehead_native_reservation!==booking.bookingId||snap.reason||snap.disputed||snap.reversed||
- snap.netPaidCents!==booking.amount)return {state:'review'};
+ pi.metadata?.horsehead_native_reservation!==booking.bookingId||snap.reason)return {state:'review'};
+ if(snap.disputed||snap.reversed||snap.netPaidCents!==booking.amount)
+  return {state:'review',reference:pi.id,net:snap.netPaidCents,disputed:snap.disputed,reversed:snap.reversed,verifiedAt:new Date().toISOString()};
  return {state:'verified',reference:pi.id,net:snap.netPaidCents,verifiedAt:new Date().toISOString()};
 }
