@@ -48,7 +48,7 @@ export function ExperienceCarousel({ids,label,className='',hero=false,intervalMs
    <button type="button" aria-label={`Previous image: ${label}`} onClick={()=>move(-1)}>‹</button>
    <button type="button" aria-label={`Next image: ${label}`} onClick={()=>move(1)}>›</button>
   </div>}
-  {!hero&&<div className="experience-carousel-caption"><span>{slides[index].caption}</span>
+  {!hero&&slides.length>1&&<div className="experience-carousel-caption">
    <div className="experience-carousel-progress" id={dotsId} aria-label={`${index+1} of ${slides.length} photographs`}>
     {slides.map((photo,i)=><button key={photo.id} type="button" aria-label={`View ${photo.caption}`} aria-pressed={i===index} onClick={()=>setIndex(i)} className={i===index?'is-active':''}/>)}
    </div>

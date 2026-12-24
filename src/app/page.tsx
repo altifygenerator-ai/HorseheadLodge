@@ -23,8 +23,8 @@ export default function Home() {
       <div className="hero-text">
         <p className="hero-overline">Horsehead Lake · Clarksville, Arkansas</p>
         <h1>Horsehead Lake Lodge<br /><span>&amp; Event Center</span></h1>
-        <p className="hero-copy">A wedding venue and lakeside retreat on 72 wooded acres near Clarksville, Arkansas. Come for a wedding, a private event or a cabin getaway.</p>
-        <div className="hero-actions"><a href={SITE.tour} target="_blank" rel="noopener noreferrer" className="button button-cream">Schedule a tour <span aria-hidden="true">↗</span></a><Link className="button button-outline hero-secondary" href="/weddings">Explore weddings</Link></div>
+        <p className="hero-copy">Weddings, private events and cabin stays on 72 lakefront acres in Clarksville, Arkansas.</p>
+        <div className="hero-actions"><a href={SITE.tour} target="_blank" rel="noopener noreferrer" className="button button-cream">Book a tour <span aria-hidden="true">↗</span></a><a className="button button-outline hero-secondary" href={SITE.dates} target="_blank" rel="noopener noreferrer">Available dates</a></div>
       </div>
       <div className="hero-location-note"><span className="hero-location-rule"/>Weddings · Celebrations · Lakeside stays</div>
     </section>
@@ -55,7 +55,13 @@ export default function Home() {
 
     <section className="venue-gallery section-spacing">
       <div className="content-width"><div className="section-heading-row"><div><p className="section-label">The ceremony spaces</p><h2>Ceremony and reception spaces</h2><p>Browse photographs of the ceremony deck, halls and grounds.</p></div><TextLink href="/gallery">View all photographs</TextLink></div>
-        <ExperienceCarousel label="Explore real ceremony and reception photography" className="venue-showcase" ids={[...featured.ceremony,...featured.reception.slice(0,2)]} />
+        <div className="venue-gallery-grid venue-space-links">
+          <Link href="/weddings#reception"><SitePhoto photo="reception"/><span>Reception Hall</span></Link>
+          <Link href="/weddings#ceremony"><ExperienceImage id="img-6091" sizes="(max-width:700px) 50vw,25vw"/><span>Ceremony Deck</span></Link>
+          <Link href="/gallery"><ExperienceImage id="img-4631-1" sizes="(max-width:700px) 50vw,25vw"/><span>Connecting Walkway</span></Link>
+          <Link href="/weddings#ceremony"><SitePhoto photo="ceremony"/><span>Ceremony Hall</span></Link>
+        </div>
+        <ExperienceCarousel label="Real weddings at Horsehead Lake Lodge" className="venue-showcase" ids={[...featured.weddingMoments,...featured.ceremony.slice(0,2)]} />
       </div>
     </section>
 
@@ -74,7 +80,8 @@ export default function Home() {
 
     <section className="home-nearby section-spacing"><div className="content-width home-nearby-inner"><div className="home-nearby-copy"><p className="section-label">Make a weekend of it</p><h2>Explore Clarksville and the Ozarks</h2><p>Visit the nearby hiking trails, restaurants in Clarksville and wineries around Altus during your stay.</p><div className="home-nearby-links"><Link href="/things-to-do/wineries">Wineries in the River Valley <span aria-hidden="true">↗</span></Link><Link href="/things-to-do/restaurants">Restaurants &amp; dining <span aria-hidden="true">↗</span></Link><Link href="/things-to-do/trails">Hiking &amp; waterfalls <span aria-hidden="true">↗</span></Link></div></div><ExperienceCarousel ids={featured.setting} className="home-nearby-carousel" label="Horsehead Lake and the surrounding Ozarks" /></div></section>
 
-    <section className="review-section section-spacing"><div className="content-width"><p className="section-label">What guests are saying</p><ReviewCarousel /></div></section>
+    <section className="review-section section-spacing"><div className="content-width"><p className="section-label">What guests are saying</p><ReviewCarousel /><p className="venue-award-link"><a href="https://www.zola.com/wedding-vendors/wedding-venues/horsehead-lake-lodge-and-event-center?utm_source=vendor&utm_medium=various&utm_content=award" target="_blank" rel="noopener noreferrer">Best of Zola 2025 ↗</a></p></div></section>
+    <section className="content-width home-inquiry-section"><div><p className="section-label">Get in touch</p><h2>Ask about your wedding or event</h2><p>Tell us about your preferred dates and guest count. Contact us at <a href={'tel:'+SITE.phone}>{SITE.phoneDisplay}</a> or <a href={'mailto:'+SITE.email}>{SITE.email}</a>.</p></div><Link className="button button-dark" href={SITE.eventInquiry??'/contact'}>Send an inquiry</Link></section>
     <VisitCTA />
   </>;
 }
