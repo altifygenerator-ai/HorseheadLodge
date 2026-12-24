@@ -51,7 +51,7 @@ function NavGroup({name,items,pathname,activeMenu,setActiveMenu}:{
   onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))hide()}}>
   <button type="button" className={'nav-dropdown-trigger'+(items.some(x=>pathname===x.href||pathname.startsWith(x.href+'/'))?' nav-current':'')}
    aria-expanded={isOpen} aria-haspopup="true" aria-controls={'nav-panel-'+name.toLowerCase()} onClick={show}>
-   {name}<span className="nav-chevron" aria-hidden="true"/>
+   {name==='Stay'?'Cabins':name}<span className="nav-chevron" aria-hidden="true"/>
   </button>
   <div id={'nav-panel-'+name.toLowerCase()} className="nav-dropdown-panel">
    {items.map(item=><Link key={item.href} href={item.href} aria-current={pathname===item.href?'page':undefined} onClick={hide}>
@@ -90,6 +90,7 @@ export function SiteHeader(){
    <NavGroup name="Stay" items={stayLinks} pathname={pathname} activeMenu={activeMenu} setActiveMenu={setActiveMenu}/>
    <Link href="/the-enclave" aria-current={pathname==='/the-enclave'?'page':undefined}>The Enclave</Link>
    <Link href="/gallery" aria-current={pathname==='/gallery'?'page':undefined}>Gallery</Link>
+   <Link href="/video-gallery" aria-current={pathname==='/video-gallery'?'page':undefined}>Films</Link>
    <NavGroup name="Explore" items={exploreLinks} pathname={pathname} activeMenu={activeMenu} setActiveMenu={setActiveMenu}/>
    <a href={SITE.dates} target="_blank" rel="noopener noreferrer">Available dates</a>
    <Link href="/contact" aria-current={pathname==='/contact'?'page':undefined}>Contact</Link>

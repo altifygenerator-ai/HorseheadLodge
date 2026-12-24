@@ -38,12 +38,12 @@ export function VenueGallery({images}:Props){
   },[active===null,move]);
   return <>
     <div className="gallery-filters" aria-label="Filter venue photographs">{filters.map(item=><button key={item} type="button" className={filter===item?'is-active':''} aria-pressed={filter===item} onClick={()=>{setFilter(item);setActive(null)}}>{item}</button>)}</div>
-    <div className="interactive-gallery-grid">{visible.map((item,i)=><button className={`gallery-open-photo ${i%7===0?'gallery-wide':''}`} type="button" key={`${item.photo}-${i}`} onClick={e=>{opener.current=e.currentTarget;setActive(i)}} aria-label={`Enlarge photo: ${item.caption}`}><SitePhoto photo={item.photo}/><span>{item.caption}<span aria-hidden="true"> ↗</span></span></button>)}</div>
+    <div className="interactive-gallery-grid">{visible.map((item,i)=><button className={`gallery-open-photo ${i%7===0?'gallery-wide':''}`} type="button" key={`${item.photo}-${i}`} onClick={e=>{opener.current=e.currentTarget;setActive(i)}} aria-label={`Enlarge photo: ${item.caption}`}><SitePhoto photo={item.photo}/></button>)}</div>
     {selected&&<div className="gallery-lightbox-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setActive(null)}}>
       <div className="gallery-lightbox" data-gallery-dialog role="dialog" aria-modal="true" aria-label={`Photograph: ${selected.caption}`}>
         <button ref={close} className="gallery-lightbox-close" onClick={()=>setActive(null)} aria-label="Close photograph">×</button>
         <div className="gallery-lightbox-image"><img src={`/photos/${PHOTOS[selected.photo].file}`} alt={PHOTOS[selected.photo].alt}/></div>
-        <div className="gallery-lightbox-footer"><button type="button" onClick={()=>move(-1)} aria-label="Previous photograph">‹</button><span>{selected.caption} <span className="gallery-lightbox-count">{(active??0)+1} of {visible.length}</span></span><button type="button" onClick={()=>move(1)} aria-label="Next photograph">›</button></div>
+        <div className="gallery-lightbox-footer"><button type="button" onClick={()=>move(-1)} aria-label="Previous photograph">‹</button><span className="gallery-lightbox-count">{(active??0)+1} of {visible.length}</span><button type="button" onClick={()=>move(1)} aria-label="Next photograph">›</button></div>
       </div>
     </div>}
   </>;

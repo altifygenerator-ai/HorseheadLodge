@@ -93,8 +93,8 @@ export const STAYS: Stay[] = [
 ];
 
 export const PACKAGES = [
-  { title: 'Full weekend', duration: 'Friday at noon through Sunday at 10 am', price: '$9,900', description: 'A published full-weekend wedding option with venue access, on-site guest quarters and lake recreation. Confirm current inclusions with the venue.', features: ['Cantilevered lake-facing ceremony deck and indoor ceremony hall', 'Reception/banquet hall, bridal suite and rooftop sky deck', 'Three-bedroom guest quarters and Main Lodge, with published lodging capacity of 26 across the event arrangements', 'Courtyard, dock, kayaks and canoes', 'Fire pits with firewood and lighted pickleball/basketball courts'] },
-  { title: 'Weekday', duration: 'Monday at noon through Thursday at 10 am', price: '$6,900', description: 'A longer published weekday wedding option with spaces and accommodation described on the original site. Confirm inclusions and the current rate.', features: ['Lake-facing deck and indoor ceremony hall', 'Reception/banquet hall with commercial kitchen', 'Bridal suite, rooftop sky deck and three-bedroom guest quarters', 'Main Lodge and published event lodging arrangements', 'Courtyard, boat dock, kayaks, canoes, fire pits and courts'] },
+  { title: 'Full weekend', duration: 'Friday at noon through Sunday at 10 am', price: '$9,900', description: 'Spend Friday through Sunday at the lake with the wedding venue, guest quarters and access to outdoor amenities. Ask us to confirm the details for your dates.', features: ['Cantilevered lake-facing ceremony deck and indoor ceremony hall', 'Reception/banquet hall, bridal suite and rooftop sky deck', 'Three-bedroom guest quarters and Main Lodge, with accommodation for up to 26 guests', 'Courtyard, dock, kayaks and canoes', 'Fire pits with firewood and lighted pickleball/basketball courts'] },
+  { title: 'Weekday', duration: 'Monday at noon through Thursday at 10 am', price: '$6,900', description: 'Spend Monday through Thursday at Horsehead with the ceremony and reception halls, accommodations and lake amenities. Contact us to confirm the current rate and inclusions.', features: ['Lake-facing deck and indoor ceremony hall', 'Reception/banquet hall with commercial kitchen', 'Bridal suite, rooftop sky deck and three-bedroom guest quarters', 'Main Lodge and event lodging', 'Courtyard, boat dock, kayaks, canoes, fire pits and courts'] },
 ] as const;
 
 /** These are images from Scott's existing public website, not stock photography.
@@ -107,13 +107,13 @@ export const PHOTOS = {
   lodge: { file: 'lodge.webp', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/p1.webp', alt: 'Main Lodge exterior among the trees' },
   waterfall: { file: 'waterfall.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/Waterfall-Cabins-.jpg', alt: 'Waterfall cabins beside the Horsehead Creek spillway' },
   glamping: { file: 'glamping.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/HLL_7470-1.jpg', alt: 'Glamping accommodations at Horsehead Lake Lodge' },
-  bridal: { file: 'bridal.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/Bridal-Suite-2.jpg', alt: 'Bridal suite at Horsehead Lake Lodge' },
-  enclave: { file: 'enclave.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0695.jpg', alt: 'The Enclave event space overlooking Horsehead Lake' },
-  walkway: { file: 'walkway.jpeg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/IMG_6946.jpeg', alt: 'Walkway at Horsehead Lake Lodge' },
-  enclaveRoom: { file: 'enclave-room.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0696-scaled.jpg', alt: 'Interior view of The Enclave event space' },
-  enclaveView: { file: 'enclave-view.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0699-scaled.jpg', alt: 'Another view of The Enclave at Horsehead Lake Lodge' },
-  enclaveSetting: { file: 'enclave-setting.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0700-scaled.jpg', alt: 'The Enclave event area at Horsehead Lake Lodge' },
-  enclaveDetails: { file: 'enclave-details.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0701-scaled.jpg', alt: 'The Enclave venue details at Horsehead Lake Lodge' },
+  bridal: { file: 'bridal.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/Bridal-Suite-2.jpg', alt: 'Bridal cabin exterior at Horsehead Lake Lodge' },
+  enclave: { file: 'enclave.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0695.jpg', alt: 'Table setting inside The Enclave' },
+  walkway: { file: 'walkway.jpeg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2024/01/IMG_6946.jpeg', alt: 'Wedding couple sitting on the Horsehead Lake dock' },
+  enclaveRoom: { file: 'enclave-room.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0696-scaled.jpg', alt: 'Ceremony setup inside The Enclave' },
+  enclaveView: { file: 'enclave-view.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0699-scaled.jpg', alt: 'View of Horsehead Lake from The Enclave' },
+  enclaveSetting: { file: 'enclave-setting.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0700-scaled.jpg', alt: 'Covered deck at The Enclave' },
+  enclaveDetails: { file: 'enclave-details.jpg', source: 'https://horseheadlakelodge.com/wp-content/uploads/2025/12/IMG_0701-scaled.jpg', alt: 'The Enclave exterior seen from the hillside' },
 } as const;
 export type PhotoKey = keyof typeof PHOTOS;
 

@@ -7,13 +7,14 @@ const carousel=read('src/components/ExperienceCarousel.tsx');
 const gallery=read('src/components/ExperienceGallery.tsx');
 const checks=[
  ['Home uses the original-photos automatically rotating hero',home.includes('<ExperienceCarousel hero')&&home.includes('featured.hero')],
- ['Home retains browsable real-photo venue slideshow',home.includes('venue-showcase')&&home.includes('featured.ceremony')],
+ ['Home retains browsable real-photo venue slideshow',home.includes('venue-showcase')&&home.includes('featured.ceremony')&&home.includes('venue-space-links')],
  ['Home retains guest testimonials',home.includes('<ReviewCarousel')],
  ['Wedding page uses the curated ceremony and reception sets',read('src/app/weddings/page.tsx').includes('featured.ceremony')&&read('src/app/weddings/page.tsx').includes('featured.reception')],
  ['Enclave keeps its original-site photo series',read('src/app/the-enclave/page.tsx').includes('enclave-slideshow')],
  ['New gallery opens larger images',gallery.includes('setActive(index)')],
  ['Gallery uses category filters',gallery.includes('experienceCategories')&&gallery.includes('applyFilter')],
  ['Gallery supports keyboard close',gallery.includes("e.key==='Escape'")],
+ ['Photo-first galleries remove visible descriptions but keep accessible controls',!carousel.includes('<span>{slides[index].caption}</span>')&&!gallery.includes('className="experience-gallery-tile-label"')&&!gallery.includes('<strong>{selected.caption}</strong>')&&gallery.includes('alt={photo.alt}')&&carousel.includes('aria-label={`View ${photo.caption}`}')&&!read('src/components/PhotoCarousel.tsx').includes('className="photo-carousel-caption"')],
  ['Carousel has previous and next controls',carousel.includes('Previous image:')&&carousel.includes('Next image:')],
  ['Carousel has touch-swipe interaction',carousel.includes('onTouchEnd')],
  ['Carousel autoplay pauses when page is hidden',carousel.includes('visibilitychange')],
@@ -46,7 +47,8 @@ const checks=[
  ['Winery guide includes all three original wineries',read('src/app/things-to-do/wineries/page.tsx').includes('Mount Bethel Winery')&&read('src/app/things-to-do/wineries/page.tsx').includes('Post Winery')&&read('src/app/things-to-do/wineries/page.tsx').includes('Chateau Aux Arc')],
  ['Dining guide restores all six original suggestions',read('src/app/things-to-do/restaurants/page.tsx').includes('Oark General Store')&&read('src/app/things-to-do/restaurants/page.tsx').includes('Kaspers')&&read('src/app/things-to-do/restaurants/page.tsx').includes('Wrecked Canoe')],
  ['The Waterfall and Glamping hubs keep their arrival cautions',read('src/app/cabins/waterfall-cabins/page.tsx').includes('bathroom accessed separately from outside')&&read('src/app/cabins/glamping-cabins/page.tsx').includes('road down to the glamping cabins is steep')],
- ['Gallery showcases multiple automatically rotating real-photo sets',read('src/app/gallery/page.tsx').includes('featured.ceremony')&&read('src/app/gallery/page.tsx').includes('featured.weddingMoments')],
+ ['Photo gallery goes directly to the complete original photo set',read('src/app/gallery/page.tsx').includes('<ExperienceGallery/>')&&!read('src/app/gallery/page.tsx').includes('<ExperienceCarousel')&&gallery.includes('galleryPhotos.filter')],
+ ['Original wedding hero and direct booking actions retained',read('src/lib/experience-photos.json').includes('dsc00290copy')&&home.includes('SITE.eventInquiry')&&read('src/components/Shared.tsx').includes('href={stay.bookUrl}')],
  ['First-party venue photo files exist',existsSync(join(root,'public/photos/experience/img-1435.webp'))],
 ];
 let failed=0;

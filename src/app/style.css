@@ -216,8 +216,8 @@ h1{font-size:clamp(2.8rem,5vw,4.6rem)} h2{font-size:clamp(2rem,3.5vw,3.3rem)} h3
 .experience-carousel-navigation{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(10px,2.2vw,28px);pointer-events:none}
 .experience-carousel-navigation button{pointer-events:auto;display:grid;place-items:center;width:46px;height:46px;background:rgba(24,21,18,.43);border:1px solid rgba(255,255,255,.65);color:#fff;font:400 36px/1 Georgia,serif;cursor:pointer;transition:background .2s ease}
 .experience-carousel-navigation button:hover{background:rgba(24,21,18,.90)}
-.experience-carousel-caption{position:absolute;z-index:3;bottom:0;left:0;right:0;min-height:74px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:24px 24px 17px;color:#fff;background:linear-gradient(0deg,rgba(16,14,12,.72),transparent);font-size:13px;font-weight:600}
-.experience-carousel-progress{display:flex;align-items:center;flex-wrap:wrap;gap:5px;max-width:48%;justify-content:flex-end}
+.experience-carousel-caption{position:absolute;z-index:3;bottom:0;left:0;right:0;min-height:0;display:flex;align-items:center;justify-content:center;gap:0;padding:8px 16px 12px;color:#fff;background:linear-gradient(0deg,rgba(16,14,12,.25),transparent)}
+.experience-carousel-progress{display:flex;align-items:center;flex-wrap:wrap;gap:5px;max-width:100%;justify-content:center}
 .experience-carousel-progress button{width:15px;height:3px;border:0;padding:0;background:#ffffff85;cursor:pointer}
 .experience-carousel-progress button.is-active{background:#fff;width:23px}
 .experience-carousel :focus-visible,.experience-gallery :focus-visible{outline:3px solid #b58c65;outline-offset:4px}
@@ -300,10 +300,10 @@ h1{font-size:clamp(2.8rem,5vw,4.6rem)} h2{font-size:clamp(2rem,3.5vw,3.3rem)} h3
  .horsehead-experience-story-copy{padding:45px 22px 60px}
  .home-hero .experience-carousel-hero .experience-carousel-navigation{padding:0 18px 22px}
  .venue-showcase.experience-carousel{height:390px}
- .experience-carousel-caption{padding:24px 12px 13px;font-size:11px;gap:8px}
+ .experience-carousel-caption{padding:8px 10px 10px;gap:0}
  .experience-carousel-navigation{padding-inline:9px}
  .experience-carousel-navigation button{width:38px;height:38px}
- .experience-carousel-progress{max-width:40%}
+ .experience-carousel-progress{max-width:100%}
  .experience-carousel-progress button{width:10px}
  .cabin-experience-photo>.experience-image{min-height:320px}
  .experience-lightbox-controls{gap:8px}
@@ -396,7 +396,7 @@ html{scroll-padding-top:110px}
 .gallery-curated-grid{display:grid;grid-template-columns:1fr 1fr;gap:25px}
 .gallery-curated-grid h3{font:600 16px/1.4 Montserrat,Arial,sans-serif;margin-bottom:15px}
 .gallery-curated-carousel{height:420px;min-height:0}
-.gallery-curated-carousel .experience-carousel-caption{min-height:70px}
+.gallery-curated-carousel .experience-carousel-caption{min-height:0}
 .stay-landing-intro{background:#f5f3f0;overflow:hidden}
 .stay-landing-intro-inner{display:grid;grid-template-columns:.9fr 1.1fr;min-height:650px;gap:clamp(35px,5vw,85px);align-items:center;padding-block:68px}
 .stay-landing-intro-inner>div:first-child{max-width:555px}
@@ -1201,3 +1201,14 @@ html{scroll-padding-top:110px}
 .experience-carousel-navigation .rotation-toggle{align-self:center}
 .home-hero .experience-carousel-hero .rotation-toggle{align-self:flex-end}
 .home-hero .hero-slideshow .experience-carousel-navigation button{color:#fff;background-color:#171412b8}
+
+/* Photo-first guest experience: let the original property photography carry the page. */
+.home-hero::before{background:linear-gradient(90deg,rgba(17,16,15,.74) 0%,rgba(17,16,15,.48) 35%,rgba(17,16,15,.11) 77%),linear-gradient(0deg,rgba(11,11,11,.20),transparent 36%)}
+.venue-space-links{margin:24px 0 32px}.venue-space-links .site-photo,.venue-space-links .experience-image{height:clamp(150px,19vw,245px)}
+.venue-space-links a:focus-visible{outline:3px solid var(--brass);outline-offset:4px}
+.photo-first-gallery{padding-block:22px 80px}.experience-gallery-header:has(h1:only-child){padding-block:60px 24px}
+.photo-first-gallery .experience-gallery-photo{height:auto;aspect-ratio:4/3}
+.stay-card-actions{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.home-inquiry-section{display:flex;justify-content:space-between;align-items:center;gap:32px;padding-block:48px 66px;border-top:1px solid var(--line)}.home-inquiry-section p{max-width:680px}.home-inquiry-section h2{margin:0 0 12px}.home-inquiry-section .button{flex-shrink:0}
+.venue-award-link{text-align:center;margin-top:20px;font-size:13px}.venue-award-link a{color:inherit}
+@media(max-width:700px){.home-hero::before{background:linear-gradient(90deg,rgba(17,16,15,.74),rgba(17,16,15,.27))}.home-inquiry-section{display:block;padding-block:40px}.home-inquiry-section .button{margin-top:16px}.photo-first-gallery{padding-block:12px 50px}.experience-gallery-header:has(h1:only-child){padding-block:40px 12px}}

@@ -22,6 +22,8 @@ export type ExperiencePhoto = {
 const originals:Record<string,string>={'img-6897':'/photos/ceremony.jpeg','img-5564':'/photos/hero/5564.jpeg','img-1435':'/photos/hero/1435.jpeg','img-6557':'/photos/hero/6557.jpeg'};
 export const experiencePhotos = (data.photos as ExperiencePhoto[]).map(p=>({...p,src:originals[p.id]??p.src}));
 export const featured = data.featured;
+/** Exact sequence from the existing public gallery; home hero remains separate. */
+export const galleryPhotos = data.galleryOrder.map(id => experiencePhotos.find(photo => photo.id===id)!).filter(Boolean);
 export const experienceCategories: ExperienceCategory[] = [
   'Landscape & lake',
   'Ceremony spaces',

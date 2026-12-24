@@ -46,10 +46,9 @@ export function PhotoCarousel({slides,label,className='',autoPlay=true,intervalM
       {slides.map((slide,i)=><div className={`photo-carousel-slide ${index===i?'is-current':''}`} key={`${slide.photo}-${i}`} aria-hidden={index!==i}>
         <SitePhoto photo={slide.photo} className="photo-carousel-image" loading={i<=(hero?1:0)?'eager':'lazy'} />
       </div>)}
-      {hero?null:<div className="photo-carousel-caption" aria-live="off">{slides[index].caption}</div>}
       {count>1&&<div className="photo-carousel-arrows"><button className="photo-carousel-arrow" type="button" onClick={()=>change(-1)} aria-label={`Previous photograph in ${label}`}><span aria-hidden="true">‹</span></button><button className="photo-carousel-arrow" type="button" onClick={()=>change(1)} aria-label={`Next photograph in ${label}`}><span aria-hidden="true">›</span></button></div>}
     </div>
-    {count>1&&<div className="photo-carousel-bottom"><div className="photo-carousel-dots" aria-label={`Choose photograph in ${label}`}>{slides.map((slide,i)=><button key={`${slide.photo}-${i}`} type="button" className={i===index?'is-current':''} aria-label={`Show ${slide.caption}`} aria-pressed={i===index} onClick={()=>setIndex(i)}><span/></button>)}</div><span className="photo-carousel-current" aria-live="polite">{slides[index].caption}</span></div>}
+    {count>1&&<div className="photo-carousel-bottom"><div className="photo-carousel-dots" aria-label={`Choose photograph in ${label}`}>{slides.map((slide,i)=><button key={`${slide.photo}-${i}`} type="button" className={i===index?'is-current':''} aria-label={`Show ${slide.caption}`} aria-pressed={i===index} onClick={()=>setIndex(i)}><span/></button>)}</div><span className="photo-carousel-current" aria-live="polite">{index+1} of {count}</span></div>}
     {showThumbnails&&count>1&&<div className="photo-carousel-thumbnails">{slides.map((slide,i)=><button key={`${slide.photo}-${i}`} type="button" onClick={()=>setIndex(i)} className={i===index?'is-current':''} aria-label={`View ${slide.caption}`} aria-pressed={i===index}><img src={`/photos/${PHOTOS[slide.photo].file}`} alt="" loading="lazy" /></button>)}</div>}
   </div>;
 }

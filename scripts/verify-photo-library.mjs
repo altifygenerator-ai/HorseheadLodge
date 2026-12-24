@@ -16,4 +16,5 @@ for(const photo of data.photos){
 for(const [name,ids] of Object.entries(data.featured))for(const id of ids){
  if(!seen.has(id))throw new Error(`Missing ${name} featured image: ${id}`);
 }
+if(data.galleryOrder.length!==96||new Set(data.galleryOrder).size!==96||data.galleryOrder.some(id=>!seen.has(id)))throw new Error('Original 96-image gallery must be preserved in order');
 console.log(`PASS: ${data.photos.length} first-party gallery photographs, ${Object.keys(data.featured).length} curated image sets, ${(bytes/1048576).toFixed(1)} MiB`);
