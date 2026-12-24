@@ -79,7 +79,7 @@ async function main(){
  const worker=await post('run',undefined,{authorization:'Bearer '+env.CRON_SECRET});assert.equal(worker.status,200);
  assert.equal((await sql`select state from pms_private.native_cabin_checkout where id=${unbound.id}`)[0].state,'confirmed','Signed inbox must confirm before the browser receipt');
  const outcomes=await sql`select event_id,outcome from pms_private.native_cabin_webhook_review order by event_id`;
- assert.deepEqual(outcomes,[{event_id:'evt_native_old',outcome:'review'},{event_id:'evt_native_recovered',outcome:'checked'},{event_id:'evt_unrelated',outcome:'not_native'}]);
+ assert.deepEqual(Array.from(outcomes,x=>({...x})),[{event_id:'evt_native_old',outcome:'review'},{event_id:'evt_native_recovered',outcome:'checked'},{event_id:'evt_unrelated',outcome:'not_native'}]);
  const recovered=await post('receipt',undefined,{cookie:recoveryCookie});assert.equal((await recovered.json()).state,'confirmed');
  // PI event resolves only through the exact canonical session; dispute/refund
  // event replays and delayed provider event order cannot create a second charge.
