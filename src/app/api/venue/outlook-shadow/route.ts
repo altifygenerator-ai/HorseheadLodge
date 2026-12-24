@@ -4,6 +4,7 @@ import {sameSecret} from '@/lib/venue/access';
 import {previewShadowAllowed,previewShadowStart} from '@/lib/venue/outlook-shadow';
 import {pollMailbox} from '@/lib/venue/worker';
 import {database} from '@/lib/venue/db';
+import {checkConciergeReadiness} from '@/lib/venue/concierge-readiness';
 
 export const dynamic='force-dynamic';
 export const maxDuration=60;
@@ -23,6 +24,8 @@ export async function GET(request:Request){
       return Response.json({status:'paused'});
     }
     after(async()=>{await pullDue()});
+    // A one-time synthetic classifier check, never a customer message/job.
+    after(async()=>{try{await checkConciergeReadiness()}catch{/* No impact to Outlook. */}});
     const ingested=await pollMailbox('scheduler');
     await schedulerHealth('checked; imported='+ingested);
     return Response.json({status:'checked',ingested});

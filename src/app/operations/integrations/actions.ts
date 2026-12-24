@@ -38,7 +38,7 @@ async function probeTransport(){
 export async function runIntegrationChecks() {
   await owner();
   if(process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS!=='false'||process.env.NEXT_PUBLIC_SITE_LIVE!=='false'||process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE!=='false'||process.env.HORSEHEAD_SEND_MODE!=='shadow'||process.env.HORSEHEAD_SMS_MODE!=='shadow')redirect('/operations/integrations?result=disabled');
-  const [db]=await database()`select current_user='horsehead_app' and pg_has_role(current_user,to_regrole('horsehead_runtime'),'USAGE') and row_security_active('pms_private.webhook_inbox'::regclass) and row_security_active('public.venue_staff_users'::regclass) as restricted`;
+  const [db]=await database()`select current_user in ('horsehead_app','horsehead_production') and pg_has_role(current_user,to_regrole('horsehead_runtime'),'USAGE') and row_security_active('pms_private.webhook_inbox'::regclass) and row_security_active('public.venue_staff_users'::regclass) as restricted`;
   const [stripe,qbo,openai,transport]=db?.restricted?await Promise.all([
     process.env.HORSEHEAD_STRIPE_PROBE_MODE==='sandbox'?stripeReadOnlyProbe(process.env.STRIPE_SECRET_KEY??'',process.env.STRIPE_SANDBOX_ACCOUNT_ID??'','sandbox'):'disabled',
     probeQboSandbox(),
