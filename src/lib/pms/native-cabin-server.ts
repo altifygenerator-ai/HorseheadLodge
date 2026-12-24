@@ -1,6 +1,7 @@
+import {nativeWebhookTarget} from './native-cabin-events.mjs';
 import {verifyTurnstile} from '@/lib/venue/turnstile.mjs';
 import {database} from '@/lib/venue/db';
-import {nativeCabinConfig,nativeDates,guestInput,mintQuote,readQuote,guestToken,readGuestToken,guestDigest,visitorDigest,createNativeCheckout,readNativeCheckout} from './native-cabin.mjs';
+import {nativeCabinConfig,nativeDates,guestInput,mintQuote,readQuote,guestToken,readGuestToken,guestDigest,visitorDigest,createNativeCheckout,readNativeCheckout,findNativeCheckout,checkNativeEventSession} from './native-cabin.mjs';
 import {isIP} from 'node:net';
 
 type Config=NonNullable<ReturnType<typeof nativeCabinConfig>>;
@@ -9,7 +10,7 @@ type BookingRow={booking_id:string;session_id:string|null;amount:string;expires_
 const COOKIE='hhl_native_guest';
 const response=(data:unknown,status=200,extra:Record<string,string>={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',...extra}});
 const denied=()=>new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
-const fail=()=>response({error:'Booking could not be verified. Do not pay again; retry the same request or contact the lodge.'},503);
+const fail=(extra:Record<string,string>={})=>response({error:'Booking could not be verified. Do not pay again; retry the same request or contact the lodge.'},503,extra);
 function config(){return nativeCabinConfig(process.env);}
 const sameOrigin=(r:Request,c:Config)=>r.headers.get('origin')===c.origin;
 async function input(r:Request){
@@ -53,6 +54,8 @@ export async function checkoutRequest(req:Request){
  if(!held)return fail();
  const booking=providerBooking(q.id,held);
  let url:string;
+ const recoveryCookie={'Set-Cookie':accessCookie(c,q.id)};
+ try{
  if(held.session_id){
   const result=await readNativeCheckout(c,booking,held.session_id);
   if(result.state!=='open'||!result.url)return response({error:'This checkout already exists. Check its receipt; do not pay again.'},409,{'Set-Cookie':accessCookie(c,q.id)});
@@ -60,17 +63,31 @@ export async function checkoutRequest(req:Request){
  }else{
   const created=await createNativeCheckout(c,booking);
   const [stored]=await database()`select pms_private.native_cabin_attach(${q.id}::uuid,${c.account},${created.sessionId}) as ok`;
-  if(!stored?.ok)return fail();url=created.url;
+  if(!stored?.ok)return fail(recoveryCookie);url=created.url;
  }
- return response({url,sandbox:true},200,{'Set-Cookie':accessCookie(c,q.id)});
+ return response({url,sandbox:true},200,recoveryCookie);
+ }catch{return fail(recoveryCookie);}
  }catch(e){return ['23P01','22023','23505'].includes(String((e as {code?:string}).code))?response({error:'Availability or quote changed; choose a new stay.'},409):fail();}
 }
-async function reconcile(id:string,c:Config){
- const row=await get(id,c);if(!row?.session_id)return row;
- if(row.state==='review')return row;
- const result=await readNativeCheckout(c,providerBooking(id,row),row.session_id);
+async function reconcile(id:string,c:Config,eventIntent:string|null=null,fromDelivery=false){
+ let row=await get(id,c);if(!row||row.state==='review'&&!fromDelivery)return row;
+ if(!row.session_id){
+  if(row.state!=='created')return row;
+  const recovered=await findNativeCheckout(c,providerBooking(id,row));
+  if(!recovered){
+   await database()`select pms_private.native_cabin_unbound_check(${id}::uuid,${c.account})`;
+   return get(id,c);
+  }
+  await database()`select pms_private.native_cabin_recover_attach(${id}::uuid,${c.account},${recovered})`;
+  row=await get(id,c);
+  if(!row?.session_id||row.session_id!==recovered)return row;
+ }
+ const result=await readNativeCheckout(c,providerBooking(id,row),row.session_id,fetch,eventIntent);
+ if(result.identityMismatch&&fromDelivery)throw Error('session_identity_changed');
  if(result.state==='verified'&&result.reference&&result.verifiedAt&&Number.isSafeInteger(result.net)){
   await database()`select pms_private.native_cabin_confirm(${id}::uuid,${c.account},${row.session_id},${result.reference},${result.net}::bigint,${result.verifiedAt}::timestamptz)`;
+ }else if(result.state==='review'&&result.reference&&result.verifiedAt&&Number.isSafeInteger(result.net)&&typeof result.disputed==='boolean'&&typeof result.reversed==='boolean'){
+  await database()`select pms_private.native_cabin_risk(${id}::uuid,${c.account},${row.session_id},${result.reference},${result.net}::bigint,${result.disputed},${result.reversed},${result.verifiedAt}::timestamptz)`;
  }else{
   const note=result.state==='review'?'review':result.state==='expired'?'expired':'not_paid';
   await database()`select pms_private.native_cabin_note(${id}::uuid,${c.account},${row.session_id},${note})`;
@@ -84,16 +101,51 @@ export async function receiptRequest(req:Request){
   const row=await reconcile(id,c);if(!row)return denied();
   // No customer profile, contact fields, provider reference, or other reservations.
   const confirmed=row.state==='confirmed'&&row.booking_state==='confirmed';
-  return response({state:confirmed?'confirmed':row.state,unit:row.unit_name,arrival:row.arrival,departure:row.departure,
+  return response({state:confirmed?'confirmed':row.state==='confirmed'?'review':row.state,unit:row.unit_name,arrival:row.arrival,departure:row.departure,
   total:Number(row.amount),lodging:Number(row.lodging),cleaning:Number(row.cleaning),tax:Number(row.tax),guests:row.guests,sandbox:true});
  }catch{return fail();}
+}
+type NativeDelivery={account_id:string;event_id:string;event_type:string;entity_id:string};
+async function reviewNativeDelivery(event:NativeDelivery,c:Config){
+ let outcome='review',bookingId:string|null=null;
+ try{
+  const target=await nativeWebhookTarget(c,event);
+  if(target.outcome!=='target')outcome=target.outcome;
+  else if(target.requestId&&target.bookingId){
+   const row=await get(target.requestId,c);
+   // Provider tags alone are not an authorization to insert a booking or
+   // attach to another account. Resolve the existing canonical ledger first.
+   if(row&&row.booking_id===target.bookingId){
+    bookingId=row.booking_id;
+    const booking=providerBooking(target.requestId,row);
+    const session=row.session_id??target.sessionId??await findNativeCheckout(c,booking);
+    if(!session)outcome='retry';
+    else if((!target.sessionId||session===target.sessionId)&&await checkNativeEventSession(c,booking,session,target.paymentIntent??null)){
+     if(!row.session_id)await database()`select pms_private.native_cabin_recover_attach(${target.requestId}::uuid,${c.account},${session})`;
+     const attached=await get(target.requestId,c);
+     if(attached?.session_id===session){
+      const result=await reconcile(target.requestId,c,target.paymentIntent??null,true);
+      outcome=!result||result.state==='review'?'review':'checked';
+     }
+    }
+   }
+  }
+ }catch{outcome='retry';}
+ await database()`select pms_private.native_cabin_delivery_record(${c.account},${event.event_id},${outcome},${bookingId}::uuid)`;
+ return outcome;
 }
 export async function workerRequest(req:Request){
  const c=config();if(!c)return denied();
  const {sameSecret}=await import('@/lib/venue/access');
  if(!sameSecret(req.headers.get('authorization')?.replace(/^Bearer /i,'')??'',process.env.CRON_SECRET))return new Response(null,{status:401});
- let checked=0,errors=0;
- try{for(const row of await database()<({id:string})[]>`select * from pms_private.native_cabin_pending(${c.account})`){try{await reconcile(row.id,c);checked++;}catch{errors++;}}
-  return response({checked,errors},errors?503:200);
+ let checked=0,errors=0,deliveries=0;
+ const deadline=Date.now()+20000;
+ try{
+  for(const event of await database()<NativeDelivery[]>`select * from pms_private.native_cabin_delivery_candidates(${c.account})`){
+   if(Date.now()>deadline)break;
+   try{const result=await reviewNativeDelivery(event,c);deliveries++;if(result==='retry')errors++;}catch{errors++;}
+  }
+  for(const row of await database()<({id:string})[]>`select * from pms_private.native_cabin_pending(${c.account})`){if(Date.now()>deadline)break;try{await reconcile(row.id,c);checked++;}catch{errors++;}}
+  return response({checked,deliveries,errors},errors?503:200);
  }catch{return fail();}
 }

@@ -1,3 +1,4 @@
+import {coexistenceRequested,coexistenceAllowed} from '../venue/public-shadow-policy.mjs';
 export function validDay(d){
  return typeof d==='string'&&/^20\d\d-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
 }
@@ -19,6 +20,7 @@ export function validBlock(start,end,ids){
 // Existing pinned external feeds may be refreshed into the private PMS in the
 // isolated production staff desk. Editing source URLs stays preview-only.
 export function pinnedCalendarReadAllowed(env=process.env) {
+ if(coexistenceRequested(env))return coexistenceAllowed(env);
  return env.VERCEL_ENV==='preview'&&env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'
   || env.VERCEL_ENV==='production'&&env.VERCEL_GIT_COMMIT_REF==='main'&&env.HHL_STAFF_DESK==='true'
      &&env.HORSEHEAD_SEND_MODE==='shadow'&&env.HORSEHEAD_SMS_MODE==='shadow'
@@ -31,7 +33,7 @@ export function pinnedCalendarReadAllowed(env=process.env) {
 // A form alone never provisions a connection; each URL requires an explicit
 // verified-resource submission, and Hostaway is always import-only.
 export function channelSourceEditAllowed(provider,env=process.env) {
- if(!['Airbnb','Vrbo','Find A Place'].includes(provider))return false;
+ if(coexistenceRequested(env)||!['Airbnb','Vrbo','Find A Place'].includes(provider))return false;
  if(env.VERCEL_ENV==='preview')return pinnedCalendarReadAllowed(env);
  return ['Airbnb','Vrbo'].includes(provider)&&pinnedCalendarReadAllowed(env);
 }

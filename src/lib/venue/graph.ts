@@ -1,3 +1,4 @@
+import {coexistenceRequested,coexistenceAllowed} from './public-shadow-policy.mjs';
 import {renderLodgeMail} from './lodge-mail.ts';
 type Address = { emailAddress?: { address?: string; name?: string } };
 export type Mail = {
@@ -36,7 +37,7 @@ export const graphConfigured = () => Boolean(
   process.env.HORSEHEAD_GRAPH_CLIENT_ID && process.env.HORSEHEAD_GRAPH_CLIENT_SECRET &&
   process.env.HORSEHEAD_GRAPH_TENANT_ID && process.env.HORSEHEAD_GRAPH_MAILBOX,
 );
-export const calendarConfigured = () => graphConfigured() && (Boolean(process.env.HORSEHEAD_GRAPH_CALENDAR_ID)||outlookDiscoveryEnabled());
+export const calendarConfigured = () => graphConfigured() && (coexistenceRequested()?outlookDiscoveryEnabled():(Boolean(process.env.HORSEHEAD_GRAPH_CALENDAR_ID)||outlookDiscoveryEnabled()));
 
 async function accessToken() {
   if (token && token.expires > Date.now()) return token.value;
@@ -60,7 +61,7 @@ async function accessToken() {
 }
 
 function requireLiveGraphWrites() {
-  if(process.env.VERCEL_ENV==='preview')throw new Error('Outlook writes disabled in preview.');
+  if(process.env.VERCEL_ENV==='preview'||coexistenceRequested())throw new Error('Outlook writes disabled in preview or public shadow mode.');
   if(process.env.HORSEHEAD_SEND_MODE!=='live')throw new Error('Outlook writes disabled in shadow mode.');
 }
 async function graph<T = undefined>(url: string, method = 'GET', body?: object): Promise<T> {
@@ -87,6 +88,7 @@ const mailbox = () => base + '/users/' + encodeURIComponent(process.env.HORSEHEA
 const calendar = async () => {
   // The owner-reviewed Preview selection supersedes only the staging ID; production retains its configured ID.
   const selection=outlookDiscoveryEnabled()?await (await import('./outlook-selection')).readPreviewSelection():null;
+  if(coexistenceRequested()&&!selection)throw Error('The existing verified calendar pin is required.');
   const id=selection?.calendarId??process.env.HORSEHEAD_GRAPH_CALENDAR_ID;
   if(!id)throw Error('A verified Outlook calendar is required.');
   return mailbox()+'/calendars/'+encodeURIComponent(id);
@@ -208,8 +210,8 @@ export function outlookDiscoveryBlockers(env:DiscoveryEnv=process.env):string[]{
     VERCEL_ENV:env.VERCEL_ENV==='preview'||(env.VERCEL_ENV==='production'&&env.HHL_STAFF_DESK==='true'&&env.HORSEHEAD_SMS_MODE==='shadow'),
     VERCEL_GIT_COMMIT_REF:env.VERCEL_GIT_COMMIT_REF===(env.VERCEL_ENV==='production'?'main':'feature/horsehead-staging-integration'),
     HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false',
-    NEXT_PUBLIC_SITE_LIVE:env.NEXT_PUBLIC_SITE_LIVE==='false',
-    NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false',
+    NEXT_PUBLIC_SITE_LIVE:coexistenceRequested(env)?coexistenceAllowed(env):env.NEXT_PUBLIC_SITE_LIVE==='false',
+    NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:coexistenceRequested(env)?coexistenceAllowed(env):env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false',
     HORSEHEAD_SEND_MODE:env.HORSEHEAD_SEND_MODE==='shadow',
     HORSEHEAD_GRAPH_MAILBOX:env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()==='contact@horseheadlakelodge.com',
     HORSEHEAD_GRAPH_TENANT_ID:env.HORSEHEAD_GRAPH_TENANT_ID==='bd4a9c8b-6d3f-4fd7-ae85-6ab54fed4cda',
@@ -390,6 +392,7 @@ export async function previewLeadFolders() {
   let selection:PreviewOutlookSelection|null;
   try{selection=await (await import('./outlook-selection')).readPreviewSelection();}
   catch{throw new OutlookScopeReviewError('selection_unavailable');}
+  if(coexistenceRequested()&&!selection)throw new OutlookScopeReviewError('selection_unavailable');
   const metadata=await discoverOutlookMetadata();
   const resolved=resolveApprovedLeadFolders(metadata,process.env,selection);
   if(!resolved.ready)throw new OutlookScopeReviewError(outlookScopeDiagnostic(metadata,selection));

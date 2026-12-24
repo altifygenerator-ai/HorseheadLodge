@@ -1,3 +1,4 @@
+import {coexistenceAllowed} from '@/lib/venue/public-shadow-policy.mjs';
 import {after} from 'next/server';
 import {pullDue} from '@/lib/pms/pull';
 import {sameSecret} from '@/lib/venue/access';
@@ -15,17 +16,21 @@ async function schedulerHealth(status:string){
 }
 // Dedicated staging scheduler target. Never runs messaging/AI jobs or calendar writes.
 export async function GET(request:Request){
-  if(!previewShadowAllowed())return new Response(null,{status:404});
+  const coexist=coexistenceAllowed();
+  if(!previewShadowAllowed()&&!coexist)return new Response(null,{status:404});
   const bearer=request.headers.get('authorization')?.replace(/^Bearer /i,'')??'';
   if(!sameSecret(bearer,process.env.CRON_SECRET))return new Response(null,{status:401});
   try{
+    // Pinned calendar imports remain independent of Outlook pause/failure.
+    if(coexist)after(async()=>{await pullDue()});
+    if(!previewShadowAllowed()){await schedulerHealth('review');return Response.json({status:'review'},{status:503});}
     if(!await previewShadowStart()){
       await schedulerHealth('paused');
       return Response.json({status:'paused'});
     }
-    after(async()=>{await pullDue()});
+    if(!coexist)after(async()=>{await pullDue()});
     // A one-time synthetic classifier check, never a customer message/job.
-    after(async()=>{try{await checkConciergeReadiness()}catch{/* No impact to Outlook. */}});
+    if(!coexist)after(async()=>{try{await checkConciergeReadiness()}catch{/* No impact to Outlook. */}});
     const ingested=await pollMailbox('scheduler');
     await schedulerHealth('checked; imported='+ingested);
     return Response.json({status:'checked',ingested});

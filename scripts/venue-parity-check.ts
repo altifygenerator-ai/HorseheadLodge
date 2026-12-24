@@ -228,6 +228,39 @@ async function main(){
  const [liveWrites]=await sql`select (select count(*) from venue_messages where external_id like 'outlook:multi-%') +(select count(*) from venue_jobs where job_key like 'sender-review:multi-%') as n`;
  assert.equal(Number(liveWrites.n),0);
  console.log('PASS three-folder Outlook shadow intake, failed folder cursor preserved, duplicate replay suppressed, unknown sender review and no live messages/jobs');
+ // The production-like coexistence mode is exercised only in this disposable
+ // fixture, with all Graph requests intercepted above. Never invoke live providers.
+ const savedEnv={...process.env};
+ const {productionDesk}=await import('../src/lib/venue/access');
+ const {entryEnabled}=await import('../src/lib/venue/operations');
+ const {pinPreviewSelection}=await import('../src/lib/venue/outlook-selection');
+ const {createDraft}=await import('../src/lib/venue/graph');
+ const {enableShadowCapture}=await import('../src/lib/venue/outlook-shadow');
+ Object.assign(process.env,{VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',HHL_STAFF_DESK:'true',HHL_PUBLIC_SHADOW_COEXISTENCE:'true',
+  HORSEHEAD_STAFF_SECRET:'fixture-only-secret-not-deployed-123456',HORSEHEAD_SEND_MODE:'shadow',HORSEHEAD_SMS_MODE:'shadow',
+  NEXT_PUBLIC_SITE_LIVE:'true',NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE:'true',HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS:'false'});
+ assert.equal(productionDesk(),true);
+ assert.equal(entryEnabled(),false,'Unconfigured Turnstile must block public intake');
+ await sql`insert into venue_state(key,value) values('outlook_shadow_start_at',${process.env.HORSEHEAD_INBOX_START_AT!}) on conflict(key) do update set value=excluded.value`;
+ await assert.rejects(()=>pollMailbox(),/scope or folder review required/,'Existing pin required');
+ await sql`insert into venue_state(key,value) values('outlook_preview_selection_v1',${JSON.stringify({folders:{eventective:'ev',website:'web',weddingpro:'wp'},calendarId:'cal'})}),('outlook_shadow_start_at',${process.env.HORSEHEAD_INBOX_START_AT!}) on conflict(key) do update set value=excluded.value`;
+ assert.equal(await pollMailbox('scheduler'),0);
+ await assert.rejects(()=>pinPreviewSelection({folders:{eventective:'ev',website:'web',weddingpro:'wp'},calendarId:'cal'}),/unavailable/);
+ assert.equal(await enableShadowCapture(),false);
+ const [beforeJobs]=await sql`select count(*)::int n from venue_jobs`;
+ assert.equal(await recordInquiry({id:'website:coexistence-fixture',name:'Synthetic',email:'coexistence@example.test',body:'Tour please',source:'website',subject:'Inquiry',smsOptInPhone:'+12025550199'}),true);
+ const coSlots=await tourAvailability();assert.ok(coSlots.length);
+ const coTour=await bookTour({email:'coexistence-tour@example.test',name:'Synthetic Tour',at:coSlots[0].starts_at,requestId:randomUUID(),source:'direct',method:'website',smsOptInPhone:'+12025550199'});
+ assert.ok(coTour.id);assert.equal(await runJobs(),0);
+ assert.equal((await sql`select count(*)::int n from venue_jobs`)[0].n,beforeJobs.n);
+ assert.equal((await sql`select count(*)::int n from venue_sms_contacts where phone='+12025550199'`)[0].n,0);
+ Object.assign(process.env,{HORSEHEAD_SEND_MODE:'live',HORSEHEAD_SMS_MODE:'live'});
+ assert.equal(productionDesk(),false);assert.equal(entryEnabled(),false);assert.equal(await runJobs(),0);
+ await assert.rejects(()=>createDraft('guest@example.test','Synthetic','Never send'),/disabled/);
+ for(const key of Object.keys(process.env))if(!(key in savedEnv))delete process.env[key];
+ Object.assign(process.env,savedEnv);
+ console.log('PASS public shadow coexistence: existing pin reads, local capture and tour, zero queued jobs or SMS consent, conflicting live modes fail closed');
+
 
 }
 main().finally(async()=>{globalThis.fetch=originalFetch;await sql.end();}).catch(err=>{console.error(err);process.exitCode=1;});

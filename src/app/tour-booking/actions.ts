@@ -1,4 +1,5 @@
 'use server';
+import {smsConsentAllowed} from '@/lib/venue/public-shadow-policy.mjs';
 import {verifyTurnstile} from '@/lib/venue/turnstile.mjs';
 
 import { normalizePhone } from '@/lib/venue/sms';
@@ -11,7 +12,7 @@ export async function submitTour(form: FormData) {
   const value = (name: string) => String(form.get(name) ?? '').trim();
   const requestId = value('requestId');
   const email = value('email').toLowerCase();
-  const optedIn=process.env.HORSEHEAD_SMS_CONSENT_FORM_ENABLED==='true' && value('smsConsent')==='yes';
+  const optedIn=smsConsentAllowed() && value('smsConsent')==='yes';
   const smsOptInPhone=optedIn?normalizePhone(value('phone')):null;
   const name = value('name');
   const at = new Date(value('slot'));

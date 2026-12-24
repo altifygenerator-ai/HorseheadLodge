@@ -1,3 +1,4 @@
+import {coexistenceRequested} from './public-shadow-policy.mjs';
 import {database} from './db';
 import {outlookDiscoveryEnabled,parsePreviewSelection} from './graph';
 import type {PreviewOutlookSelection} from './graph';
@@ -16,7 +17,7 @@ export async function readPreviewSelection():Promise<PreviewOutlookSelection|nul
  * Never overwrite an existing pin or accept a browser-supplied ID.
  */
 export async function pinPreviewSelection(selection:PreviewOutlookSelection):Promise<PreviewOutlookSelection>{
-  if(!outlookDiscoveryEnabled()||!parsePreviewSelection(selection))throw Error('Outlook selection is unavailable.');
+  if(coexistenceRequested()||!outlookDiscoveryEnabled()||!parsePreviewSelection(selection))throw Error('Outlook selection is unavailable.');
   await database()`insert into venue_state(key,value) values(${key},${JSON.stringify(selection)}) on conflict(key) do nothing`;
   const saved=await readPreviewSelection();
   if(!saved||JSON.stringify(saved)!==JSON.stringify(selection))throw Error('Outlook selection changed; reload diagnostics.');

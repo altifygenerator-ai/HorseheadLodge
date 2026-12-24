@@ -1,4 +1,5 @@
 'use server';
+import {coexistenceRequested} from '@/lib/venue/public-shadow-policy.mjs';
 
 import { redirect } from 'next/navigation';
 import { currentStaff, signOut } from '@/lib/venue/access';
@@ -111,6 +112,7 @@ export async function resolveLead(form: FormData) {
 }
 
 export async function retryJob(form: FormData) {
+  if(coexistenceRequested())redirect('/operations');
   await apply(async () => {
     const id = read(form,'id');
     if (!uuidValid(id)) throw new Error('Invalid job.');

@@ -1,10 +1,11 @@
+import {productionDeskAllowed,coexistenceRequested} from './public-shadow-policy.mjs';
 import {checkAccount} from './staff-auth';
 import { createHmac, timingSafeEqual, scrypt as scryptCallback, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cookies } from 'next/headers';
 import { database } from './db';
 
-export const productionDesk=()=>process.env.VERCEL_ENV==='production'&&process.env.HHL_STAFF_DESK==='true'&&process.env.HORSEHEAD_SEND_MODE==='shadow'&&process.env.NEXT_PUBLIC_SITE_LIVE==='false'&&process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false'&&!!process.env.DATABASE_URL&&(process.env.HORSEHEAD_STAFF_SECRET?.length||0)>=32;
+export const productionDesk=()=>productionDeskAllowed();
 const previewAccess=()=>process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration';
 const scrypt=promisify(scryptCallback);
 export function sameSecret(given: string, secret: string | undefined) {
@@ -20,7 +21,7 @@ export type StaffIdentity={email:string;name:string;role:'owner'|'manager'|'staf
 export async function currentStaff():Promise<StaffIdentity|null> {
   const secret=process.env.HORSEHEAD_STAFF_SECRET;
   const session=(await cookies()).get('horsehead-operations')?.value;
-  if(!secret||!session||session.length>1500)return null;
+  if(!secret||!session||session.length>1500||(coexistenceRequested()&&!productionDesk()))return null;
   const [data,mac,...extra]=session.split('.');
   if(extra.length||!mac||!sameSecret(mac,signature(process.env.VERCEL_ENV==='production'?'production:'+data:data,secret)))return null;
   try{
@@ -45,7 +46,7 @@ async function passwordMatches(password:string,stored:string) {
 }
 export async function signIn(password:string,email='') {
   const secret=process.env.HORSEHEAD_STAFF_SECRET;
-  if(!secret||secret.length<32||password.length>256||email.length>254||!process.env.DATABASE_URL)return false;
+  if(!secret||secret.length<32||password.length>256||email.length>254||!process.env.DATABASE_URL||(coexistenceRequested()&&!productionDesk()))return false;
   const address=email.trim().toLowerCase();
   const sql=database();
   const key=createHash('sha256').update(address||'bootstrap').digest('hex');
