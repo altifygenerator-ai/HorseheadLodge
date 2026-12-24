@@ -23,7 +23,7 @@ export default function Home() {
       <div className="hero-text">
         <p className="hero-overline">Horsehead Lake · Clarksville, Arkansas</p>
         <h1>Horsehead Lake Lodge<br /><span>&amp; Event Center</span></h1>
-        <p className="hero-copy">Say your vows on the deck over Horsehead Lake, gather in the timber hall and spend the night in a cabin by the water.</p>
+        <p className="hero-copy">A wedding venue and lakeside retreat on 72 wooded acres near Clarksville, Arkansas. Come for a wedding, a private event or a cabin getaway.</p>
         <div className="hero-actions"><a href={SITE.tour} target="_blank" rel="noopener noreferrer" className="button button-cream">Schedule a tour <span aria-hidden="true">↗</span></a><Link className="button button-outline hero-secondary" href="/weddings">Explore weddings</Link></div>
       </div>
       <div className="hero-location-note"><span className="hero-location-rule"/>Weddings · Celebrations · Lakeside stays</div>
@@ -38,8 +38,8 @@ export default function Home() {
 
     <section className="narrow-intro section-spacing">
       <p className="section-label">Welcome to Horsehead Lake Lodge</p>
-      <h2>From the lakefront ceremony deck to the reception hall.</h2>
-      <p>Join us for a tour of the lodge and grounds. See where your guests will sit, compare the reception hall with The Enclave, and visit the cabins before you choose your dates.</p>
+      <h2>Welcome to the lodge</h2>
+      <p>Horsehead Lake Lodge sits along the lake and the Ozark National Forest. Our property includes indoor and outdoor ceremony spaces, a reception hall, overnight accommodations and The Enclave for smaller events.</p>
       <TextLink href="/weddings">See the wedding venue</TextLink>
     </section>
 
@@ -47,32 +47,32 @@ export default function Home() {
       <ExperienceImage id="img-7181" className="feature-photo" sizes="(max-width: 900px) 100vw, 50vw" />
       <div className="feature-copy">
         <p className="section-label">Weddings at Horsehead</p>
-        <h2>Your ceremony, reception and weekend in one place.</h2>
-        <p>Exchange vows overlooking Horsehead Lake, celebrate in the reception hall, and make time for the people who traveled to be there. The ceremony hall and rooftop sky deck are part of the venue experience.</p>
+        <h2>Weddings at Horsehead Lake</h2>
+        <p>Have your wedding overlooking Horsehead Lake, with the ceremony deck, indoor ceremony hall, reception hall, bridal suite and rooftop sky deck all on the property. We offer weekend and weekday packages.</p>
         <div className="actions"><TextLink href="/weddings">Explore weddings</TextLink><TextLink href="/wedding-packages">Wedding packages</TextLink></div>
       </div>
     </section>
 
     <section className="venue-gallery section-spacing">
-      <div className="content-width"><div className="section-heading-row"><div><p className="section-label">The ceremony spaces</p><h2>See where the day unfolds.</h2><p>Take a closer look at the ceremony deck, reception hall, and lakeside setting.</p></div><TextLink href="/gallery">View all photographs</TextLink></div>
+      <div className="content-width"><div className="section-heading-row"><div><p className="section-label">The ceremony spaces</p><h2>Ceremony and reception spaces</h2><p>Browse photographs of the ceremony deck, halls and grounds.</p></div><TextLink href="/gallery">View all photographs</TextLink></div>
         <ExperienceCarousel label="Explore real ceremony and reception photography" className="venue-showcase" ids={[...featured.ceremony,...featured.reception.slice(0,2)]} />
       </div>
     </section>
 
-    <section className="horsehead-experience-story"><div className="horsehead-experience-story-photo"><ExperienceImage id="img-8775" sizes="(max-width: 900px) 100vw, 55vw" /></div><div className="horsehead-experience-story-copy"><p className="section-label">Beyond the celebration</p><h2>The lake is part of the experience.</h2><p>There is more to Horsehead than the moment you say your vows. Bring your people together, stay awhile, and make room for time outdoors.</p><p>The lake, waterfall, woodland setting and places to stay are worth discovering in their own right.</p><TextLink href="/gallery">Explore the property photographs</TextLink></div></section>
+    <section className="horsehead-experience-story"><div className="horsehead-experience-story-photo"><ExperienceImage id="img-8775" sizes="(max-width: 900px) 100vw, 55vw" /></div><div className="horsehead-experience-story-copy"><p className="section-label">Beyond the celebration</p><h2>Enjoy the outdoors at Horsehead</h2><p>Spend time at the boat dock, take a kayak or canoe out on the lake, or gather around a fire pit after the celebration.</p><p>The waterfall cabins sit near the spillway on Horsehead Creek, and our glamping cabins are tucked into the woods near the water.</p><TextLink href="/gallery">Explore the property photographs</TextLink></div></section>
 
     <section className="stays-section section-spacing"><div className="content-width">
-      <div className="section-heading-row"><div><p className="section-label">Stay at Horsehead</p><h2>Stay a little longer.</h2><p>From the Main Lodge to the waterfall and glamping cabins, there are several ways to enjoy the lake.</p></div><TextLink href="/cabins">View accommodations</TextLink></div>
+      <div className="section-heading-row"><div><p className="section-label">Stay at Horsehead</p><h2>Lodge and cabin rentals</h2><p>Choose the Main Lodge, one of three Waterfall Cabins or one of two Glamping Cabins.</p></div><TextLink href="/cabins">View accommodations</TextLink></div>
       <div className="home-stay-grid">
         <Link className="home-stay-large" href="/cabins/main-lodge"><SitePhoto photo="lodge" /><div className="home-stay-caption"><h3>The Main Lodge</h3><span>See the lodge →</span></div></Link>
         <div className="home-stay-side"><Link href="/cabins/waterfall-cabins"><SitePhoto photo="waterfall" /><div><h3>Waterfall Cabins</h3><span>View cabins →</span></div></Link><Link href="/cabins/glamping-cabins"><SitePhoto photo="glamping" /><div><h3>Glamping Cabins</h3><span>View cabins →</span></div></Link></div>
       </div></div></section>
 
-    <section className="enclave-feature"><div className="content-width enclave-inner"><PhotoCarousel className="enclave-photo" label="Photographs of The Enclave" slides={[{photo:"enclave",caption:"The Enclave"},{photo:"enclaveRoom",caption:"Inside The Enclave"},{photo:"enclaveView",caption:"Enclave views"},{photo:"enclaveSetting",caption:"Event setting"},{photo:"enclaveDetails",caption:"Venue details"}]} /><div><p className="section-label light-label">The Enclave</p><h2>A place for smaller celebrations.</h2><p>The Enclave is the lodge's separate event setting for gatherings of up to 50 guests. Explore the space, available options and current details.</p><TextLink href="/the-enclave">Explore The Enclave</TextLink></div></div></section>
+    <section className="enclave-feature"><div className="content-width enclave-inner"><PhotoCarousel className="enclave-photo" label="Photographs of The Enclave" slides={[{photo:"enclave",caption:"Event table at The Enclave"},{photo:"enclaveRoom",caption:"Ceremony setup at The Enclave"},{photo:"enclaveView",caption:"Lake view from The Enclave"},{photo:"enclaveSetting",caption:"Covered deck at The Enclave"},{photo:"enclaveDetails",caption:"The Enclave exterior"}]} /><div><p className="section-label light-label">The Enclave</p><h2>Small weddings and private events</h2><p>The Enclave overlooks the lake and is available for intimate weddings, showers, birthdays and other gatherings of up to 50 guests.</p><TextLink href="/the-enclave">Explore The Enclave</TextLink></div></div></section>
 
-    <section className="home-film section-spacing"><div className="content-width home-film-grid"><div className="home-film-copy"><p className="section-label">A look at a real wedding</p><h2>More than a photograph.</h2><p>Watch an actual wedding filmed at Horsehead Lake Lodge, then explore the other spaces and accommodations around the lake.</p><TextLink href="/video-gallery">More video and venue views</TextLink></div><VideoFeature videoId="dcqyySknUgg" title="A wedding at Horsehead Lake Lodge" credit="Film by Wild Bloom Films" /></div></section>
+    <section className="home-film section-spacing"><div className="content-width home-film-grid"><div className="home-film-copy"><p className="section-label">A look at a real wedding</p><h2>Wedding films</h2><p>Watch a wedding filmed here and see the ceremony and reception spaces in use.</p><TextLink href="/video-gallery">More video and venue views</TextLink></div><VideoFeature videoId="dcqyySknUgg" title="A wedding at Horsehead Lake Lodge" credit="Film by Wild Bloom Films" /></div></section>
 
-    <section className="home-nearby section-spacing"><div className="content-width home-nearby-inner"><div className="home-nearby-copy"><p className="section-label">Make a weekend of it</p><h2>There is more here than the ceremony.</h2><p>Enjoy the lake in the morning, then head out to the Ozarks, the restaurants around Clarksville, or the wineries of Altus.</p><div className="home-nearby-links"><Link href="/things-to-do/wineries">Wineries in the River Valley <span aria-hidden="true">↗</span></Link><Link href="/things-to-do/restaurants">Restaurants &amp; dining <span aria-hidden="true">↗</span></Link><Link href="/things-to-do/trails">Hiking &amp; waterfalls <span aria-hidden="true">↗</span></Link></div></div><ExperienceCarousel ids={featured.setting} className="home-nearby-carousel" label="Horsehead Lake and the surrounding Ozarks" /></div></section>
+    <section className="home-nearby section-spacing"><div className="content-width home-nearby-inner"><div className="home-nearby-copy"><p className="section-label">Make a weekend of it</p><h2>Explore Clarksville and the Ozarks</h2><p>Visit the nearby hiking trails, restaurants in Clarksville and wineries around Altus during your stay.</p><div className="home-nearby-links"><Link href="/things-to-do/wineries">Wineries in the River Valley <span aria-hidden="true">↗</span></Link><Link href="/things-to-do/restaurants">Restaurants &amp; dining <span aria-hidden="true">↗</span></Link><Link href="/things-to-do/trails">Hiking &amp; waterfalls <span aria-hidden="true">↗</span></Link></div></div><ExperienceCarousel ids={featured.setting} className="home-nearby-carousel" label="Horsehead Lake and the surrounding Ozarks" /></div></section>
 
     <section className="review-section section-spacing"><div className="content-width"><p className="section-label">What guests are saying</p><ReviewCarousel /></div></section>
     <VisitCTA />

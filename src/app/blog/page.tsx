@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function Blog() {
   const [latest, ...posts] = archivedPosts();
   return <>
-    <PageIntro label="From the lodge" title="Stories worth sharing."
+    <PageIntro label="From the lodge" title="Horsehead Lake Lodge blog"
       lead="Real celebrations and practical wedding planning notes from Horsehead Lake Lodge." />
     <section className="content-width section-spacing legacy-blog">
       <article className="legacy-blog-feature">
