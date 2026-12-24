@@ -1,6 +1,6 @@
 # Horsehead PMS readiness checklist
 
-Snapshot: December 23, 2026. This checklist distinguishes verified production behavior from isolated preview tests and future activation. It is not an authorization to change customer communications, external calendars, payment settings or the main domain.
+Snapshot: December 23, 2026, 7:19 p.m. Central. This checklist distinguishes verified production behavior from isolated preview tests and future activation. It is not an authorization to change customer communications, external calendars, payment settings or the main domain.
 
 ## Verified against production or source systems
 
@@ -26,8 +26,10 @@ Core staff release deployed Dec 23 at approximately 1:46 p.m. Central; all six h
 - [ ] Confirm rate rules, taxes, cancellation terms, inventory activation and live payment approval separately.
 - [x] Stripe and QuickBooks historical provider sandbox scan: refunds, disputes, payments, payouts and split QBO deposits reconciled; zero scan errors, two older signed notifications still missing.
 - [x] Wedding invoice drafting links staff-reviewed payment milestones and agreement references to exact event/native reservation; browser tested local-only save, approved account view verified in production. Live signed contract acceptance, invoice-to-native reservation confirmation and verified schedule policies remain separate. Do not use live test charges or alter current books.
-- [ ] Verify branded email previews and human review path; real guest delivery remains disabled.
-- [ ] Final staff workflow smoke tests, error/recovery checks and operational handoff.
+- [x] All branded HTML and plain-text email templates rendered in the exact deployed source; 23 Outlook/concierge tests passed, including template escaping, guest/staff separation, historical inquiry review, stop rules and write-gate checks. No actual email sent; live guest delivery remains disabled.
+- [x] Scott’s production desk rechecked after the post-core release: actual named session, tour schedule/booking controls, local-only invoice drafting, guest text handoff inbox. Manager cannot issue staff activation codes. No actual tour, invoice, or guest message submitted. General staff activation/permissions passed the isolated browser fixture; production shared account remains disabled until the owner selects a password.
+- [x] Finance Edge `horsehead-books` corrected version 15 deployed with existing authentication configuration; 7:10 p.m. Central read-only finance scan verified successful. No live provider writes.
+- [ ] Owner activates the general staff credential and verifies its restricted production workflow; Scott signs off on the staff handover.
 
 ## Cutover gates
 
@@ -37,9 +39,14 @@ Core staff release deployed Dec 23 at approximately 1:46 p.m. Central; all six h
 - [ ] Verify that the PMS no longer requires Hostaway or VenueX after historical import and replacement external feeds.
 - [ ] Explicit approval before changing main domain, canceling services, enabling live automated customer communications or SMS.
 
-## Optional integrations after core readiness
+## Optional integrations after core readiness (prepared, not activated)
 
-- [ ] Integrate and test Twilio configuration, shadow tests, consented email/SMS lead workflow and immediate staff handoff on an inbound text. Guest replies must be recorded and routed to Scott; forwarding destination requires verification. Do not activate real sends.
-- [ ] Prepare Cloudflare Turnstile server verification and public form protection with test keys; Jake will supply actual credentials. No DNS changes or live enforcement in this build stage.
+- [x] Twilio shadow integration and durable guest-text handoff prepared, tested and deployed. Scott’s actual production inbox shows zero messages/alerts, no configured forwarding destination, and no automated reply. A guest response will pause both automated channels when eventually enabled. Provider verification, verified phone/consent, A2P requirements and credentials remain activation gates.
+- [x] Cloudflare Turnstile server verification and public form safeguards tested and deployed disabled-by-default. Jake will supply real credentials before explicit enforcement. No DNS changes or live enforcement.
 
-- [ ] Limited shared staff account: owner will choose the initial password in staff setup. Staff can schedule tours, read guest/reservation/invoice/calendar records and prepare local invoice drafts; no live invoice posting, financial provider controls, integration settings, or inventory holds. Retire prior Olivia login while preserving historical identity.
+- [x] Separate limited shared staff account prepared in production (disabled, password pending). Tested role can schedule tours, read guest/reservation/invoice/calendar records and prepare local invoice drafts; no live invoice posting, financial provider controls, integration settings, or inventory holds. Olivia’s individual login remains disabled and her historical identity retained. Jake and Scott retain named accounts.
+- [ ] Owner generates the one-time setup code at `/operations/setup` and chooses a strong initial staff password. Do not seed or transmit a password through this repository.
+
+## Staff handover versus full platform cutover
+
+The staff desk is deployed with existing data and shadow integrations. The legacy services are still required for active external listing/calendar transitions until verified direct connections and final source reconciliation. Leave all public booking, communications, SMS, and customer-facing launch modes off until owner approval of policy, pricing/taxes, live providers, signed contract terms, direct calendar mappings and final availability checks. The five known date/payment conflicts and other migration exceptions remain protected review items, not satisfied by deployment. Do not cancel Hostaway or VenueX based on this checklist alone.
