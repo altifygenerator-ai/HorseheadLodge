@@ -29,3 +29,35 @@ jobs:
       - run: npm run venue:migrate
       - run: npm install --no-audit --no-fund --no-save tsx@4.20.6
       - run: node --require ./tests/fixture-server-only.cjs --import tsx scripts/venue-parity-check.ts
+  public-receipts:
+    name: Public receipt verification (disposable fixture)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: venue_receipt_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres:fixture@127.0.0.1:5432/venue_receipt_fixture
+      HORSEHEAD_DISPOSABLE_TEST: 'true'
+      HORSEHEAD_SEND_MODE: shadow
+      HORSEHEAD_SMS_MODE: shadow
+      NEXT_PUBLIC_SITE_LIVE: 'false'
+      # Only the loopback fixture build may expose the form for GET verification.
+      NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE: 'true'
+      NEXT_PUBLIC_HORSEHEAD_GA4_ENABLED: 'false'
+      HORSEHEAD_VERIFIED_EVENT_DATES: 'false'
+      HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS: 'false'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run venue:migrate
+      - run: npm run build
+      - run: node tests/public-receipt-http.mjs
