@@ -2,7 +2,7 @@ import {canonicalDesk,invoiceConflict} from './policy.js';
 import postgres from 'npm:postgres@3.4.7';
 const sql=postgres(Deno.env.get('SUPABASE_DB_URL'),{prepare:false,max:4,idle_timeout:5,connect_timeout:4});
 const base='https://jfvogwrrvvgzllnrxkgn.supabase.co/functions/v1/horsehead-books';
-const desk=()=>canonicalDesk(Deno.env.get('HHL_STAFF_DESK_ORIGIN'));
+const desk=()=>canonicalDesk(Deno.env.get('HHL_STAFF_DESK_ORIGIN')??'https://horseheadlodge.vercel.app');
 const id=Deno.env.get('HHL_INTUIT_PROD_ID'), secret=Deno.env.get('HHL_INTUIT_PROD_SECRET');
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
 const fail=(status=400)=>new Response('Connection not completed. Return to the lodge dashboard and start again.',{status,headers});

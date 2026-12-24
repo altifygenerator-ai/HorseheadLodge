@@ -1,3 +1,4 @@
+import {verifyTurnstile} from '@/lib/venue/turnstile.mjs';
 import {database} from '@/lib/venue/db';
 import {nativeCabinConfig,nativeDates,guestInput,mintQuote,readQuote,guestToken,readGuestToken,guestDigest,visitorDigest,createNativeCheckout,readNativeCheckout} from './native-cabin.mjs';
 import {isIP} from 'node:net';
@@ -32,7 +33,8 @@ function cookie(req:Request,c:Config){
 export async function quoteRequest(req:Request){
  const c=config();if(!c)return denied();if(!sameOrigin(req,c))return response({error:'Invalid request'},403);
  try{
- const dates=nativeDates(await input(req));if(!dates)return response({error:'Choose valid dates and guest count.'},400);
+ const data=await input(req),dates=nativeDates(data);if(!dates)return response({error:'Choose valid dates and guest count.'},400);
+ if(!await verifyTurnstile(process.env,'cabin_quote',data.turnstileToken))return response({error:'Please complete a new security verification.'},403);
  const [rate]=await database()<QuoteRow[]>`select * from pms_private.native_cabin_quote(${dates.unit},${dates.arrival}::date,${dates.departure}::date,${dates.guests})`;
  if(!rate)return response({error:'Those dates are not available for verified direct checkout.'},409);
  return response({quote:mintQuote(c,dates,rate),name:rate.name,policy:rate.policy,dates,
@@ -44,6 +46,7 @@ export async function checkoutRequest(req:Request){
  try{
  const data=await input(req),q=readQuote(c,data.quote),guest=guestInput(data),abuse=visitor(req,c);
  if(!q||!guest||!abuse)return response({error:'The quote or contact details need to be refreshed.'},400);
+ if(!await verifyTurnstile(process.env,'cabin_checkout',data.turnstileToken))return response({error:'Please complete a new security verification.'},403);
  const hash=guestDigest(c.secret,{id:q.id,unit:q.unit,arrival:q.arrival,departure:q.departure,guests:q.guests,rate:q.rate,total:q.total,policy:q.policy,...guest});
  const [held]=await database()<BookingRow[]>`select * from pms_private.native_cabin_start(${q.id}::uuid,${q.unit},${q.arrival}::date,${q.departure}::date,${q.guests},
  ${q.rate}::uuid,${q.at}::timestamptz,${q.policy},${q.total}::bigint,${guest.name},${guest.email},${guest.phone},${hash},${abuse},${c.account})`;

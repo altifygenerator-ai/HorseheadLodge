@@ -469,9 +469,3 @@ export async function lodgeDeliveryCheck(send:boolean){
  }));
  return found.every(Boolean)?'both_verified':found[1]?'sent_only':found[0]?'inbox_only':'pending';
 }
-
-export async function inviteLodgeManager(code:string){
- if(process.env.VERCEL_ENV!=='production'||process.env.HORSEHEAD_GRAPH_MAILBOX?.toLowerCase()!=='contact@horseheadlakelodge.com'||! /^[a-f0-9]{48}$/.test(code))return false;
- const result=await fetch(mailbox()+'/sendMail',{method:'POST',redirect:'error',signal:timeout(),headers:{Authorization:'Bearer '+await accessToken(),'Content-Type':'application/json'},body:JSON.stringify({saveToSentItems:true,message:{subject:'Set up your Horsehead Lake Lodge staff login',body:{contentType:'HTML',content:renderLodgeMail('invite','Hi Olivia,\n\nUse your Horsehead email address and the one-time code below to set your password. Choose at least 14 characters.\n\n'+code+'\n\nThis code expires in 24 hours. Keep it private. If you weren’t expecting this invitation, please check with Jake.').html},toRecipients:[{emailAddress:{address:'olivia@horseheadlakelodge.com'}}]}})});
- return result.status===202;
-}

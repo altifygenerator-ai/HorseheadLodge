@@ -22,13 +22,20 @@ export default async function Contacts({searchParams}:{searchParams:Promise<{q?:
  const customers=await sql`select c.id,c.name,count(m.source_id)::int records,
  bool_or(m.evidence='corroborated') as corroborated
  from pms_private.customer c left join pms_private.crm_customer_source m on m.customer_id=c.id
- where strpos(lower(concat_ws(' ',c.name,c.email,c.phone)),lower(${q}))>0
+ where strpos(lower(concat_ws(' ',c.name,c.email,c.phone)),lower(${q}))>0 or exists(
+  select 1 from pms_private.crm_customer_source sm
+  left join public.venue_legacy_leads sl on sm.source_kind='venuex_lead' and sl.legacy_key=sm.source_id
+  left join pms_private.reservation sr on sm.source_kind='hostaway_stay' and sr.id::text=sm.source_id
+  left join pms_private.ha_archive sh on sh.id=sr.external_id
+  where sm.customer_id=c.id and strpos(lower(concat_ws(' ',sl.name,sl.email,sl.phone_raw,sh.guest,sh.email,sh.phone)),lower(${q}))>0
+ )
  group by c.id,c.name order by lower(c.name),c.id limit 30`;
  const chosen=id?await sql`select id,name from pms_private.customer where id=${id}::uuid`:[];
  const sources=chosen.length?await sql`select m.source_kind,m.source_id,m.evidence,l.source_raw,l.stage_raw,l.inquiry_date::text as day,
- r.external_id stay_ref from pms_private.crm_customer_source m
+ r.external_id stay_ref,coalesce(l.email,h.email) source_email,coalesce(l.phone_raw,h.phone) source_phone from pms_private.crm_customer_source m
  left join public.venue_legacy_leads l on m.source_kind='venuex_lead' and l.legacy_key=m.source_id
  left join pms_private.reservation r on m.source_kind='hostaway_stay' and r.id::text=m.source_id
+ left join pms_private.ha_archive h on h.id=r.external_id
  where m.customer_id=${id??null}::uuid order by m.source_kind,m.source_id`:[];
  const tours=chosen.length?await sql`select source,status,to_char(starts_at at time zone 'America/Chicago','YYYY-MM-DD HH24:MI') as starts from pms_private.tour where customer_id=${id??null}::uuid order by starts_at desc`:[];
  const c=counts[0];
@@ -43,7 +50,7 @@ export default async function Contacts({searchParams}:{searchParams:Promise<{q?:
  {customers.map(row=><p key={row.id}><a href={'?q='+encodeURIComponent(q)+'&id='+encodeURIComponent(row.id)+'#profile'}>{row.name}</a> · {row.records?row.corroborated?'Corroborated source group':'Source-bound provisional':'Native profile'} · {row.records} sources</p>)}
  {chosen.length>0&&<div id="profile"><h2>{chosen[0].name}</h2><h3>Source evidence</h3>
  {!sources.length&&<p>No imported source associations.</p>}
- {sources.map(row=><p key={row.source_kind+':'+row.source_id}>{row.source_kind} · {row.evidence} {row.day&&' · '+row.day} {row.source_raw&&' · '+row.source_raw} {row.stage_raw&&' · '+row.stage_raw} {row.stay_ref&&<a href={'/operations/stays?ref='+encodeURIComponent(row.stay_ref)}>Open original stay</a>}</p>)}
+ {sources.map(row=><p key={row.source_kind+':'+row.source_id}>{row.source_kind} · {row.evidence} {row.day&&' · '+row.day} {row.source_raw&&' · '+row.source_raw} {row.stage_raw&&' · '+row.stage_raw} {row.stay_ref&&<a href={'/operations/stays?ref='+encodeURIComponent(row.stay_ref)}>Open original stay</a>}{(row.source_email||row.source_phone)&&<small><br/>Imported, unverified source contact: {row.source_email||'No email'} · {row.source_phone||'No phone'}</small>}</p>)}
  <h3>Tours</h3>{tours.length?tours.map((row,i)=><p key={i}>{row.starts} CT · {row.status} · {row.source}</p>):<p>No linked tours.</p>}
  </div>}
  </section>;

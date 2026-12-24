@@ -4,7 +4,7 @@ import { busyTimes, calendarConfigured } from './graph';
 import { explicitOptOut,newestInquiry,suspectOptOut } from './inquiry-guide';
 import { sameSecret } from './access';
 import type { Source } from './intake';
-import { registerSmsOptIn } from './sms';
+import { leadAutomationPaused,registerSmsOptIn } from './sms';
 
 export const zone = 'America/Chicago';
 export const entryEnabled = () => process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE === 'true' && Boolean(process.env.DATABASE_URL);
@@ -52,7 +52,7 @@ export async function recordInquiry(input: {
       update venue_leads set touch_version = touch_version + 1, opted_out = opted_out or ${optOut}
       where id = ${lead.id} returning touch_version`;
     await activity(tx, lead.id, optOut ? 'opt_out' : preferenceReview ? 'contact_preference_review' : 'inquiry_received', { source: input.source, messageId: message.id });
-    if (!optOut && !preferenceReview && !lead.opted_out) {
+    if (!optOut && !preferenceReview && !lead.opted_out && !(await leadAutomationPaused(lead.id,tx))) {
       await enqueue(tx, 'reply:' + message.id, 'respond', lead.id, { messageId: message.id, version: version.touch_version });
     }
     return true;

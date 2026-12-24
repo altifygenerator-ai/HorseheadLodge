@@ -1,3 +1,5 @@
+import Turnstile from '@/components/Turnstile';
+import {turnstilePublic} from '@/lib/venue/turnstile.mjs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { database } from '@/lib/venue/db';
@@ -24,7 +26,7 @@ export default async function TourBooking({ searchParams }: { searchParams: Prom
     {verifiedConversion&&<span hidden data-venue-conversion="tour_booked" data-venue-receipt={receipt}/>}
     {query.scheduled ? <p role="status">Your tour is scheduled. Look for a confirmation by email.</p> :
       slots.length ? <form action={submitTour} className="venue-form">
-        {query.error && <p role="alert">{query.error === 'taken' ? 'That time is unavailable, or you already have a tour scheduled. Choose another time or contact the lodge.' : 'We couldn’t book that tour. Please check your details and try again.'}</p>}
+        {query.error && <p role="alert">{query.error === 'verification' ? 'Please complete a new security verification and retry.' : query.error === 'taken' ? 'That time is unavailable, or you already have a tour scheduled. Choose another time or contact the lodge.' : 'We couldn’t book that tour. Please check your details and try again.'}</p>}
         <input type="hidden" name="requestId" value={randomUUID()} />
         <label>Tour time<select name="slot" required defaultValue="">
           <option value="" disabled>Choose a time</option>
@@ -37,6 +39,7 @@ export default async function TourBooking({ searchParams }: { searchParams: Prom
           <label><input type="checkbox" name="smsConsent" value="yes" /> I agree to receive text messages from Horsehead Lake Lodge about my inquiry and tour, including follow-ups. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not required to inquire or book.</label>
         </fieldset>}
         <label hidden>Website<input tabIndex={-1} name="website" autoComplete="off" /></label>
+        <Turnstile settings={turnstilePublic(process.env)} action="tour_booking"/>
         <button className="button button-dark">Book tour</button>
       </form> :
         <p>There are no tour times to show right now. <Link href="/event-inquiry">Ask the lodge about a visit.</Link></p>}

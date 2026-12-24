@@ -4,6 +4,10 @@ if(db.hostname!=='127.0.0.1'||db.pathname!=='/native_cabin_http_fixture'||proces
 const original=globalThis.fetch, sessions=new Map();
 globalThis.fetch=async function(input,init={}){
  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
+ if(url.hostname==='challenges.cloudflare.com'){
+  const b=JSON.parse(init.body);if(url.href!=='https://challenges.cloudflare.com/turnstile/v0/siteverify'||init.method!=='POST'||b.secret!=='1x0000000000000000000000000000000AA')throw Error('Unexpected Turnstile fixture request');
+  return Response.json(b.response==='XXXX.DUMMY.TOKEN.XXXX'?{success:true,hostname:'example.com',challenge_ts:'2022-02-28T15:14:30.096Z','error-codes':[]}:{success:false,'error-codes':['invalid-input-response']});
+ }
  if(url.hostname!=='api.stripe.com')return original(input,init);
  if(url.protocol!=='https:'||!url.pathname.startsWith('/v1/')||new Headers(init.headers).get('authorization')!=='Bearer sk_test_native_fixture')throw Error('Unexpected Stripe fixture request');
  if(url.pathname==='/v1/account')return Response.json({id:'acct_nativefixture'});
