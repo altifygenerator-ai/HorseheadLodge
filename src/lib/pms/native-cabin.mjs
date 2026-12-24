@@ -92,11 +92,20 @@ export async function findNativeCheckout(config,booking,fetcher=fetch){
  return related[0].id;
 }
 
-export async function readNativeCheckout(config,booking,sessionId,fetcher=fetch){
+/** Read the exact session binding before an inbox delivery can touch inventory.
+ * @param {string|null} paymentIntent */
+export async function checkNativeEventSession(config,booking,sessionId,paymentIntent=null,fetcher=fetch){
+ if(!id(sessionId,'cs_test_'))return false;
+ await verifyAccount(config,fetcher);
+ const s=await stripeRequest(config,'checkout/sessions/'+sessionId,'GET',fetcher);
+ return validSession(s,booking,sessionId)&&(!paymentIntent||id(paymentIntent,'pi_')&&s.payment_intent===paymentIntent);
+}
+/** @param {string|null} expectedPaymentIntent */
+export async function readNativeCheckout(config,booking,sessionId,fetcher=fetch,expectedPaymentIntent=null){
  if(!validRunId(booking.requestId)||!validRunId(booking.bookingId)||!id(sessionId,'cs_test_'))throw Error('session_review');
  await verifyAccount(config,fetcher);
  const s=await stripeRequest(config,'checkout/sessions/'+sessionId,'GET',fetcher);
- if(!validSession(s,booking,sessionId))return {state:'review'};
+ if(!validSession(s,booking,sessionId)||expectedPaymentIntent&&s.payment_intent!==expectedPaymentIntent)return {state:'review',identityMismatch:true};
  if(s.status==='expired'){
   if(s.payment_status!=='unpaid'||Math.floor(Date.now()/1000)<booking.sessionExpires)return {state:'review'};
   if(s.payment_intent==null)return {state:'expired'};

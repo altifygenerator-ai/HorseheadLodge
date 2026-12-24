@@ -56,5 +56,6 @@ jobs:
       - name: Isolated native cabin and mocked Stripe HTTP flow
         run: |
           createdb native_cabin_http_fixture
-          PGDATABASE=native_cabin_http_fixture psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f tests/native-inventory-guard-fixture.sql -f docs/sql/native-inventory-guard.sql -f docs/sql/native-cabin-checkout.sql
+          PGDATABASE=native_cabin_http_fixture psql -X -v ON_ERROR_STOP=1 -f docs/PMS-SCHEMA-DRAFT.sql -f docs/PMS-HOLD-TRANSACTIONS.sql -f docs/PMS-TIMED-HOLDS-DRAFT.sql -f tests/native-inventory-guard-fixture.sql -f docs/sql/native-inventory-guard.sql -f docs/sql/native-cabin-checkout.sql -f docs/PMS-WEBHOOK-INBOX-DRAFT.sql
+          PGDATABASE=native_cabin_http_fixture psql -X -v ON_ERROR_STOP=1 -f tests/native-cabin-review-http-fixture.sql -f docs/sql/native-cabin-review.sql
           DATABASE_URL=postgres://postgres:fixture@127.0.0.1:5432/native_cabin_http_fixture node tests/native-cabin-http-smoke.mjs

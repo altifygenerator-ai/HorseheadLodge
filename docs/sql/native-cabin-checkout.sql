@@ -192,7 +192,6 @@ begin
  select * into c from native_cabin_checkout where id=req and account_id=acct and session_id=sid for update;
  if not found or pi is null or pi!~'^pi_[A-Za-z0-9_]+$' or net is null or net<>c.total_cents or verified is null or verified>clock_timestamp() or verified<clock_timestamp()-interval '2 minutes'
  then return 'review'; end if;
- if c.state='review' then return 'review'; end if;
  if c.state='confirmed' then
   if exists(select from payment_reference p where p.reservation_id=c.reservation_id and p.provider='stripe' and p.provider_account_id=acct and p.reference=pi)
     and exists(select from reservation r where r.id=c.reservation_id and r.state='confirmed')
@@ -208,6 +207,11 @@ begin
  select id into evt from integration_event where provider='stripe' and account_id=acct and event_id='canonical_native_checkout:'||sid;
  insert into payment_snapshot(payment_reference_id,integration_event_id,net_paid_cents,currency,verified_at) values(ref,evt,net,'USD',verified)
  on conflict(integration_event_id) do nothing;
+ if c.state='review' then
+  update integration_event set status='review',last_error_code='native_prior_review' where id=evt and status='pending';
+  update native_cabin_checkout set checked_at=now() where id=req;
+  return 'review';
+ end if;
  -- A required direct provider cannot disappear between the hold and payment.
  if not exists(select from native_cabin_rate_plan p join resource r on r.id=p.resource_id
   where p.id=c.rate_id and r.active and not exists(

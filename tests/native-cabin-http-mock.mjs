@@ -25,6 +25,10 @@ globalThis.fetch=async function(input,init={}){
   return Response.json(s);
  }
  if(url.pathname==='/v1/checkout/sessions'&&init.method==='GET')return Response.json({data:[...sessions.values()],has_more:false});
+ if(url.pathname==='/v1/checkout/sessions/cs_test_transient')return Response.json({error:{code:'api_error'}},{status:503});
+ if(url.pathname==='/v1/checkout/sessions/cs_test_unrelated')return Response.json({id:'cs_test_unrelated',livemode:false,metadata:{}});
+ if(url.pathname==='/v1/charges/ch_native_fixture_1')return Response.json({id:'ch_native_fixture_1',livemode:false,payment_intent:'pi_native_fixture_1'});
+ if(url.pathname==='/v1/disputes/dp_native_fixture_1')return Response.json({id:'dp_native_fixture_1',livemode:false,payment_intent:'pi_native_fixture_1',charge:'ch_native_fixture_1'});
  if(url.pathname.startsWith('/v1/checkout/sessions/')){
   const id=url.pathname.split('/').pop(),s=sessions.get(id);if(!s)throw Error('Fixture session absent');
   return Response.json({...s,status:'complete',payment_status:'paid',payment_intent:'pi_native_fixture_'+id.split('_').pop()});
