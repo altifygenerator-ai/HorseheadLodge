@@ -1,10 +1,11 @@
+import {coexistenceRequested} from '@/lib/venue/public-shadow-policy.mjs';
 import { normalizePhone, receiveSms, forwardScottAlert, smsCommand, smsCallbackUrl, smsConfigured, smsStatus, validateTwilioSignature } from '@/lib/venue/sms';
 import {staffForwardConfig} from '@/lib/venue/sms-forward-policy.mjs';
 import { uuidValid } from '@/lib/venue/operations';
 
 export const dynamic='force-dynamic';
 export async function POST(request:Request) {
-  if(!smsConfigured() || process.env.HORSEHEAD_SMS_WEBHOOK_ENABLED!=='true')return new Response(null,{status:404});
+  if(coexistenceRequested()||!smsConfigured() || process.env.HORSEHEAD_SMS_WEBHOOK_ENABLED!=='true')return new Response(null,{status:404});
   if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return new Response(null,{status:415});
   const raw=await request.text();
   if(raw.length>64000)return new Response(null,{status:413});

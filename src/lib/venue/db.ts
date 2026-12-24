@@ -1,3 +1,4 @@
+import {coexistenceRequested} from './public-shadow-policy.mjs';
 import postgres from 'postgres';
 type JSONValue = Parameters<postgres.Sql['json']>[0];
 
@@ -33,6 +34,8 @@ export async function enqueue(
   payload: JSONValue,
   due = new Date(),
 ) {
+  // Do not accumulate messages/calendar jobs that could be replayed on a later launch.
+  if(coexistenceRequested())return;
   await tx`insert into venue_jobs (job_key, kind, lead_id, payload, due_at)
     values (${key}, ${kind}, ${leadId}, ${tx.json(payload)}, ${due})
     on conflict (job_key) do nothing`;

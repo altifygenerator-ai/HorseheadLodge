@@ -1,3 +1,4 @@
+import {coexistenceRequested} from '@/lib/venue/public-shadow-policy.mjs';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
@@ -29,7 +30,7 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
   result=await discoverOutlookMetadata();
   selection=await readPreviewSelection();
   const wasPinned=Boolean(selection);
-  const candidate=selection??approvedPreviewSelection(result);
+  const candidate=selection??(coexistenceRequested()?null:approvedPreviewSelection(result));
   probes=await probeOutlookLeadSources(result,identifyFolderMail,undefined,process.env,candidate);
   if(candidate&&probes.ready){
    selection=wasPinned?candidate:await pinPreviewSelection(candidate);
@@ -94,7 +95,7 @@ export default async function OutlookDiscovery({searchParams}:{searchParams:Prom
     <form action={pollCapture}><button className="button button-dark" disabled={!probes?.ready||!saved||!previewShadowAllowed()||!captureStorage}>Poll all three folders now</button></form>
     <form action={pauseCapture}><button className="button" disabled={!previewShadowAllowed()||!captureStorage}>Pause new capture</button></form>
     <p>Pausing prevents future polls; an in-flight poll may finish. Restarting begins at the new start time.</p>
-   </>:<form action={startCapture}><button className="button button-dark" disabled={!probes?.ready||!saved||!previewShadowAllowed()||!captureStorage}>Enable shadow capture from now</button></form>}
+   </>:<form action={startCapture}><button className="button button-dark" disabled={coexistenceRequested()||!probes?.ready||!saved||!previewShadowAllowed()||!captureStorage}>Enable shadow capture from now</button></form>}
    {pollHealth.length>0&&<ul className="venue-windows">{pollHealth.map(row=><li key={row.key}><strong>{row.key==='outlook_scheduler_last'?'Scheduled endpoint (last run)':row.key.replace('outlook_poll_','').replaceAll('_',' ')}</strong><span>{row.status.replaceAll('_',' ')} · {row.checked_at.toISOString()}</span></li>)}</ul>}
    {reviews.length>0&&<><h3>Recent leads requiring recipient review</h3><p>Open the matching message in Outlook and verify its actual guest recipient. No automated reply is authorized.</p><ul className="venue-windows">{reviews.map((r,i)=><li key={i}><strong>{r.subject||'Inquiry without subject'}</strong><span>{r.folder} · {r.source} · {r.received_at}</span></li>)}</ul></>}
 

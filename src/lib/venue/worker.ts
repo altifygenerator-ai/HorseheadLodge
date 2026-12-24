@@ -1,3 +1,4 @@
+import {coexistenceRequested} from './public-shadow-policy.mjs';
 import {newestInquiry,reviewReason} from './inquiry-guide';
 import { randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock } from './db';
@@ -382,6 +383,7 @@ async function staffMessage(job: Job, subject: string, text: string) {
 }
 
 export async function runJobs(budgetMs = 40_000) {
+  if(coexistenceRequested())return 0;
   const stoppedAt = Date.now() + budgetMs;
   let count = 0;
   while (count < 25 && Date.now() < stoppedAt) {

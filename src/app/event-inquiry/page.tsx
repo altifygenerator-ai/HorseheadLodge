@@ -1,3 +1,4 @@
+import {smsConsentAllowed} from '@/lib/venue/public-shadow-policy.mjs';
 import Turnstile from '@/components/Turnstile';
 import {turnstilePublic} from '@/lib/venue/turnstile.mjs';
 import {offers,quote} from '@/lib/venue/offers';
@@ -40,7 +41,7 @@ export default async function EventInquiry({ searchParams }: { searchParams: Pro
           </select>
         </label>
         <label>Tell us about your plans<textarea name="message" rows={5} minLength={5} maxLength={3000} required /></label>
-        {process.env.HORSEHEAD_SMS_CONSENT_FORM_ENABLED==='true' && <fieldset className="venue-checks"><legend>Optional text updates</legend>
+        {smsConsentAllowed() && <fieldset className="venue-checks"><legend>Optional text updates</legend>
           <label>Mobile number<input type="tel" name="phone" autoComplete="tel" /></label>
           <label><input type="checkbox" name="smsConsent" value="yes" /> I agree to receive text messages from Horsehead Lake Lodge about my inquiry and tour, including follow-ups. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not required to inquire or book.</label>
         </fieldset>}
