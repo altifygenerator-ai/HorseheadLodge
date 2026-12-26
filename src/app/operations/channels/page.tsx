@@ -1,3 +1,4 @@
+import {coexistenceRequested} from '@/lib/venue/public-shadow-policy.mjs';
 import {currentStaff} from '@/lib/venue/access';
 import {database} from '@/lib/venue/db';
 import {allowed,refresh} from '@/lib/pms/pull';
@@ -48,7 +49,7 @@ export default async function Channels({searchParams}:{searchParams:Promise<{res
  const rows=await database()`select f.resource_id,u.name,provider,token,url is not null connected,problem,to_char(checked_at at time zone 'America/Chicago','Mon DD, YYYY HH24:MI') stamp,checked_at<now()-interval '45 minutes' stale from pms_private.lodge_feeds f join pms_private.desk_units u using(resource_id) order by u.name,provider`;
  const origin='https://jfvogwrrvvgzllnrxkgn.supabase.co/functions/v1';
  return <div className={css.desk}><a href="/operations/calendar">← Calendar</a><h1>Calendar connections</h1>
- <p>{allowed()?'Match the same property in both systems. Enter the channel’s export URL here. The return feed shares blocked nights only.':'Production staff desk: owner-controlled Airbnb and Vrbo setup is available but no new channel is connected until you submit a verified listing URL. Existing temporary and Find A Place feeds remain unchanged.'} Refreshes run with the Outlook scheduler.</p>
+ <p>{coexistenceRequested()?'Existing source feeds remain read-only in public shadow mode. New connections require separately approved setup.':allowed()?'Match the same property in both systems. Enter the channel’s export URL here. The return feed shares blocked nights only.':'Production staff desk: owner-controlled Airbnb and Vrbo setup is available but no new channel is connected until you submit a verified listing URL. Existing temporary and Find A Place feeds remain unchanged.'} Refreshes run with the Outlook scheduler.</p>
  <p className={css.warn}>A calendar link only synchronizes unavailable dates. Verify the provider's reciprocal import and the correct listing manually before cutover. Keep these links private. Exports are accessible to anyone with the link. Keep Hostaway connected until the final import and channel checks pass. Rates, payments and messages do not travel through iCal.</p>
  {result&&<p role="status">{result.startsWith('Dates compared for ')?result:result==='ok'?'Calendar checked and saved.':'Could not verify that feed. Previous dates were retained.'}</p>}
  {[...new Set(rows.map(r=>String(r.name)))].map(name=><details key={name}><summary>{name} · {rows.filter(r=>r.name===name&&r.connected&&r.stamp&&!r.stale&&!r.problem).length} of {rows.filter(r=>r.name===name).length} current</summary>

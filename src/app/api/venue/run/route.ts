@@ -1,3 +1,4 @@
+import {coexistenceRequested} from '@/lib/venue/public-shadow-policy.mjs';
 import {graphConfigured,calendarConfigured} from '@/lib/venue/graph';
 import { sameSecret } from '@/lib/venue/access';
 import { database } from '@/lib/venue/db';
@@ -8,6 +9,7 @@ import {previewShadowStart} from '@/lib/venue/outlook-shadow';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 export async function GET(request: Request) {
+  if(coexistenceRequested())return new Response(null,{status:404});
   const bearer = request.headers.get('authorization')?.replace(/^Bearer /i, '') ?? '';
   if (!sameSecret(bearer, process.env.CRON_SECRET)) return new Response(null, { status: 401 });
   const start = Date.now();

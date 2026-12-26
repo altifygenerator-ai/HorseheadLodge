@@ -1,3 +1,5 @@
+import {coexistenceRequested,coexistenceAllowed} from './public-shadow-policy.mjs';
+import {turnstileConfig} from './turnstile.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
 import { activity, database, enqueue, inventoryLock, type Transaction } from './db';
 import { busyTimes, calendarConfigured } from './graph';
@@ -7,7 +9,7 @@ import type { Source } from './intake';
 import { leadAutomationPaused,registerSmsOptIn } from './sms';
 
 export const zone = 'America/Chicago';
-export const entryEnabled = () => process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE === 'true' && Boolean(process.env.DATABASE_URL);
+export const entryEnabled = () => process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE === 'true' && Boolean(process.env.DATABASE_URL) && (!coexistenceRequested()||(coexistenceAllowed()&&turnstileConfig(process.env).mode==='live'));
 export const emailValid = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 export const uuidValid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export const tourTime = (date: Date) => new Intl.DateTimeFormat('en-US', {
@@ -45,7 +47,7 @@ export async function recordInquiry(input: {
       values (${input.id},${lead.id},${input.source},${input.body},${input.subject},${input.outlookId ?? null},${input.receivedAt ?? new Date()})
       on conflict (external_id) do nothing returning id`;
     if (!message) return false;
-    if(input.smsOptInPhone && input.source==='website') await registerSmsOptIn(tx,input.smsOptInPhone,lead.id);
+    if(!coexistenceRequested()&&input.smsOptInPhone && input.source==='website') await registerSmsOptIn(tx,input.smsOptInPhone,lead.id);
     const optOut = explicitOptOut(newestInquiry(input.body));
     const preferenceReview = !optOut && suspectOptOut(input.body);
     const [version] = await tx<{ touch_version: number }[]>`
@@ -98,6 +100,7 @@ async function availableTours(tx: Transaction | ReturnType<typeof database>, day
 }
 
 export async function tourAvailability(days = 90) {
+  if(coexistenceRequested()&&!calendarConfigured())throw new BookingConflict('Tour availability needs staff confirmation.');
   const slots = await availableTours(database(), days);
   if (!slots.length) return [];
   const [first, last] = [slots[0], slots[slots.length - 1]];
@@ -129,6 +132,7 @@ export async function bookTour(input: {
     if (existing) return existing;
     const [slot] = await availableTours(tx, 90, input.at);
     if (!slot) throw new BookingConflict('That time is no longer open.');
+    if(coexistenceRequested()&&!calendarConfigured())throw new BookingConflict('Tour availability needs staff confirmation.');
     const busy = calendarConfigured() && (await unmanagedBusy(tx, slot.starts_at, slot.ends_at)).some(
       event => event.start < slot.ends_at && slot.starts_at < event.end,
     );
@@ -137,7 +141,7 @@ export async function bookTour(input: {
     const [active] = await tx`select id from venue_tours where lead_id=${lead.id}
       and status in ('scheduled','confirmed') and starts_at > now()`;
     if (active) throw new BookingConflict('A tour is already scheduled for this email.');
-    if(input.smsOptInPhone && input.method==='website')await registerSmsOptIn(tx,input.smsOptInPhone,lead.id);
+    if(!coexistenceRequested()&&input.smsOptInPhone && input.method==='website')await registerSmsOptIn(tx,input.smsOptInPhone,lead.id);
     const [lane] = await tx<{lane:number}[]>`
       select lane from generate_series(1,${slot.capacity}) as lane
       where not exists (select 1 from venue_tours t where t.slot_lane=lane

@@ -1,15 +1,16 @@
 'use server';
+import {isolatedProductionDesk,coexistenceRequested} from '@/lib/venue/public-shadow-policy.mjs';
 import {productionDesk} from '@/lib/venue/access';
 import {randomBytes,createHash} from 'node:crypto';
 import {redirect} from 'next/navigation';
 import {database} from '@/lib/venue/db';
 import {currentStaff} from '@/lib/venue/access';
-const live=()=>productionDesk()&&process.env.HHL_ENABLE_INVOICE_POSTING==='true';
+const live=()=>isolatedProductionDesk()&&process.env.HHL_ENABLE_INVOICE_POSTING==='true';
 const localDraftDesk=()=>productionDesk()||(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/horsehead-staging-integration'&&process.env.HORSEHEAD_SEND_MODE==='shadow'&&process.env.HORSEHEAD_SMS_MODE==='shadow'&&process.env.NEXT_PUBLIC_SITE_LIVE==='false'&&process.env.NEXT_PUBLIC_HORSEHEAD_AUTOMATION_LIVE==='false'&&process.env.HORSEHEAD_ALLOW_BOOTSTRAP_ACCESS==='false');
 export async function checkDraft(f:FormData){
  const s=await currentStaff();
  const draft=String(f.get('draft')),issue=f.get('action')==='issue',item=String(f.get('item')||'');
- if(!s||s.role==='staff'||s.email==='bootstrap'||!/^[-a-f0-9]{36}$/.test(draft)||(issue&&(!live()||f.get('confirm')!=='yes'||!/^\d+$/.test(item))))redirect('/operations');
+ if(coexistenceRequested()||!s||s.role==='staff'||s.email==='bootstrap'||!/^[-a-f0-9]{36}$/.test(draft)||(issue&&(!live()||f.get('confirm')!=='yes'||!/^\d+$/.test(item))))redirect('/operations');
  const t=randomBytes(32).toString('hex'),sql=database();
  if(issue){
   const [context]=await sql`select to_jsonb(d)->>'event_window_id' as event_id,to_jsonb(d)->>'reservation_link_id' as reservation_id,to_jsonb(d)->>'contract_reviewed_at' as reviewed from pms_private.desk_drafts d where d.id=${draft}::uuid`;

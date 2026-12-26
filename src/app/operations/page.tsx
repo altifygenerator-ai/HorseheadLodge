@@ -1,3 +1,4 @@
+import {coexistenceRequested} from '@/lib/venue/public-shadow-policy.mjs';
 import {productionDesk} from '@/lib/venue/access';
 import Agenda from './Agenda';
 import LodgeDesk from './LodgeDesk';
@@ -238,7 +239,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       {!staffOnly&&!!draft.length && <details><summary>Replies prepared in preview mode</summary>
         {draft.map(d => <article key={d.id}><h3>{d.subject}</h3><p className="venue-message">{d.text}</p></article>)}
       </details>}
-      {owner&&!!failed.length && <details open><summary>Automation failures</summary>{failed.map(j=><form key={j.id} action={retryJob} className="venue-inline">
+      {owner&&!coexistenceRequested()&&!!failed.length && <details open><summary>Automation failures</summary>{failed.map(j=><form key={j.id} action={retryJob} className="venue-inline">
         <input type="hidden" name="id" value={j.id} /><span>{j.kind} · {j.last_error}</span><button>Retry</button>
       </form>)}</details>}
     </section>}
