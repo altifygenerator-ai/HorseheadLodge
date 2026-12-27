@@ -24,3 +24,6 @@ The replacement must feel like an improved edition of [horseheadlakelodge.com](h
 - Do not switch the domain until all original photos/videos are copied and verified, RSVP is migrated, forms are working, and old URL redirects are planned.
 - Never index staging. Run `npm run media:sync`, `npm run audit`, `npm run smoke`, `npm run lint`, `npm run build` locally.
 - Resolve all old blog and event URLs separately, not a catch-all redirect.
+
+### Enclave header footage
+Original Elementor page 5177 uses the 41.041-second vertical background clip `https://horseheadlakelodge.com/wp-content/uploads/2025/12/bnr_bg_vid.mp4` (media 5365, December 2025). The review layout preserves the full portrait framing alongside the original Enclave photograph, with the original-language headline and tour/date links untouched. The locally optimized clip uses only its visual track; no audio included. The video defers autoplay until visible, pauses when hidden, honors reduced-motion and data-saving preferences, and offers an accessible play/pause control. Poster is an original frame from the same clip.
