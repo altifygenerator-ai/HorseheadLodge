@@ -710,6 +710,17 @@ html{scroll-padding-top:110px}
 .enclave-feature-actions{display:flex;align-items:center;gap:14px 26px;flex-wrap:wrap;margin-top:34px}
 .enclave-feature-photo{position:relative;height:565px}
 .enclave-feature-photo .site-photo{position:absolute;inset:0}
+.enclave-feature-media{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;min-width:0}
+.enclave-feature-still{position:relative;overflow:hidden;min-width:0;background:#ded7cb}
+.enclave-feature-media .enclave-feature-still .site-photo{height:100%;width:100%;margin:0}
+.enclave-feature-media .enclave-feature-still .site-photo img{object-position:50% 50%}
+.enclave-feature-video{position:relative;height:100%;aspect-ratio:9/16;overflow:hidden;min-width:0;background:#2b2825}
+.enclave-hero-clip{display:block;width:100%;height:100%;object-fit:contain;object-position:center;background:#2b2825}
+.enclave-video-toggle{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:7px;background:rgba(34,30,26,.86);color:#fff;border:1px solid rgba(255,255,255,.6);padding:9px 12px;min-height:42px;border-radius:3px;cursor:pointer;font:600 11px/1 Montserrat,Arial,sans-serif;letter-spacing:.02em;z-index:1}
+.enclave-video-toggle:hover{background:#201b16}
+.enclave-video-toggle:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media(max-width:540px){.enclave-feature-media{gap:8px}.enclave-video-toggle{right:8px;bottom:8px;padding:8px 10px}}
+
 .enclave-feature-photo-label{position:absolute;bottom:0;right:0;background:#2d2925;color:#f2e9df;font-size:11px;padding:14px 20px}
 .enclave-intro-statement{padding-block:84px;display:grid;grid-template-columns:.65fr 1.35fr;gap:clamp(35px,6vw,95px);align-items:center;border-bottom:1px solid #e0dad3}
 .enclave-intro-number{display:block;font-size:clamp(64px,8vw,115px);font-weight:650;letter-spacing:-.075em;line-height:1.1}
