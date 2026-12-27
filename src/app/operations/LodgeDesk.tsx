@@ -3,6 +3,7 @@ import {newestInquiry,reviewReason,draftCopy} from '@/lib/venue/inquiry-guide';
 import Concierge from './Concierge';
 import {draftGate} from '@/lib/venue/concierge-policy';
 import {currentStaff} from '@/lib/venue/access';
+import {canSuggestConciergeReply,weddingInquiriesHref} from '@/lib/venue/staff-console-policy.mjs';
 import {screen,interpret} from '@/lib/venue/concierge';
 async function probeAI(){
  'use server';
@@ -16,7 +17,7 @@ async function probeAI(){
 async function suggest(key:string,verified:boolean){
  'use server';
  const staff=await currentStaff();
- if(!staff||staff.email==='bootstrap'||!/^\w{32}$/.test(key))return 'Sign in again.';
+ if(!canSuggestConciergeReply(staff)||!/^\w{32}$/.test(key))return 'Management access required.';
  const sql=database();
  const [m]=await sql`with latest as (
  select c.*,exists(select 1 from pms_private.desk_correspondence h where h.thread=c.thread and h.side='Sent' and h.stamp<c.stamp) as replied
@@ -56,7 +57,9 @@ import {draftInvoice,checkDraft} from './draft';
 const money=(x:unknown)=>Number(x).toLocaleString('en-US',{style:'currency',currency:'USD'});
 const when=(d:string)=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,side}:{from:string;to:string;side:string;conversation:string,tab:string,q:string,page:number,filter:string}){
- const sql=database(),staff=await currentStaff(),staffOnly=staff?.role==='staff';
+ const staff=await currentStaff();
+ if(!staff||staff.email==='bootstrap')return null;
+ const sql=database(),staffOnly=staff.role==='staff';
  const alerts=['home','invoices','events'].includes(tab)?await sql`select * from pms_private.lodge_alerts where reason like 'Date conflict%' order by arrival`:[];
  const warning=alerts.length>0?<div className={css.warn}><strong>Reservation dates or payment links need review</strong><p>Keep the affected nights blocked. Verify the signed agreement and invoice before collecting payment or changing availability.</p>{alerts.map(a=><p key={a.reservation_id}><a href={'/operations/stays?ref='+a.reservation_id}>{a.name} · {when(a.arrival)} – {when(a.departure)}</a><br/><small>{a.reason}</small></p>)}</div>:null;
  if(tab==='search'){
@@ -68,7 +71,7 @@ export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,
  }
  if(tab==='events'){
  const leads=await sql`select legacy_key,name,email,phone_raw,appointment_outcome_raw,salesperson_raw,source_raw,stage_raw,inquiry_date::text as day,appointment_date::text as tour,event_date_unverified::text as requested from venue_legacy_leads where event_type_raw ilike 'Wedding%' and strpos(lower(concat_ws(' ',name,email,phone_raw,source_raw,stage_raw)),lower(${q}))>0 order by inquiry_date desc nulls last,legacy_key limit 26 offset ${(page-1)*25}`;
- return <>{warning}<h2>Couples &amp; inquiries</h2><form><input type="hidden" name="tab" value="events"/><label>Couple, source or stage<input name="q" defaultValue={q}/></label><button>Find</button></form><small>Imported inquiries · Requested dates are unconfirmed</small>
+ return <>{warning}<h2 id="couples">Couples &amp; inquiries</h2><form><input type="hidden" name="tab" value="events"/><label>Couple, source or stage<input name="q" defaultValue={q}/></label><button>Find</button></form><small>Imported inquiries · Requested dates are unconfirmed</small>
  <div className="ledger"><table><thead><tr>{['Couple','Inquiry','Source','Stage','Tour','Requested date'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{leads.slice(0,25).map(l=><tr key={l.legacy_key}><td><details><summary>{l.name||'Review inquiry'}</summary>
  <p>{l.email||'No email recorded'}<br/>{l.phone_raw||'No phone recorded'}</p>
  <p>Assigned to {l.salesperson_raw||'unassigned'}<br/>Tour outcome · {l.appointment_outcome_raw||'Unrecorded'}</p>
@@ -92,7 +95,7 @@ export default async function LodgeDesk({tab,q,page,filter,conversation,from,to,
  union all select resource_id,false from pms_private.rehearsal_block where released_at is null and arrival<=${r.today}::date and departure>${r.today}::date)
  select count(distinct resource_id)filter(where booked) booked,count(distinct resource_id) affected from occupied`;
  return <><div id="attention">{warning}</div><div className={css.actions}><a href="/operations?tab=tours#book">Schedule tour</a><a href="/operations?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">View calendar</a></div>
- <div className={css.grid}><a href="/operations/calendar?view=day"><b>{r.arrivals}</b>Arrivals today</a><a href="/operations/calendar?view=day"><b>{r.departures}</b>Departures today</a><a href="/operations/team"><b>{r.weddings}</b>Recent wedding inquiries</a><a href="/operations?tab=invoices&filter=overdue"><b>{r.bills}</b>Past due in QuickBooks</a></div>
+ <div className={css.grid}><a href="/operations/calendar?view=day"><b>{r.arrivals}</b>Arrivals today</a><a href="/operations/calendar?view=day"><b>{r.departures}</b>Departures today</a><a href={weddingInquiriesHref(staff.role)}><b>{r.weddings}</b>Recent wedding inquiries</a><a href="/operations?tab=invoices&filter=overdue"><b>{r.bills}</b>Past due in QuickBooks</a></div>
  <div className={css.grid}><div className={css.card}><h2>{when(r.today)}</h2>{moves.length?moves.map((m,i)=><p key={i}><strong>{m.movement}</strong> · {m.name} · <a href={'/operations/stays?ref='+encodeURIComponent(m.ref)}>{m.guest||'View stay'}</a></p>):<p>No arrivals or departures recorded.</p>}<p>{night.booked} of 8 lodging units booked tonight · {night.affected} booked or blocked</p><a href="/operations/team#tasks">Housekeeping & maintenance</a>
  <h2>Recent lead mail</h2>{inbox.map((m,i)=><p key={i}>{staffOnly?<span>{m.subject||'Lead received'}</span>:<a href={'?tab=history&q='+encodeURIComponent(m.subject||'')}>{m.subject||'Open mail'}</a>}<br/><small>{m.decision}</small></p>)}{!inbox.length&&<p>No captured messages.</p>}
  <h2>Due within a week</h2>{due.map(b=><p key={b.doc}><a href={'?tab=invoices&filter=all&q='+encodeURIComponent(b.doc)}>{b.customer}</a> · {money(b.open_balance)} · {when(b.due)}</p>)}{!due.length&&<p>No upcoming open invoices in this snapshot.</p>}</div>

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {canSuggestConciergeReply,weddingInquiriesHref} from '../src/lib/venue/staff-console-policy.mjs';
 import {canAccess,calendarExportDecision,sourceIdentity,classifyMigrationRow,summarizeOperations} from '../src/lib/pms/operations.mjs';
 const dest={provider:'hostaway',accountId:'test',listingId:'3',resourceId:'cabin3',enabled:true};
 const ext={id:'event-1',resourceId:'cabin3',start:'2026-12-13',end:'2026-12-17',state:'external',source:'external',originVerified:true,origin:dest,originEventId:'original'};
@@ -25,3 +27,26 @@ test('reports exclude holds and external blocks from revenue and count wedding o
 test('unknown balance is not treated as paid or zero due',()=>assert.equal(summarizeOperations([{id:'x',kind:'cabin',state:'confirmed'}]).unverifiedFinancialRecords,1));
 test('duplicate reservation or invoice fails rather than doubling revenue',()=>{assert.throws(()=>summarizeOperations([wedding,wedding]));assert.throws(()=>summarizeOperations([wedding,{...wedding,id:'other'}]))});
 test('verified overpayment shown separately',()=>assert.equal(summarizeOperations([{...wedding,financial:{...wedding.financial,netCollectedCents:110000}}]).verifiedCreditCents,10000));
+
+
+test('shared staff cannot invoke the concierge reply action, management can',()=>{
+ const named={email:'fixture@example.test'};
+ for(const role of ['staff','technical','unknown',undefined])assert.equal(canSuggestConciergeReply({...named,role}),false);
+ for(const role of ['owner','manager'])assert.equal(canSuggestConciergeReply({...named,role}),true);
+ assert.equal(canSuggestConciergeReply(null),false);
+ assert.equal(canSuggestConciergeReply({email:'bootstrap',role:'owner'}),false);
+ const desk=readFileSync(new URL('../src/app/operations/LodgeDesk.tsx',import.meta.url),'utf8');
+ const suggest=desk.slice(desk.indexOf('async function suggest('),desk.indexOf('import Reports'));
+ assert.match(suggest, /if\(!canSuggestConciergeReply\(staff\)/);
+ assert.ok(suggest.indexOf('if(!canSuggestConciergeReply(staff)')<suggest.indexOf('const sql=database()'),'Authorize before reading customer correspondence or invoking AI');
+});
+
+test('staff inquiry navigation points at the guest record section, not restricted team tools',()=>{
+ assert.equal(weddingInquiriesHref('staff'),'/operations?tab=events#couples');
+ for(const role of ['owner','manager'])assert.equal(weddingInquiriesHref(role),'/operations/team#weddings');
+ const page=readFileSync(new URL('../src/app/operations/page.tsx',import.meta.url),'utf8');
+ const desk=readFileSync(new URL('../src/app/operations/LodgeDesk.tsx',import.meta.url),'utf8');
+ assert.equal(page.match(/href=\{weddingInquiriesHref\(staff.role\)\}/g)?.length,2);
+ assert.match(desk, /href=\{weddingInquiriesHref\(staff.role\)\}/);
+ assert.match(desk, /<h2 id="couples">Couples &amp; inquiries<\/h2>/);
+});

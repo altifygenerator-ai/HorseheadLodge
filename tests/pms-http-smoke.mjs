@@ -258,6 +258,29 @@ async function main(){
      const [activated]=await sql`select role,enabled from venue_staff_users where email='staff@horseheadlakelodge.com'`;
      assert.equal(activated.role,'staff');assert.equal(activated.enabled,true);
      console.log('PASS owner-only shared login activation and retained retired employee record');
+     // Replay the actual management Server Action with a shared-staff session.
+     // An explicitly suppressed synthetic guest ensures even the management
+     // test stops before AI/provider calls or any outgoing message.
+     await sql`insert into pms_private.outlook_history(message_id,folder,thread_id,received_at,sender,subject,body_text) values('staff-role-fixture','website','staff-role-thread',now(),'staff-role-fixture@example.invalid','Staff role guard fixture','Can we schedule a tour?')`;
+     await sql`insert into pms_private.contact_suppression(normalized_destination,channel,reason) values('staff-role-fixture@example.invalid','email','test fixture') on conflict do nothing`;
+     await sql`insert into pms_private.desk_correspondence(mid,thread,subject,side,body,stamp) values('staff-role-fixture','staff-role-thread','Staff role guard fixture','Received','Can we schedule a tour?',now())`;
+     await page.goto(origin+'/operations?tab=history&q=Staff%20role%20guard%20fixture');
+     await page.getByText(/^Received · Staff role guard fixture/).click();
+     await page.getByRole('checkbox',{name:/I checked the original Outlook sender/}).check();
+     const [replyResponse]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST'&&r.url().startsWith(origin+'/operations')),
+      page.getByRole('button',{name:'Prepare reply',exact:true}).click()
+     ]);
+     assert.equal(replyResponse.status(),200);
+     await page.getByText(/Do not follow up\. Review the guest’s contact preferences/).waitFor();
+     const replyRequest=replyResponse.request(),replyHeaders=await replyRequest.allHeaders();
+     assert.ok(replyHeaders['next-action'],'Missing actual server action reference');
+     const replayHeaders=Object.fromEntries(Object.entries(replyHeaders).filter(([key])=>['next-action','next-router-state-tree','content-type','origin','accept','referer'].includes(key)));
+     const replay=await request('/operations?tab=history&q=Staff%20role%20guard%20fixture',{method:'POST',headers:{...replayHeaders,cookie:session('staff@example.test')},body:replyRequest.postDataBuffer()});
+     assert.equal(replay.status,200);
+     assert.match(await replay.text(),/Management access required\./,'Shared staff must fail at the server before correspondence or model access');
+     console.log('PASS direct concierge action replay denied for shared staff while owner suppression still works');
+
     }
     await page.goto(origin+'/operations');
     await action(page.getByRole('button',{name:'Sign out'}),'/operations');
@@ -274,6 +297,17 @@ async function main(){
      for(const name of ['Calendar','Lodging','Tours','Accounting','Inquiries'])assert.equal(await nav.getByRole('link',{name,exact:true}).count(),1);
      for(const name of ['Settings','Reports','Inbox','Contacts'])assert.equal(await nav.getByRole('link',{name,exact:true}).count(),0);
      await sql`insert into venue_legacy_leads(legacy_key,snapshot,row_no,name,email,phone_raw,source_raw,event_type_raw,inquiry_date) values('shared-test-lead','fixture',1,'Fixture Wedding Lead','fixture-contact@example.test','5550100','Website Form','Wedding','2031-09-01')`;
+     await page.goto(origin+'/operations');
+     const recentWeddings=page.getByRole('link',{name:/Recent wedding inquiries/});
+     assert.equal(await recentWeddings.getAttribute('href'),'/operations?tab=events#couples');
+     await recentWeddings.click();
+     await page.getByRole('heading',{name:'Couples & inquiries'}).waitFor();
+     assert.equal(await page.getByRole('link',{name:'Wedding inquiries',exact:true}).getAttribute('href'),'/operations?tab=events#couples');
+     await page.goto(origin+'/operations?tab=inquiries');
+     const importedWeddings=page.getByRole('link',{name:'Review imported wedding inquiries →',exact:true});
+     assert.equal(await importedWeddings.getAttribute('href'),'/operations?tab=events#couples');
+     await importedWeddings.click();
+     await page.getByRole('heading',{name:'Couples & inquiries'}).waitFor();
      await page.goto(origin+'/operations?tab=search&q=fixture-contact%40example.test');
      await page.getByRole('heading',{name:'Search results',exact:true}).waitFor();
      await page.getByRole('link',{name:/Fixture Wedding Lead/}).waitFor();
