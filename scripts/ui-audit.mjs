@@ -50,6 +50,10 @@ const checks=[
  ['Photo gallery goes directly to the complete original photo set',read('src/app/gallery/page.tsx').includes('<ExperienceGallery/>')&&!read('src/app/gallery/page.tsx').includes('<ExperienceCarousel')&&gallery.includes('galleryPhotos.filter')],
  ['Original wedding hero and direct booking actions retained',read('src/lib/experience-photos.json').includes('dsc00290copy')&&home.includes('SITE.eventInquiry')&&read('src/components/Shared.tsx').includes('href={stay.bookUrl}')],
  ['First-party venue photo files exist',existsSync(join(root,'public/photos/experience/img-1435.webp'))],
+ ['Enclave capacity and guest pricing remain readable, with original image and video',read('src/app/the-enclave/page.tsx').includes('enclave-intro-number-prefix')&&read('src/app/the-enclave/page.tsx').includes('50 <span')&&read('src/app/the-enclave/page.tsx').includes('enclave-pricing-options')&&read('src/app/the-enclave/page.tsx').includes('$800')&&read('src/app/the-enclave/page.tsx').includes('$1,900')&&read('src/app/the-enclave/page.tsx').includes('<EnclaveHeroVideo/>')&&read('src/app/the-enclave/page.tsx').includes('!SITE.eventInquiry')],
+ ['Guest pages omit editorial implementation notes',!['src/app/the-enclave/page.tsx','src/app/cabins/[slug]/page.tsx','src/app/corporate-retreats/page.tsx','src/app/plan-your-event/page.tsx'].some(path=>/confirm the layout with the team|not a verified interior photo collection|published starting amounts, not an automatic reservation|existing tour scheduler/i.test(read(path)))],
+ ['Six original Airbnb destinations retained', ['22246525','23291812','45281089','815701483202479525','879535773986067585','907810186496081029'].every(id=>read('src/lib/content.ts').includes('https://www.airbnb.com/rooms/'+id))],
+
 ];
 let failed=0;
 for(const [name,okay] of checks){console.log(`${okay?'PASS':'FAIL'} ${name}`);if(!okay)failed++}

@@ -12,8 +12,8 @@ const weddingLinks:MenuItem[]=[
  {name:'Corporate retreats',href:'/corporate-retreats',note:'Meetings beside the lake'},
 ];
 const stayLinks:MenuItem[]=[
- {name:'All accommodations',href:'/cabins',note:'Compare all six stays'},
- {name:'The Main Lodge',href:'/cabins/main-lodge',note:'A home above the lake'},
+ {name:'All accommodations',href:'/cabins',note:'Lodge and cabin rentals'},
+ {name:'The Main Lodge',href:'/cabins/main-lodge',note:'A lakefront lodge'},
  {name:'Waterfall cabins',href:'/cabins/waterfall-cabins',note:'Three creekside cabins'},
  {name:'Glamping cabins',href:'/cabins/glamping-cabins',note:'Two stays under the trees'},
 ];
@@ -25,7 +25,7 @@ const exploreLinks:MenuItem[]=[
  {name:'Amenities',href:'/amenities',note:'Around the property'},
  {name:'Films',href:'/video-gallery',note:'Real weddings and lake views'},
  {name:'Guest information',href:'/guest-information',note:'Before you arrive'},
- {name:'Journal',href:'/blog',note:'Stories and planning notes'},
+ {name:'Journal',href:'/blog',note:'Stories from Horsehead'},
 ];
 
 type ActiveMenu='Weddings'|'Stay'|'Explore'|null;

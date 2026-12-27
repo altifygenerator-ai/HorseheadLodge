@@ -39,8 +39,8 @@ export type Stay = {
 export const STAYS: Stay[] = [
   {
     slug: 'main-lodge', name: 'The Main Lodge', category: 'The lodge',
-    short: 'A roomy lakefront home with a stone fireplace and views from the porch.',
-    description: 'The Main Lodge sits above Horsehead Lake with a living area around a stone fireplace, an open kitchen, and porches looking toward the water. The forest and trails begin close to the property.',
+    short: 'A spacious lakefront lodge with a stone fireplace and views from the porch.',
+    description: 'The Main Lodge sits above Horsehead Lake. Gather around the stone fireplace, cook in the open kitchen and enjoy the views from the porches. The forest and trails are close by.',
     details: ['Three bedrooms with a king, a queen and two double beds', 'Two bathrooms', 'Stone fireplace and kitchen', 'Covered porch and upstairs balcony', 'Access to the dock, kayaks and canoe'],
     guests: 12, bedrooms: 3, baths: 2,
     bookUrl: 'https://www.airbnb.com/rooms/22246525', photo: 'lodge',
@@ -59,7 +59,7 @@ export const STAYS: Stay[] = [
     short: 'Two full beds, a kitchen and a porch hot tub near the waterfall.',
     description: 'This creekside cabin has a separate bedroom with two full beds, a living room and a kitchen with a small stove and oven. The porch has seating, a gas grill and a hot tub.',
     details: ['Two full beds', 'Separate bedroom and living room', 'Kitchen with stove and oven', 'Private porch hot tub and gas grill', 'Access to the dock, kayaks and courts'],
-    notes: 'Waterfall flow varies seasonally. Check the current Airbnb listing for the latest conditions and house rules.',
+    notes: 'The waterfall varies with the seasons and rainfall. See Airbnb for current house rules.',
     guests: 4, bedrooms: 1, baths: 1,
     bookUrl: 'https://www.airbnb.com/rooms/879535773986067585', photo: 'waterfall',
   },
@@ -77,7 +77,7 @@ export const STAYS: Stay[] = [
     short: 'A heated and cooled lakeside stay under the trees, with an outdoor kitchen.',
     description: 'This glamping cabin sits beneath trees near Horsehead Lake. The sleeping room is heated and cooled, while the porch is set up for outdoor cooking and relaxing. The dock and kayaks are nearby.',
     details: ['Two queen beds', 'Heated and cooled sleeping area', 'Covered outdoor kitchen and gas grill', 'Fire pit with firewood', 'Nearby lake access and kayaks'],
-    notes: 'The approach road is steep. The current listing advises all-wheel or four-wheel drive; front-wheel-drive vehicles are not permitted down the hill.',
+    notes: 'The road down to the cabin is steep. Please use an all-wheel-drive or four-wheel-drive vehicle; front-wheel-drive vehicles are not permitted down the hill.',
     guests: 5, bedrooms: 1, baths: 1,
     bookUrl: 'https://www.airbnb.com/rooms/23291812', photo: 'glamping',
   },
@@ -86,15 +86,15 @@ export const STAYS: Stay[] = [
     short: 'Lakeside glamping with two queen beds, a covered porch and a fire pit.',
     description: 'Glamping Cabin Two has a heated and cooled sleeping room with two queen beds. On the porch, guests have a refrigerator, griddle, coffee maker and cooking essentials; outside there is a gas grill and fire pit.',
     details: ['Two queen beds', 'Heated and cooled sleeping area', 'Covered porch with outdoor kitchen essentials', 'Gas grill and fire pit', 'Lake dock and kayaks'],
-    notes: 'The road down to the glamping cabins is steep; the listing recommends all-wheel or four-wheel drive, with an option to park above and walk down.',
+    notes: 'The road down is steep. We recommend all-wheel or four-wheel drive. You may also park above and walk down; see the arrival instructions on Airbnb.',
     guests: 4, bedrooms: 1, baths: 1,
     bookUrl: 'https://www.airbnb.com/rooms/815701483202479525', photo: 'glamping',
   },
 ];
 
 export const PACKAGES = [
-  { title: 'Full weekend', duration: 'Friday at noon through Sunday at 10 am', price: '$9,900', description: 'Spend Friday through Sunday at the lake with the wedding venue, guest quarters and access to outdoor amenities. Ask us to confirm the details for your dates.', features: ['Cantilevered lake-facing ceremony deck and indoor ceremony hall', 'Reception/banquet hall, bridal suite and rooftop sky deck', 'Three-bedroom guest quarters and Main Lodge, with accommodation for up to 26 guests', 'Courtyard, dock, kayaks and canoes', 'Fire pits with firewood and lighted pickleball/basketball courts'] },
-  { title: 'Weekday', duration: 'Monday at noon through Thursday at 10 am', price: '$6,900', description: 'Spend Monday through Thursday at Horsehead with the ceremony and reception halls, accommodations and lake amenities. Contact us to confirm the current rate and inclusions.', features: ['Lake-facing deck and indoor ceremony hall', 'Reception/banquet hall with commercial kitchen', 'Bridal suite, rooftop sky deck and three-bedroom guest quarters', 'Main Lodge and event lodging', 'Courtyard, boat dock, kayaks, canoes, fire pits and courts'] },
+  { title: 'Full weekend', duration: 'Friday at noon through Sunday at 10 am', price: '$9,900', description: 'Spend Friday through Sunday at the lake with the wedding venue, guest quarters and outdoor amenities. Get in touch to plan your wedding weekend.', features: ['Cantilevered lake-facing ceremony deck and indoor ceremony hall', 'Reception/banquet hall, bridal suite and rooftop sky deck', 'Three-bedroom guest quarters and Main Lodge, with accommodation for up to 26 guests', 'Courtyard, dock, kayaks and canoes', 'Fire pits with firewood and lighted pickleball/basketball courts'] },
+  { title: 'Weekday', duration: 'Monday at noon through Thursday at 10 am', price: '$6,900', description: 'Celebrate Monday through Thursday at Horsehead with the ceremony and reception halls, overnight accommodations and lake amenities. Get in touch for rates and details.', features: ['Lake-facing deck and indoor ceremony hall', 'Reception/banquet hall with commercial kitchen', 'Bridal suite, rooftop sky deck and three-bedroom guest quarters', 'Main Lodge and event lodging', 'Courtyard, boat dock, kayaks, canoes, fire pits and courts'] },
 ] as const;
 
 /** These are images from Scott's existing public website, not stock photography.
