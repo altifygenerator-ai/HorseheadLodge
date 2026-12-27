@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { publishedCalendar, upcomingPublishedWindows } from '@/lib/venue/published-calendar';
 import { database } from '@/lib/venue/db';
 import { currentStaff } from '@/lib/venue/access';
+import {weddingInquiriesHref} from '@/lib/venue/staff-console-policy.mjs';
 import { graphConfigured,calendarConfigured } from '@/lib/venue/graph';
 import { smsConfigured,smsLive } from '@/lib/venue/sms';
 import { tourAvailability,tourTime } from '@/lib/venue/operations';
@@ -147,7 +148,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
     <h1>{tabs[tab]}</h1>
     {tab==='search'&&<><p>Matching “{query}”</p><div className={css.actions}><a href={'/operations/stays?status=all&ref='+encodeURIComponent(query)}>Lodging</a><a href={'?tab=invoices&filter=all&q='+encodeURIComponent(query)}>Invoices</a>{!staffOnly&&<a href={'?tab=history&q='+encodeURIComponent(query)}>Correspondence</a>}{owner&&<a href={'/operations/team?q='+encodeURIComponent(query)+'#contacts'}>Contact history</a>}</div></>}
     {tab==='tools'&&owner&&<div className={css.actions}><a href="/operations/channels">Calendar connections</a><a href="/operations/setup">Staff access</a><a href="/operations/rates">Cabin pricing review</a><a href="/operations/archive">Reservation history</a><a href="/operations/integrations">Integration diagnostics</a></div>}
-    {tab==='events'&&<div className={css.actions}><a href="/operations/team#weddings">Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a>{!staffOnly&&<><a href="/operations/calendar?view=week#wedding">Hold wedding dates</a><a href="/operations/availability">Allocate cabins</a><a href="/operations/windows">Date offers</a></>}</div>}
+    {tab==='events'&&<div className={css.actions}><a href={weddingInquiriesHref(staff.role)}>Wedding inquiries</a><a href="?tab=tours#book">Schedule a tour</a><a href="?tab=invoices#draft">Prepare invoice</a><a href="/operations/calendar">Check dates</a>{!staffOnly&&<><a href="/operations/calendar?view=week#wedding">Hold wedding dates</a><a href="/operations/availability">Allocate cabins</a><a href="/operations/windows">Date offers</a></>}</div>}
     {previewOps&&(!staffOnly||['home','events','search','invoices'].includes(tab))&&<LodgeDesk from={String(notice.from||'')} to={String(notice.to||'')} side={String(notice.side||'')} conversation={String(notice.conversation||'')} tab={tab} q={query} page={page} filter={String(notice.filter||'overdue')}/>}
     {notice.saved && <p role="status">Saved.</p>}
     {notice.error && <p role="alert">{notice.error==='mail'?'Outlook could not check this conversation. Review the business inbox.':notice.error==='duplicate'?'This draft already exists.':notice.error==='permission' ? 'You do not have access to change these settings.' : notice.error==='conflict' ? 'That time overlaps an existing booking or hold.' : 'Check the details and try again.'}</p>}
@@ -229,7 +230,7 @@ async function dashboard(staff:NonNullable<Awaited<ReturnType<typeof currentStaf
       </details>
     </section>}
 
-    {tab==='inquiries'&&<section id="inquiries"><a href="/operations/team#weddings">Review imported wedding inquiries and Outlook leads →</a><h2>Open lodge inquiries</h2>
+    {tab==='inquiries'&&<section id="inquiries"><a href={weddingInquiriesHref(staff.role)}>{staffOnly?'Review imported wedding inquiries →':'Review imported wedding inquiries and Outlook leads →'}</a><h2>Open lodge inquiries</h2>
       {leads.length ? leads.map(l => <details key={l.id}>
         <summary>{l.name || l.email} · {sourceNames[l.first_source] || l.first_source} · {l.needs_review || l.stage==='review' ? 'Needs review' : l.stage}</summary>
         <p className="venue-message">{l.body}</p><a href={'mailto:'+l.email}>{l.email}</a>
