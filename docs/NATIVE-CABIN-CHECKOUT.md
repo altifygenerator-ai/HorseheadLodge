@@ -62,3 +62,8 @@ Extra-guest, pet, seasonal and discount rules are captured as notes,
 not applied to checkout. This review register never enables a cabin,
 publishes a rate or inserts an active rate plan. No draft imports are
 seeded, and neither migration is authorized for production by this PR.
+
+For a disposable, additive candidate for structured direct pricing (long
+stays, explicit extra-guest and discount rules, separate tax lines), see
+[Native cabin pricing v2 review](NATIVE-CABIN-PRICING-V2-REVIEW.md).
+It is intentionally not yet wired into the quote, hold, payment or receipt.
