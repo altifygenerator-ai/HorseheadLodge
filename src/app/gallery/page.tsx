@@ -9,7 +9,7 @@ export const metadata:Metadata={
  alternates:{canonical:'/gallery'},
 };
 export default function Gallery(){return <>
- <header className="experience-gallery-header"><div className="content-width"><h1>Photo Gallery</h1></div></header>
+ <header className="experience-gallery-header"><div className="content-width"><h1>Our Gallery</h1></div></header>
  <section className="content-width experience-gallery-section photo-first-gallery"><ExperienceGallery/></section>
- <section className="experience-gallery-closing"><div className="content-width"><h2>Schedule a tour</h2><p>Come walk the ceremony spaces, look out over the water, and talk through what you have in mind.</p><div className="actions"><a className="button button-dark" href={SITE.tour} target="_blank" rel="noopener noreferrer">Schedule a tour</a><Link href="/video-gallery" className="text-link">Watch the films</Link></div></div></section>
+ <section className="experience-gallery-closing"><div className="content-width"><h2>Come see Horsehead</h2><p>We’d love to show you the ceremony spaces and lake in person.</p><div className="actions"><a className="button button-dark" href={SITE.tour} target="_blank" rel="noopener noreferrer">Schedule a tour</a><Link href="/video-gallery" className="text-link">Watch the films</Link></div></div></section>
  </>}

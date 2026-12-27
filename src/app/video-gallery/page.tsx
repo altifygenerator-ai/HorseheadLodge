@@ -6,12 +6,12 @@ import {SITE} from '@/lib/content';
 import {originalVenueVideos} from '@/lib/original-videos';
 export const metadata:Metadata={title:'Wedding Films & Lake Experiences | Horsehead Lake Lodge',description:'Watch real wedding films and a waterfall-cabin visit filmed at Horsehead Lake Lodge in Clarksville, Arkansas.',alternates:{canonical:'/video-gallery'}};
 export default function VideoGallery(){return <>
-<header className="experience-gallery-header"><div className="content-width"><p className="section-label">Films from Horsehead</p><h1>Weddings and cabin stays on Horsehead Lake</h1><p>Watch two couples walk down the aisle, visit the waterfall cabins and browse short clips from the lodge.</p></div></header>
+<header className="experience-gallery-header"><div className="content-width"><h1>Video Gallery</h1><p>Take a look at weddings, cabin stays and life around Horsehead Lake Lodge.</p></div></header>
 <section className="content-width section-spacing video-collection">
- <div className="video-collection-feature"><div><p className="section-label">Wedding films</p><h2>Wedding films</h2><p>See how the ceremony spaces, lake and reception come together. These films were independently published by the credited filmmakers.</p></div>
+ <div className="video-collection-feature"><div><h2>Wedding films</h2><p>Watch real weddings celebrated here, from the ceremony to the reception.</p></div>
  <VideoFeature videoId="dcqyySknUgg" title="Rose & Daniel — A wedding at Horsehead Lake Lodge" credit="Film by Wild Bloom Films" /></div>
- <div className="video-collection-secondary"><VideoFeature videoId="aAHhcv0chHc" title="Kole & Kaden — Arkansas wedding film" credit="Film by Hunt Films" /><VideoFeature videoId="tTy_rpJ74qU" title="A stay by the Horsehead waterfall" credit="Travel video by Kelly Hays; independent creator" /></div>
- <div className="video-feature-link"><p><strong>More from a real celebration:</strong> <a href="https://vimeo.com/1151683961" target="_blank" rel="noopener noreferrer">Madison &amp; Garren’s wedding film by Topher Films</a>.</p><p>Visit the <a href="https://www.youtube.com/channel/UCb8g5lrxpIb41_nVb3DWXdQ" target="_blank" rel="noopener noreferrer">Horsehead Lake Lodge YouTube channel</a> for videos published by the property.</p></div>
+ <div className="video-collection-secondary"><VideoFeature videoId="aAHhcv0chHc" title="Kole & Kaden — Arkansas wedding film" credit="Film by Hunt Films" /><VideoFeature videoId="tTy_rpJ74qU" title="A stay by the Horsehead waterfall" credit="Travel video by Kelly Hays" /></div>
+ <div className="video-feature-link"><p><strong>Another beautiful wedding:</strong> <a href="https://vimeo.com/1151683961" target="_blank" rel="noopener noreferrer">Madison &amp; Garren’s wedding film by Topher Films</a>.</p><p>Visit the <a href="https://www.youtube.com/channel/UCb8g5lrxpIb41_nVb3DWXdQ" target="_blank" rel="noopener noreferrer">Horsehead Lake Lodge YouTube channel</a> for videos published by the property.</p></div>
 </section>
 <section className="content-width section-spacing venue-video-archive">
   <h2>Around the lodge</h2>
